@@ -24,6 +24,7 @@
 using System;
 using System.Collections.Generic;
 using System.ComponentModel;
+using System.Diagnostics.CodeAnalysis;
 using System.Text;
 using AntiDupl.NET.Core.Original;
 using AntiDupl.NET.Core.Enums;
@@ -31,6 +32,13 @@ using System.Runtime.InteropServices;
 
 namespace AntiDupl.NET.Core
 {
+    // CA1708 is intentionally suppressed for this options model: its public
+    // lower-camel-case fields mirror the native option structure, while its
+    // PascalCase properties provide the managed notification interface.
+    [SuppressMessage(
+        "Naming",
+        "CA1708:IdentifiersShouldDifferByMoreThanCase",
+        Justification = "The lower-camel-case option field follows the native options model; the PascalCase property is its notifying accessor.")]
     public class CoreCompareOptions : INotifyPropertyChanged
     {
         public bool checkOnEquality;
@@ -279,6 +287,10 @@ namespace AntiDupl.NET.Core
             }
         }
 
+        /// <summary>
+        /// Gets or sets whether image comparisons require identical filenames,
+        /// including the file extension. Directory paths are ignored.
+        /// </summary>
         public bool CompareSameFileName
         {
             get { return compareSameFileName; }
