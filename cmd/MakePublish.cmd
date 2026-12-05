@@ -17,6 +17,7 @@ if not exist "%VERSION_FILE%" (
 )
 
 for /f "usebackq delims=" %%I in ("%VERSION_FILE%") do if not defined VERSION set "VERSION=%%I"
+
 if not defined VERSION (
     echo ERROR: The version file is empty.
     exit /b 1
@@ -43,8 +44,8 @@ if not exist "%ROOT_DIR%\bin\Publish\AntiDupl.NET.WinForms.runtimeconfig.json" (
     exit /b 1
 )
 
-if not exist "%ROOT_DIR%\bin\Publish\AntiDupl.NET.WPF.runtimeconfig.json" (
-    echo ERROR: WPF runtime configuration file not found.
+if not exist "%PUBLISH_DIR%\AntiDupl.NET.WinForms.exe" (
+    echo ERROR: WinForms executable not found: "%PUBLISH_DIR%\AntiDupl.NET.WinForms.exe".
     exit /b 1
 )
 
@@ -57,10 +58,12 @@ if exist "%TMP_DIR%\" (
     rmdir /s /q "%TMP_DIR%"
     if errorlevel 1 goto :fail
 )
+
 if exist "%TMP_DIR%\" (
     echo ERROR: Cannot remove the previous temporary package directory.
     exit /b 1
 )
+
 mkdir "%TMP_DIR%"
 if errorlevel 1 goto :fail
 
@@ -82,8 +85,7 @@ if exist "%ROOT_DIR%\bin\Publish\AntiDupl.pdb" (
 copy /Y "%ROOT_DIR%\bin\Publish\AntiDupl.NET.WinForms.runtimeconfig.json" "%PUBLISH_DIR%\" >nul
 if errorlevel 1 goto :fail
 
-copy /Y "%ROOT_DIR%\bin\Publish\AntiDupl.NET.WPF.runtimeconfig.json" "%PUBLISH_DIR%\" >nul
-if errorlevel 1 goto :fail
+rem WPF is intentionally excluded from this branch's package.
 
 robocopy "%PUBLISH_DIR%" "%TMP_DIR%" /E
 if errorlevel 8 goto :fail
@@ -145,13 +147,16 @@ echo Package created successfully:
 echo   %EXE_OUT%
 echo   %ZIP_OUT%
 echo.
+
 exit /b 0
 
 :WriteHash
 if not exist "%~1" exit /b 1
+
 certutil -hashfile "%~1" SHA256 > "%~2"
 if errorlevel 1 exit /b 1
 if not exist "%~2" exit /b 1
+
 exit /b 0
 
 :fail

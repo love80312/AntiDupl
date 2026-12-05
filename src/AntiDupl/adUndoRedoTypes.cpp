@@ -1,7 +1,7 @@
 /*
 * AntiDupl.NET Program (http://ermig1979.github.io/AntiDupl).
 *
-* Copyright (c) 2002-2018 Yermalayeu Ihar.
+* Copyright (c) 2002-2018 Yermalayeu Ihar, 2013-2018 Borisov Dmitry.
 *
 * Permission is hereby granted, free of charge, to any person obtaining a copy 
 * of this software and associated documentation files (the "Software"), to deal
@@ -25,6 +25,7 @@
 #include <regex>
 
 #include "adFileUtils.h"
+#include "adPath.h"
 #include "adResult.h"
 #include "adOptions.h"
 #include "adStatus.h"
@@ -59,14 +60,14 @@ namespace ad
 
     TUndoRedoStage* TUndoRedoStage::Clone()
     {
-       TUndoRedoStage *pUndoRedoStage = new TUndoRedoStage();
-       pUndoRedoStage->results.resize(results.size());
-       for(size_t i = 0; i < results.size(); ++i)
+        TUndoRedoStage *pUndoRedoStage = new TUndoRedoStage();
+        pUndoRedoStage->results.resize(results.size());
+        for(size_t i = 0; i < results.size(); ++i)
             pUndoRedoStage->results[i] = new TResult(*results[i]);
-       pUndoRedoStage->groups.Assign(groups);
-       pUndoRedoStage->currentIndex = currentIndex;
-       pUndoRedoStage->change = change;
-       return pUndoRedoStage;
+        pUndoRedoStage->groups.Assign(groups);
+        pUndoRedoStage->currentIndex = currentIndex;
+        pUndoRedoStage->change = change;
+        return pUndoRedoStage;
     }
 
     void TUndoRedoStage::Sort(TSortType sortType, bool increasing)
@@ -98,7 +99,7 @@ namespace ad
         return AD_OK;
     }
 
-	// Возврашает текущий индекс
+    // Возврашает текущий индекс
     adError TUndoRedoStage::GetCurrent(adSizePtr pCurrentIndex)
     {
         if(pCurrentIndex == NULL)
@@ -164,7 +165,7 @@ namespace ad
         return AD_OK;
     }
 
-	// Эскпортириет список результатов из хранилища.
+    // Эскпортириет список результатов из хранилища.
     adError TUndoRedoStage::Export(adSizePtr pStartFrom, adResultPtrW pResult, adSizePtr pResultSize) const
     {
         if(pResult == NULL || pResultSize == NULL || pStartFrom == NULL)
@@ -191,8 +192,13 @@ namespace ad
         class TValidator
         {
             TMistakeStorage *m_pMistakeStorage;
+
         public:
-            TValidator(TMistakeStorage *pMistakeStorage) :m_pMistakeStorage(pMistakeStorage) {}
+            TValidator(TMistakeStorage *pMistakeStorage)
+                :m_pMistakeStorage(pMistakeStorage)
+            {
+            }
+
             bool operator()(TImageInfo* a) const //DEFECT
             {
                 return
@@ -200,6 +206,7 @@ namespace ad
                     IsFileExists(a->path.Original().c_str()) &&
                     !m_pMistakeStorage->IsHas(a);
             }
+
             bool operator()(TImageInfo* a, TImageInfo* b) const //DUPL_IMAGE_PAIR
             {
                 return
@@ -217,9 +224,15 @@ namespace ad
         class TValidator
         {
         public:
-            bool operator()(TImageInfo* a) const {return !a->removed;}
+            bool operator()(TImageInfo* a) const
+            {
+                return !a->removed;
+            }
+
             bool operator()(TImageInfo* a, TImageInfo* b) const
-            {return (!a->removed) && (!b->removed);}
+            {
+                return (!a->removed) && (!b->removed);
+            }
         };
 
         RemoveInvalid(TValidator(), pStatus);
@@ -230,11 +243,22 @@ namespace ad
         class TValidator
         {
             TMistakeStorage *m_pMistakeStorage;
+
         public:
-            TValidator(TMistakeStorage *pMistakeStorage) :m_pMistakeStorage(pMistakeStorage) {}
-            bool operator()(TImageInfo* a) const {return !m_pMistakeStorage->IsHas(a);}
+            TValidator(TMistakeStorage *pMistakeStorage)
+                :m_pMistakeStorage(pMistakeStorage)
+            {
+            }
+
+            bool operator()(TImageInfo* a) const
+            {
+                return !m_pMistakeStorage->IsHas(a);
+            }
+
             bool operator()(TImageInfo* a, TImageInfo* b) const
-            {return !m_pMistakeStorage->IsHas(a, b);}
+            {
+                return !m_pMistakeStorage->IsHas(a, b);
+            }
         };
 
         RemoveInvalid(TValidator(pMistakeStorage), pStatus);
@@ -250,27 +274,29 @@ namespace ad
 
             bool IsFilenameExcluded(TImageInfo *image) const
             {
-                if (!m_filenameFilterValid)
+                if(!m_filenameFilterValid)
                     return false;
+
                 TString filename = GetFileName(image->path.Original());
                 return std::regex_match(filename, m_filenameFilter);
             }
 
         public:
             TValidator(TOptions *pOptions)
-                : m_pOptions(pOptions), m_filenameFilterValid(false)
+                :m_pOptions(pOptions),
+                m_filenameFilterValid(false)
             {
                 // Compile once for this refresh pass, not once per result.
                 // Invalid expressions preserve the previous behavior: no file
                 // is excluded by the filename expression.
-                if (m_pOptions != NULL && !m_pOptions->ignoreFilenameFilter.empty())
+                if(m_pOptions != NULL && !m_pOptions->ignoreFilenameFilter.empty())
                 {
                     try
                     {
                         m_filenameFilter.assign(m_pOptions->ignoreFilenameFilter);
                         m_filenameFilterValid = true;
                     }
-                    catch (...)
+                    catch(...)
                     {
                         m_filenameFilterValid = false;
                     }
@@ -280,17 +306,19 @@ namespace ad
             bool operator()(TImageInfo* a) const //DEFECT
             {
                 return !((m_pOptions->ignorePaths.IsHasPath(a->path.Original()) != AD_IS_NOT_EXIST) ||
-                         (m_pOptions->ignorePaths.IsHasPath(a->path.GetDirectory()) != AD_IS_NOT_EXIST) ||
-                         IsFilenameExcluded(a));
+                    (m_pOptions->ignorePaths.IsHasPath(a->path.GetDirectory()) != AD_IS_NOT_EXIST) ||
+                    IsFilenameExcluded(a));
             }
 
             bool operator()(TImageInfo* a, TImageInfo* b) const //DUPL_IMAGE_PAIR
             {
                 return !((m_pOptions->ignorePaths.IsHasPath(a->path.Original()) != AD_IS_NOT_EXIST) ||
-                         (m_pOptions->ignorePaths.IsHasPath(a->path.GetDirectory()) != AD_IS_NOT_EXIST) ||
-                         (m_pOptions->ignorePaths.IsHasPath(b->path.Original()) != AD_IS_NOT_EXIST) ||
-                         (m_pOptions->ignorePaths.IsHasPath(b->path.GetDirectory()) != AD_IS_NOT_EXIST) ||
-                         IsFilenameExcluded(a) || IsFilenameExcluded(b));
+                    (m_pOptions->ignorePaths.IsHasPath(a->path.GetDirectory()) != AD_IS_NOT_EXIST) ||
+                    (m_pOptions->ignorePaths.IsHasPath(b->path.Original()) != AD_IS_NOT_EXIST) ||
+                    (m_pOptions->ignorePaths.IsHasPath(b->path.GetDirectory()) != AD_IS_NOT_EXIST) ||
+                    IsFilenameExcluded(a) || IsFilenameExcluded(b) ||
+                    (m_pOptions->compare.compareSameFileName == TRUE &&
+                     !TPath::EqualByNameWithExtension(a->path, b->path)));
             }
         };
 
@@ -325,7 +353,7 @@ namespace ad
         }
     }
 
-	// Удаление неправильных результатов из списка результатов и сохранение состояния.
+    // Удаление неправильных результатов из списка результатов и сохранение состояния.
     template <class TValidator> void TUndoRedoStage::RemoveInvalid(const TValidator &validator, TStatus *pStatus, bool canCancel)
     {
         pStatus->SetProgress(0, 0);
@@ -365,6 +393,7 @@ namespace ad
                         removedDefects++;
                     }
                     break;
+
                 case AD_RESULT_DUPL_IMAGE_PAIR:
                     if(validator(pResult->first, pResult->second)) //если хоть одна удалена
                     {

@@ -1,4 +1,4 @@
-﻿/*
+/*
 * AntiDupl.NET Program (http://ermig1979.github.io/AntiDupl).
 *
 * Copyright (c) 2002-2018 Yermalayeu Ihar, 2013-2015 Borisov Dmitry.
@@ -100,7 +100,7 @@ namespace AntiDupl.NET.WinForms
         static public int THRESHOLD_BLURRING_MAX = 32;
         static public int IGNORE_FRAME_WIDTH_MAX = 12;
         static public int IGNORE_FRAME_WIDTH_STEP = 3;
-        
+
         static public int FORM_WIDTH = 450;
         static public int FORM_HEIGHT = 460;
         static public int COMBO_BOX_WIDTH = 65;
@@ -133,6 +133,8 @@ namespace AntiDupl.NET.WinForms
         private CheckBox m_compareInsideOneFolderCheckBox;
         private CheckBox m_compareInsideOneSearchPathCheckBox;
         private CheckBox m_skipHardlinksCheckBox;
+        private CheckBox m_compareSameFileNameCheckBox;
+        private Label m_algorithmDescriptionLabel;
 
         private TabPage m_defectTabPage;
         private CheckBox m_checkOnDefectCheckBox;
@@ -198,6 +200,7 @@ namespace AntiDupl.NET.WinForms
         /// Все компоненты иницализированы.
         /// </summary>
         private bool m_inited = false;
+
         // The algorithm the threshold list was filled for.
         private AlgorithmComparing m_thresholdAlgorithm;
 
@@ -242,17 +245,11 @@ namespace AntiDupl.NET.WinForms
             mainTableLayoutPanel.Controls.Add(m_mainTabControl, 0, 0);
 
             InitilizeCompareTabPage();
-
             InitilizeDefectTabPage();
-
             InitilizeSearchTabPage();
-
             InitilizeAdvancedTabPage();
-
             InitilizeHighlightTabPage();
-
             InitilizeImageDiffTabPage();
-
             InitilizeImagePreviewOptionsTabPage();
 
             TableLayoutPanel mainButtonsTableLayoutPanel = InitFactory.Layout.Create(4, 1);
@@ -283,12 +280,12 @@ namespace AntiDupl.NET.WinForms
             m_compareTabPage = new TabPage();
             m_mainTabControl.Controls.Add(m_compareTabPage);
 
-            TableLayoutPanel checkTableLayoutPanel = InitFactory.Layout.Create(1, 13, 5); //column, row, padding
+            TableLayoutPanel checkTableLayoutPanel = InitFactory.Layout.Create(1, 15, 5);
             checkTableLayoutPanel.AutoScroll = true;
             m_compareTabPage.Controls.Add(checkTableLayoutPanel);
 
             m_checkOnEqualityCheckBox = InitFactory.CheckBox.Create(OnOptionChanged);
-            checkTableLayoutPanel.Controls.Add(m_checkOnEqualityCheckBox, 0, 0); //control, column, row
+            checkTableLayoutPanel.Controls.Add(m_checkOnEqualityCheckBox, 0, 0);
 
             m_transformedImageCheckBox = InitFactory.CheckBox.Create(OnOptionChanged);
             checkTableLayoutPanel.Controls.Add(m_transformedImageCheckBox, 0, 1);
@@ -328,11 +325,22 @@ namespace AntiDupl.NET.WinForms
 
             m_compareInsideOneFolderCheckBox = InitFactory.CheckBox.Create(OnOptionChanged);
             checkTableLayoutPanel.Controls.Add(m_compareInsideOneFolderCheckBox, 0, 10);
+
             m_compareInsideOneSearchPathCheckBox = InitFactory.CheckBox.Create(OnOptionChanged);
             checkTableLayoutPanel.Controls.Add(m_compareInsideOneSearchPathCheckBox, 0, 11);
 
             m_skipHardlinksCheckBox = InitFactory.CheckBox.Create(OnOptionChanged);
             checkTableLayoutPanel.Controls.Add(m_skipHardlinksCheckBox, 0, 12);
+
+            m_compareSameFileNameCheckBox = InitFactory.CheckBox.Create(OnOptionChanged);
+            checkTableLayoutPanel.Controls.Add(m_compareSameFileNameCheckBox, 0, 13);
+
+            m_algorithmDescriptionLabel = new Label();
+            m_algorithmDescriptionLabel.AutoSize = true;
+            m_algorithmDescriptionLabel.MaximumSize = new System.Drawing.Size(395, 0);
+            m_algorithmDescriptionLabel.Margin = new Padding(3, 5, 3, 5);
+            m_algorithmDescriptionLabel.ForeColor = System.Drawing.Color.DimGray;
+            checkTableLayoutPanel.Controls.Add(m_algorithmDescriptionLabel, 0, 14);
         }
 
         private void InitilizeDefectTabPage()
@@ -340,7 +348,7 @@ namespace AntiDupl.NET.WinForms
             m_defectTabPage = new TabPage();
             m_mainTabControl.Controls.Add(m_defectTabPage);
 
-            TableLayoutPanel defectTableLayoutPanel = InitFactory.Layout.Create(1, 6, 5); //column, row, padding
+            TableLayoutPanel defectTableLayoutPanel = InitFactory.Layout.Create(1, 6, 5);
             defectTableLayoutPanel.AutoScroll = true;
             m_defectTabPage.Controls.Add(defectTableLayoutPanel);
 
@@ -466,7 +474,7 @@ namespace AntiDupl.NET.WinForms
 
             m_compareThreadCountLabeledComboBox = new LabeledComboBox(COMBO_BOX_WIDTH, COMBO_BOX_HEIGHT, OnOptionChanged);
             m_compareThreadCountLabeledComboBox.comboBox.Items.Add(new LabeledComboBox.Value(0, "auto"));
-            for (int i = 0; i < Environment.ProcessorCount; i ++)
+            for (int i = 0; i < Environment.ProcessorCount; i++)
                 m_compareThreadCountLabeledComboBox.comboBox.Items.Add(new LabeledComboBox.Value(i + 1, (i + 1).ToString()));
             advancedTableLayoutPanel.Controls.Add(m_compareThreadCountLabeledComboBox, 0, 4);
 
@@ -514,10 +522,10 @@ namespace AntiDupl.NET.WinForms
             m_highlightDifferenceCheckBox.Checked = m_options.resultsOptions.HighlightDifference;
             highlightTableLayoutPanel.Controls.Add(m_highlightDifferenceCheckBox, 0, 1);
 
-            m_difrentValue = new LabeledNumericUpDown(2, 
-                                                new decimal(new int[] { 1, 0, 0, 65536}), 
-                                                new decimal(0), 
-                                                new decimal(m_options.resultsOptions.DifferenceThreshold), 
+            m_difrentValue = new LabeledNumericUpDown(2,
+                                                new decimal(new int[] { 1, 0, 0, 65536 }),
+                                                new decimal(0),
+                                                new decimal(m_options.resultsOptions.DifferenceThreshold),
                                                 OnHighlightChanged);
             /*m_difrentNumericUpDown = new System.Windows.Forms.NumericUpDown();
             m_difrentNumericUpDown.Margin = new Padding(0);
@@ -535,7 +543,7 @@ namespace AntiDupl.NET.WinForms
             m_maxFragmentsForDisableHighlightLabeledIntegerEdit = new LabeledIntegerEdit(COMBO_BOX_WIDTH, COMBO_BOX_HEIGHT, OnHighlightChanged);
             m_maxFragmentsForDisableHighlightLabeledIntegerEdit.Min = 0;
             m_maxFragmentsForDisableHighlightLabeledIntegerEdit.Max = 4000;
-            m_maxFragmentsForDisableHighlightLabeledIntegerEdit.Value = m_options.resultsOptions. NotHighlightMaxFragments;
+            m_maxFragmentsForDisableHighlightLabeledIntegerEdit.Value = m_options.resultsOptions.NotHighlightMaxFragments;
             highlightTableLayoutPanel.Controls.Add(m_maxFragmentsForDisableHighlightLabeledIntegerEdit, 0, 4);
 
             m_highlightAllDifferencesCheckBox = InitFactory.CheckBox.Create(OnHighlightChanged);
@@ -637,7 +645,7 @@ namespace AntiDupl.NET.WinForms
                 m_normalizedSizeOfImageLabeledIntegerEdit.Enabled = true;
                 m_penThicknessLabeledIntegerEdit.Enabled = true;
             }
-            else 
+            else
             {
                 m_difrentValue.Enabled = false;
                 m_highlightAllDifferencesCheckBox.Enabled = false;
@@ -669,11 +677,12 @@ namespace AntiDupl.NET.WinForms
             m_compareInsideOneFolderCheckBox.Checked = m_newCoreOptions.compareOptions.compareInsideOneFolder;
             m_compareInsideOneSearchPathCheckBox.Checked = m_newCoreOptions.compareOptions.compareInsideOneSearchPath;
             m_skipHardlinksCheckBox.Checked = m_newCoreOptions.compareOptions.skipHardlinks;
+            m_compareSameFileNameCheckBox.Checked = m_newCoreOptions.compareOptions.compareSameFileName;
 
             m_checkOnDefectCheckBox.Checked = m_newCoreOptions.defectOptions.checkOnDefect;
             m_checkOnBlockinessCheckBox.Checked = m_newCoreOptions.defectOptions.checkOnBlockiness;
             m_blockinessThresholdLabeledComboBox.SelectedValue = m_newCoreOptions.defectOptions.blockinessThreshold;
-			m_checkOnBlockinessOnlyNotJpegCheckBox.Checked = m_newCoreOptions.defectOptions.checkOnBlockinessOnlyNotJpeg;
+            m_checkOnBlockinessOnlyNotJpegCheckBox.Checked = m_newCoreOptions.defectOptions.checkOnBlockinessOnlyNotJpeg;
             m_checkOnBlurringCheckBox.Checked = m_newCoreOptions.defectOptions.checkOnBlurring;
             m_blurringThresholdLabeledComboBox.SelectedValue = m_newCoreOptions.defectOptions.blurringThreshold;
 
@@ -732,11 +741,12 @@ namespace AntiDupl.NET.WinForms
             m_newCoreOptions.compareOptions.compareInsideOneFolder = m_compareInsideOneFolderCheckBox.Checked;
             m_newCoreOptions.compareOptions.compareInsideOneSearchPath = m_compareInsideOneSearchPathCheckBox.Checked;
             m_newCoreOptions.compareOptions.skipHardlinks = m_skipHardlinksCheckBox.Checked;
+            m_newCoreOptions.compareOptions.compareSameFileName = m_compareSameFileNameCheckBox.Checked;
 
             m_newCoreOptions.defectOptions.checkOnDefect = m_checkOnDefectCheckBox.Checked;
             m_newCoreOptions.defectOptions.checkOnBlockiness = m_checkOnBlockinessCheckBox.Checked;
             m_newCoreOptions.defectOptions.blockinessThreshold = m_blockinessThresholdLabeledComboBox.SelectedValue;
-			m_newCoreOptions.defectOptions.checkOnBlockinessOnlyNotJpeg = m_checkOnBlockinessOnlyNotJpegCheckBox.Checked;
+            m_newCoreOptions.defectOptions.checkOnBlockinessOnlyNotJpeg = m_checkOnBlockinessOnlyNotJpegCheckBox.Checked;
             m_newCoreOptions.defectOptions.checkOnBlurring = m_checkOnBlurringCheckBox.Checked;
             m_newCoreOptions.defectOptions.blurringThreshold = m_blurringThresholdLabeledComboBox.SelectedValue;
 
@@ -800,6 +810,7 @@ namespace AntiDupl.NET.WinForms
             m_compareInsideOneFolderCheckBox.Text = s.CoreOptionsForm_CompareInsideOneFolderCheckBox_Text;
             m_compareInsideOneSearchPathCheckBox.Text = s.CoreOptionsForm_CompareInsideOneSearchPathCheckBox_Text;
             m_skipHardlinksCheckBox.Text = s.CoreOptionsForm_SkipHardlinksCheckBox_Text;
+            m_compareSameFileNameCheckBox.Text = "僅比對完整檔名相同的圖片（包含副檔名）";
 
             m_defectTabPage.Text = s.CoreOptionsForm_DefectTabPage_Text;
             m_checkOnDefectCheckBox.Text = s.CoreOptionsForm_CheckOnDefectCheckBox_Text;
@@ -867,6 +878,49 @@ namespace AntiDupl.NET.WinForms
         }
 
         /// <summary>
+        /// Updates the explanation shown for the selected comparison algorithm.
+        /// The descriptions reflect the implementation in the native comparison core.
+        /// </summary>
+        private void UpdateAlgorithmDescription()
+        {
+            if (m_algorithmDescriptionLabel == null ||
+                m_algorithmComparingLabeledComboBox == null)
+                return;
+
+            AlgorithmComparing algorithm =
+                (AlgorithmComparing)m_algorithmComparingLabeledComboBox.SelectedValue;
+
+            string description;
+
+            if (algorithm == AlgorithmComparing.SquaredSum)
+            {
+                description =
+                    "平方差（Mean square difference）\r\n" +
+                    "以縮小後的灰階影像計算像素平方差。會依搜尋圖片數量與差異門檻，自動選擇 0D、1D 或 3D 快速候選分組方式。適合一般快速相似圖片搜尋。";
+            }
+            else if (algorithm == AlgorithmComparing.SSIM)
+            {
+                description =
+                    "SSIM（結構相似度）\r\n" +
+                    "以縮小後的灰階影像計算整體平均值、變異數與共變異數，再估算結構相似度。適合比較整體亮度、對比與結構相近的圖片。";
+            }
+            else if (algorithm == AlgorithmComparing.LocalColor)
+            {
+                description =
+                    "Local Color（局部色彩差異）\r\n" +
+                    "以縮小後的彩色影像分區塊計算 RGB 平方差，並以差異最大的區塊作為判斷依據。能檢查局部色彩差異，但不支援位移補償。";
+            }
+            else
+            {
+                description = string.Empty;
+            }
+
+            description += "\r\n\r\n注意：不同演算法的差異門檻代表不同的計算尺度。切換演算法時，系統會改用該演算法的門檻範圍及預設值。";
+
+            m_algorithmDescriptionLabel.Text = description;
+        }
+
+        /// <summary>
         /// Проверка возмодных состояний настроек.
         /// </summary>
         private void UpdateItemsEnabling()
@@ -907,11 +961,13 @@ namespace AntiDupl.NET.WinForms
                 (m_hoverZoomEnabledCheckBox != null && !AreImagePreviewOptionsDefault());
 
             m_transformedImageCheckBox.Enabled = m_newCoreOptions.compareOptions.checkOnEquality;
+
             // Only these two have it: local colour's differences aren't the
             // mean square the shift is measured in.
             m_shiftedImageCheckBox.Enabled = m_newCoreOptions.compareOptions.checkOnEquality &&
               (m_newCoreOptions.compareOptions.algorithmComparing == AlgorithmComparing.SquaredSum ||
                m_newCoreOptions.compareOptions.algorithmComparing == AlgorithmComparing.SSIM);
+
             m_sizeControlCheckBox.Enabled = m_newCoreOptions.compareOptions.checkOnEquality;
             m_typeControlCheckBox.Enabled = m_newCoreOptions.compareOptions.checkOnEquality;
             m_ratioControlCheckBox.Enabled = m_newCoreOptions.compareOptions.checkOnEquality &&
@@ -920,6 +976,7 @@ namespace AntiDupl.NET.WinForms
             m_compareInsideOneFolderCheckBox.Enabled = m_newCoreOptions.compareOptions.checkOnEquality;
             m_compareInsideOneSearchPathCheckBox.Enabled = m_newCoreOptions.compareOptions.checkOnEquality;
             m_skipHardlinksCheckBox.Enabled = m_newCoreOptions.compareOptions.checkOnEquality;
+            m_compareSameFileNameCheckBox.Enabled = m_newCoreOptions.compareOptions.checkOnEquality;
 
             m_ratioResolutionLabeledComboBox.Enabled = m_newCoreOptions.compareOptions.checkOnEquality &&
               !m_newCoreOptions.compareOptions.sizeControl && m_newCoreOptions.compareOptions.ratioControl;
@@ -928,12 +985,12 @@ namespace AntiDupl.NET.WinForms
             m_ignoreFrameWidthLabeledComboBox.Enabled = m_newCoreOptions.compareOptions.checkOnEquality;
 
             m_blockinessThresholdLabeledComboBox.Enabled = m_newCoreOptions.defectOptions.checkOnBlockiness;
-			m_checkOnBlockinessOnlyNotJpegCheckBox.Enabled = m_newCoreOptions.defectOptions.checkOnBlockiness;
+            m_checkOnBlockinessOnlyNotJpegCheckBox.Enabled = m_newCoreOptions.defectOptions.checkOnBlockiness;
 
             m_blurringThresholdLabeledComboBox.Enabled = m_newCoreOptions.defectOptions.checkOnBlurring;
 
             int step = Math.Max(1, 64 / m_newCoreOptions.advancedOptions.reducedImageSize) * IGNORE_FRAME_WIDTH_STEP;
-            if (m_ignoreFrameWidthLabeledComboBox.comboBox.Items.Count != IGNORE_FRAME_WIDTH_MAX/step + 1)
+            if (m_ignoreFrameWidthLabeledComboBox.comboBox.Items.Count != IGNORE_FRAME_WIDTH_MAX / step + 1)
             {
                 m_ignoreFrameWidthLabeledComboBox.comboBox.Items.Clear();
                 for (int i = 0; i <= IGNORE_FRAME_WIDTH_MAX; i += step)
@@ -950,6 +1007,8 @@ namespace AntiDupl.NET.WinForms
                 FillThresholds(m_thresholdDifferenceLabeledComboBox.comboBox, algorithm);
                 SelectThreshold(m_thresholdDifferenceLabeledComboBox.comboBox, ThresholdDefault(algorithm));
             }
+
+            UpdateAlgorithmDescription();
         }
 
         private void OnOptionChanged(object sender, EventArgs e)
