@@ -1,0 +1,125 @@
+name: AntiDupl WinForms Build
+
+on:
+  push:
+    branches:
+      - a_float
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: antidupl-a-float-${{ github.ref }}
+  cancel-in-progress: true
+
+env:
+  VCPKG_DEFAULT_TRIPLET: x64-windows-static
+  VCPKG_BINARY_SOURCES: 'clear;files,${{ github.workspace }}/.vcpkg-cache,readwrite'
+
+jobs:
+  build:
+    runs-on: windows-2025
+
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v7
+
+      - name: Read version
+        id: version
+        shell: pwsh
+        run: |
+          $version = (Get-Content -LiteralPath "src/version.txt" -Raw).Trim()
+
+          if ([string]::IsNullOrWhiteSpace($version)) {
+            throw "src/version.txt is empty."
+          }
+
+          "content=$version" >> $env:GITHUB_OUTPUT
+
+      - name: Setup MSBuild.exe
+        uses: microsoft/setup-msbuild@v3
+        with:
+          msbuild-architecture: x64
+
+      - name: Restore vcpkg binary cache
+        uses: actions/cache@v5
+        with:
+          path: .vcpkg-cache
+          key: vcpkg-win2025-x64-static-${{ hashFiles('src/vcpkg.json', 'src/triplets/**') }}
+          restore-keys: |
+            vcpkg-win2025-x64-static-
+
+      - name: Setup vcpkg
+        uses: lukka/run-vcpkg@v11
+        with:
+          vcpkgGitCommitId: 3b9d086009cc1c2256e9c28ad44a00036fbd9b26
+          runVcpkgInstall: false
+          doNotCache: true
+
+      - name: Integrate vcpkg
+        shell: pwsh
+        working-directory: ${{ env.VCPKG_ROOT }}
+        run: |
+          .\vcpkg.exe integrate install
+
+          if ($LASTEXITCODE -ne 0) {
+            throw "vcpkg integrate install failed."
+          }
+
+      - name: Build native image-comparison core
+        shell: pwsh
+        run: |
+          $solutionDir = (Join-Path $env:GITHUB_WORKSPACE "src").TrimEnd('\') + '\'
+
+          & msbuild ".\src\AntiDupl\AntiDupl.vcxproj" `
+            /m `
+            /p:Configuration=Publish `
+            /p:Platform=x64 `
+            "/p:SolutionDir=$solutionDir"
+
+          if ($LASTEXITCODE -ne 0) {
+            throw "Native AntiDupl core build failed."
+          }
+
+      - name: Publish WinForms only
+        shell: pwsh
+        run: |
+          $solutionDir = (Join-Path $env:GITHUB_WORKSPACE "src").TrimEnd('\') + '\'
+
+          & msbuild ".\src\AntiDupl.NET.WinForms\AntiDupl.NET.WinForms.csproj" `
+            /m `
+            -restore `
+            -t:Publish `
+            /p:Configuration=Publish `
+            /p:Platform=x64 `
+            "/p:SolutionDir=$solutionDir" `
+            /p:PublishProfile="AntiDuplPublishSingleFile"
+
+          if ($LASTEXITCODE -ne 0) {
+            throw "WinForms publish failed."
+          }
+
+      - name: Package WinForms SingleFilePortable
+        shell: pwsh
+        run: |
+          Push-Location .\cmd
+
+          try {
+            .\MakePublish.cmd
+
+            if ($LASTEXITCODE -ne 0) {
+              throw "SingleFilePortable packaging failed."
+            }
+          }
+          finally {
+            Pop-Location
+          }
+
+      - name: Upload WinForms SingleFilePortable ZIP
+        uses: actions/upload-artifact@v7
+        with:
+          name: AntiDupl.NET-${{ steps.version.outputs.content }}-WinForms-SingleFilePortable
+          path: out/publish/AntiDupl.NET-${{ steps.version.outputs.content }}_SingleFilePortable.zip
+          if-no-files-found: error
+          retention-days: 30
