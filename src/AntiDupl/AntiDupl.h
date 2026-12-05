@@ -92,11 +92,11 @@ extern "C"
     typedef wchar_t adCharW;
     typedef char adCharA;
     typedef adCharW adPathW[MAX_PATH_EX];
-	typedef adCharW adPathWSF[MAX_PATH_EX + 1]; // 1 - для хранения bool subfolder
+    typedef adCharW adPathWSF[MAX_PATH_EX + 1]; // 1 - для хранения bool subfolder
     typedef adCharA adPathA[MAX_PATH];
     typedef adPathW* adPathPtrW;
     typedef adPathA* adPathPtrA;
-	typedef adPathWSF* adPathWSFPtr;
+    typedef adPathWSF* adPathWSFPtr;
 
     /*------------Enumerations-----------------------------------------------*/
 
@@ -133,11 +133,11 @@ extern "C"
         AD_ERROR_INVALID_PARAMETER_COMBINATION = 28,
         AD_ERROR_INVALID_RENAME_CURRENT_TYPE = 29,
         AD_ERROR_INVALID_VERSION_TYPE = 30,
-		AD_ERROR_INVALID_GROUP_ID = 31,
-		AD_ERROR_INVALID_SELECTION_TYPE = 32,
-		AD_ERROR_DIRECTORY_IS_NOT_EXIST = 33,
-	};
-    
+        AD_ERROR_INVALID_GROUP_ID = 31,
+        AD_ERROR_INVALID_SELECTION_TYPE = 32,
+        AD_ERROR_DIRECTORY_IS_NOT_EXIST = 33,
+    };
+
     enum adPathType : adInt32
     {
         AD_PATH_SEARCH = 0,
@@ -180,8 +180,8 @@ extern "C"
         AD_SORT_BY_SORTED_HEIGHT = 8,
         AD_SORT_BY_SORTED_AREA = 9,
         AD_SORT_BY_SORTED_RATIO = 10,
-		AD_SORT_BY_SORTED_BLOCKINESS = 11,
-		AD_SORT_BY_SORTED_BLURRING = 12,
+        AD_SORT_BY_SORTED_BLOCKINESS = 11,
+        AD_SORT_BY_SORTED_BLURRING = 12,
         AD_SORT_BY_FIRST_PATH = 13,
         AD_SORT_BY_FIRST_NAME = 14,
         AD_SORT_BY_FIRST_DIRECTORY = 15,
@@ -192,8 +192,8 @@ extern "C"
         AD_SORT_BY_FIRST_HEIGHT = 20,
         AD_SORT_BY_FIRST_AREA = 21,
         AD_SORT_BY_FIRST_RATIO = 22,
-		AD_SORT_BY_FIRST_BLOCKINESS = 23,
-		AD_SORT_BY_FIRST_BLURRING = 24,
+        AD_SORT_BY_FIRST_BLOCKINESS = 23,
+        AD_SORT_BY_FIRST_BLURRING = 24,
         AD_SORT_BY_SECOND_PATH = 25,
         AD_SORT_BY_SECOND_NAME = 26,
         AD_SORT_BY_SECOND_DIRECTORY = 27,
@@ -204,13 +204,13 @@ extern "C"
         AD_SORT_BY_SECOND_HEIGHT = 32,
         AD_SORT_BY_SECOND_AREA = 33,
         AD_SORT_BY_SECOND_RATIO = 34,
-		AD_SORT_BY_SECOND_BLOCKINESS = 35,
-		AD_SORT_BY_SECOND_BLURRING = 36,
+        AD_SORT_BY_SECOND_BLOCKINESS = 35,
+        AD_SORT_BY_SECOND_BLURRING = 36,
         AD_SORT_BY_DEFECT = 37,
         AD_SORT_BY_DIFFERENCE = 38,
         AD_SORT_BY_TRANSFORM = 39,
         AD_SORT_BY_GROUP = 40,
-		AD_SORT_BY_GROUP_SIZE = 41,
+        AD_SORT_BY_GROUP_SIZE = 41,
         AD_SORT_BY_HINT = 42,
         AD_SORT_SIZE
     };
@@ -225,7 +225,7 @@ extern "C"
         AD_GLOBAL_ACTION_SIZE
     };
 
-    enum adLocalActionType : adInt32	//то же что и в CoreDll.cs
+    enum adLocalActionType : adInt32    //то же что и в CoreDll.cs
     {
         AD_LOCAL_ACTION_DELETE_DEFECT = 0,
         AD_LOCAL_ACTION_DELETE_FIRST = 1,
@@ -233,11 +233,11 @@ extern "C"
         AD_LOCAL_ACTION_DELETE_BOTH = 3,
         AD_LOCAL_ACTION_RENAME_FIRST_TO_SECOND = 4,
         AD_LOCAL_ACTION_RENAME_SECOND_TO_FIRST = 5,
-		AD_LOCAL_ACTION_RENAME_FIRST_LIKE_SECOND = 6,
+        AD_LOCAL_ACTION_RENAME_FIRST_LIKE_SECOND = 6,
         AD_LOCAL_ACTION_RENAME_SECOND_LIKE_FIRST = 7,
         AD_LOCAL_ACTION_MOVE_FIRST_TO_SECOND = 8,
         AD_LOCAL_ACTION_MOVE_SECOND_TO_FIRST = 9,
-		AD_LOCAL_ACTION_MOVE_AND_RENAME_FIRST_TO_SECOND = 10,
+        AD_LOCAL_ACTION_MOVE_AND_RENAME_FIRST_TO_SECOND = 10,
         AD_LOCAL_ACTION_MOVE_AND_RENAME_SECOND_TO_FIRST = 11,
         AD_LOCAL_ACTION_PERFORM_HINT = 12,
         AD_LOCAL_ACTION_MISTAKE = 13,
@@ -301,9 +301,9 @@ extern "C"
         AD_IMAGE_ICON = 9,
         AD_IMAGE_JP2 = 10,
         AD_IMAGE_PSD = 11,
-		AD_IMAGE_DDS = 12,
-		AD_IMAGE_TGA = 13,
-		AD_IMAGE_WEBP = 14,
+        AD_IMAGE_DDS = 12,
+        AD_IMAGE_TGA = 13,
+        AD_IMAGE_WEBP = 14,
         AD_IMAGE_HEIF = 15,
         AD_IMAGE_AVIF = 16,
         AD_IMAGE_JXL = 17,
@@ -359,39 +359,38 @@ extern "C"
         AD_THREAD_TYPE_SIZE
     };
 
-	enum adVersionType : adInt32
-	{
-		AD_VERSION_TYPE_ANTIDUPL = 0,
-		AD_VERSION_TYPE_SIMD = 1,
-		AD_VERSION_TYPE_OPENJPEG = 2,
+    enum adVersionType : adInt32
+    {
+        AD_VERSION_TYPE_ANTIDUPL = 0,
+        AD_VERSION_TYPE_SIMD = 1,
+        AD_VERSION_TYPE_OPENJPEG = 2,
         AD_VERSION_TYPE_WEBP = 3,
         AD_VERSION_TYPE_TURBOJPEG = 4,
         AD_VERSION_TYPE_LIBHEIF = 5,
         AD_VERSION_TYPE_LIBAVIF = 6,
         AD_VERSION_TYPE_LIBJXL = 7,
         AD_VERSION_TYPE_SIZE
-	};
+    };
 
-	enum adSelectionType : adInt32
-	{
-		AD_SELECTION_SELECT_CURRENT = 0,
-		AD_SELECTION_UNSELECT_CURRENT = 1,
-		AD_SELECTION_SELECT_ALL = 2,
-		AD_SELECTION_UNSELECT_ALL = 3,
-		AD_SELECTION_SELECT_ALL_BUT_THIS = 4,
-		AD_SELECTION_SIZE
-	};
+    enum adSelectionType : adInt32
+    {
+        AD_SELECTION_SELECT_CURRENT = 0,
+        AD_SELECTION_UNSELECT_CURRENT = 1,
+        AD_SELECTION_SELECT_ALL = 2,
+        AD_SELECTION_UNSELECT_ALL = 3,
+        AD_SELECTION_SELECT_ALL_BUT_THIS = 4,
+        AD_SELECTION_SIZE
+    };
 
-	enum adAlgorithmComparing : adInt32
-	{
-		AD_COMPARING_SQUARED_SUM = 0,
-		AD_COMPARING_SSIM = 1,
-		// 2 is AlgorithmComparing.Dinov2 in AntiDupl.NET.Core, a search the
-		// .NET side runs itself; the core compares it as SSIM.
-		AD_COMPARING_LOCAL_COLOR = 3,
-		AD_COMPARING_BUTTERAUGLI = 4,
-		AD_COMPARING_SIZE
-	};
+    enum adAlgorithmComparing : adInt32
+    {
+        AD_COMPARING_SQUARED_SUM = 0,
+        AD_COMPARING_SSIM = 1,
+        // 2 is AlgorithmComparing.Dinov2 in AntiDupl.NET.Core, a search the
+        // .NET side runs itself; the core compares it as SSIM.
+        AD_COMPARING_LOCAL_COLOR = 3,
+        AD_COMPARING_SIZE
+    };
 
     /*------------Structures-----------------------------------------------------*/
 
@@ -410,9 +409,9 @@ extern "C"
         adBool ICON;
         adBool JP2;
         adBool PSD;
-		adBool DDS;
-		adBool TGA;
-		adBool WEBP;
+        adBool DDS;
+        adBool TGA;
+        adBool WEBP;
         adBool HEIF;
         adBool AVIF;
         adBool JXL;
@@ -421,31 +420,32 @@ extern "C"
 
     struct adCompareOptions //так же должен быть определен в CoreDll.cs и похоже в CoreCompareOptions.cs
     {
-        adBool checkOnEquality;    
-        adBool transformedImage;    
+        adBool checkOnEquality;
+        adBool transformedImage;
         adBool shiftedImage;
         adBool sizeControl;
         adBool typeControl;
         adBool ratioControl;
         double thresholdDifference; // percent, fractions allowed
         adInt32 minimalImageSize;
-		adInt32 maximalImageSize;
+        adInt32 maximalImageSize;
         adBool compareInsideOneFolder;
-		adBool compareInsideOneSearchPath;
-		adAlgorithmComparing algorithmComparing;
-		adInt32 butteraugliSize; // longest side of the images Butteraugli compares
+        adBool compareInsideOneSearchPath;
+        adAlgorithmComparing algorithmComparing;
         adBool skipHardlinks;
-        adBool transparentAsShown; // images with transparency compared as shown, not by the colour under it
-        adBool ignoreTransparent; // with transparentAsShown: pairs also compared only where images with transparency are opaque
+
+        // When enabled, only images with the same filename and extension are compared.
+        // Directory paths are ignored; filename matching is case-insensitive.
+        adBool compareSameFileName;
     };
     typedef adCompareOptions* adCompareOptionsPtr;
-	
+
     struct adDefectOptions
     {
         adBool checkOnDefect;
         adBool checkOnBlockiness;
         adInt32 blockinessThreshold;
-		adBool checkOnBlockinessOnlyNotJpeg;
+        adBool checkOnBlockinessOnlyNotJpeg;
         adBool checkOnBlurring;
         adInt32 blurringThreshold;
     };
@@ -460,7 +460,7 @@ extern "C"
         adInt32 collectThreadCount;
         adInt32 reducedImageSize;
         adInt32 undoQueueSize;
-        adInt32 resultCountMax;        
+        adInt32 resultCountMax;
         adInt32 ignoreFrameWidth;
         adBool useLibJpegTurbo;
     };
@@ -501,32 +501,33 @@ extern "C"
     };
     typedef adStatusW* adStatusPtrW;
 
-	#ifndef MAX_EXIF_SIZE
-	#define MAX_EXIF_SIZE 260
-	#endif
-	struct adExifInfoA
-	{
-		adBool isEmpty;
-		adCharA imageDescription[MAX_EXIF_SIZE];
-		adCharA equipMake[MAX_EXIF_SIZE];
-		adCharA equipModel[MAX_EXIF_SIZE];
-		adCharA softwareUsed[MAX_EXIF_SIZE];
-		adCharA dateTime[MAX_EXIF_SIZE];
-		adCharA artist[MAX_EXIF_SIZE];
-		adCharA userComment[MAX_EXIF_SIZE];
-	};
+#ifndef MAX_EXIF_SIZE
+#define MAX_EXIF_SIZE 260
+#endif
 
-	struct adExifInfoW
-	{
-		adBool isEmpty;
-		adCharW imageDescription[MAX_EXIF_SIZE];
-		adCharW equipMake[MAX_EXIF_SIZE];
-		adCharW equipModel[MAX_EXIF_SIZE];
-		adCharW softwareUsed[MAX_EXIF_SIZE];
-		adCharW dateTime[MAX_EXIF_SIZE];
-		adCharW artist[MAX_EXIF_SIZE];
-		adCharW userComment[MAX_EXIF_SIZE];
-	};
+    struct adExifInfoA
+    {
+        adBool isEmpty;
+        adCharA imageDescription[MAX_EXIF_SIZE];
+        adCharA equipMake[MAX_EXIF_SIZE];
+        adCharA equipModel[MAX_EXIF_SIZE];
+        adCharA softwareUsed[MAX_EXIF_SIZE];
+        adCharA dateTime[MAX_EXIF_SIZE];
+        adCharA artist[MAX_EXIF_SIZE];
+        adCharA userComment[MAX_EXIF_SIZE];
+    };
+
+    struct adExifInfoW
+    {
+        adBool isEmpty;
+        adCharW imageDescription[MAX_EXIF_SIZE];
+        adCharW equipMake[MAX_EXIF_SIZE];
+        adCharW equipModel[MAX_EXIF_SIZE];
+        adCharW softwareUsed[MAX_EXIF_SIZE];
+        adCharW dateTime[MAX_EXIF_SIZE];
+        adCharW artist[MAX_EXIF_SIZE];
+        adCharW userComment[MAX_EXIF_SIZE];
+    };
 
     struct adImageInfoA
     {
@@ -538,13 +539,13 @@ extern "C"
         adImageType type;
         adUInt32 width;
         adUInt32 height;
-		double blockiness;
-		double blurring;
-		adExifInfoA exifInfo;
+        double blockiness;
+        double blurring;
+        adExifInfoA exifInfo;
     };
     typedef adImageInfoA* adImageInfoPtrA;
 
-	// Структура для взаимодействия dll, передает нужные параметры из структуры TImageInfo
+    // Структура для взаимодействия dll, передает нужные параметры из структуры TImageInfo
     struct adImageInfoW
     {
         adSize id;
@@ -555,10 +556,10 @@ extern "C"
         adImageType type;
         adUInt32 width;
         adUInt32 height;
- 		double blockiness;
-		double blurring;
-		adExifInfoW exifInfo;
-   };
+        double blockiness;
+        double blurring;
+        adExifInfoW exifInfo;
+    };
     typedef adImageInfoW* adImageInfoPtrW;
 
     struct adResultA
@@ -570,7 +571,7 @@ extern "C"
         double difference;
         adTransformType transform;
         adSize group;
-		adSize groupSize;
+        adSize groupSize;
         adHintType hint;
     };
     typedef adResultA* adResultPtrA;
@@ -584,17 +585,17 @@ extern "C"
         double difference;
         adTransformType transform;
         adSize group;
-		adSize groupSize;
+        adSize groupSize;
         adHintType hint;
     };
     typedef adResultW* adResultPtrW;
 
-	struct adGroup
-	{
-		adSize id;
-		adSize size;
-	};
-	typedef adGroup* adGroupPtr;
+    struct adGroup
+    {
+        adSize id;
+        adSize size;
+    };
+    typedef adGroup* adGroupPtr;
 
     struct adBitmap
     {
@@ -610,21 +611,21 @@ extern "C"
     // Describes a file that passed the scan filters (TSearcher) without image data collection.
     struct adCandidateInfoW
     {
-        adPathW  path;   // adCharW[MAX_PATH_EX], NUL-terminated
-        adUInt64 size;   // file size in bytes
-        adUInt64 time;   // file last-write time (== TImageInfo::time, raw FILETIME)
+        adPathW path;       // adCharW[MAX_PATH_EX], NUL-terminated
+        adUInt64 size;      // file size in bytes
+        adUInt64 time;      // file last-write time (== TImageInfo::time, raw FILETIME)
     };
     typedef adCandidateInfoW* adCandidateInfoPtrW;
 
     /*------------Functions-------------------------------------------------------*/
 
-    DLLAPI adError adVersionGet(adVersionType versionType, adCharA * pVersion, adSizePtr pVersionSize);
+    DLLAPI adError adVersionGet(adVersionType versionType, adCharA* pVersion, adSizePtr pVersionSize);
 
-    DLLAPI adEngineHandle adCreateA(const adCharA * userPath);
-    DLLAPI adEngineHandle adCreateW(const adCharW * userPath);
+    DLLAPI adEngineHandle adCreateA(const adCharA* userPath);
+    DLLAPI adEngineHandle adCreateW(const adCharW* userPath);
     DLLAPI adError adRelease(adEngineHandle handle);
 
-	DLLAPI adError adStop(adEngineHandle handle);
+    DLLAPI adError adStop(adEngineHandle handle);
     DLLAPI adError adSearch(adEngineHandle handle);
 
     // Scan-only export: runs the TSearcher scan with all current filter options and
@@ -644,7 +645,7 @@ extern "C"
     DLLAPI adError adOptionsGet(adEngineHandle handle, adOptionsType optionsType, void* pOptions);
     DLLAPI adError adOptionsSet(adEngineHandle handle, adOptionsType optionsType, void* pOptions);
 
-	DLLAPI adError adPathWithSubFolderSetW(adEngineHandle handle, adPathType pathType, adPathWSFPtr pPaths, adSize pathSize);
+    DLLAPI adError adPathWithSubFolderSetW(adEngineHandle handle, adPathType pathType, adPathWSFPtr pPaths, adSize pathSize);
 
     DLLAPI adError adPathGetA(adEngineHandle handle, adPathType pathType, adPathPtrA pPath, adSizePtr pPathSize);
     DLLAPI adError adPathGetW(adEngineHandle handle, adPathType pathType, adPathPtrW pPath, adSizePtr pPathSize);
@@ -667,24 +668,25 @@ extern "C"
 
     DLLAPI adError adRenameCurrentA(adEngineHandle handle, adRenameCurrentType renameCurrentType, const adCharA* newFileName);
     DLLAPI adError adRenameCurrentW(adEngineHandle handle, adRenameCurrentType renameCurrentType, const adCharW* newFileName);
-	DLLAPI adError adMoveCurrentGroupW(adEngineHandle handle, const adCharW* directory);
-	DLLAPI adError adRenameCurrentGroupAsW(adEngineHandle handle, const adCharW* fileName);
+    DLLAPI adError adMoveCurrentGroupW(adEngineHandle handle, const adCharW* directory);
+    DLLAPI adError adRenameCurrentGroupAsW(adEngineHandle handle, const adCharW* fileName);
 
     DLLAPI adError adSelectionSet(adEngineHandle handle, adSizePtr pStartFrom, adSize size, adBool value);
     DLLAPI adError adSelectionGet(adEngineHandle handle, adSizePtr pStartFrom, adBoolPtr pSelection, adSizePtr pSelectionSize);
     DLLAPI adError adCurrentSet(adEngineHandle handle, adSize index);
     DLLAPI adError adCurrentGet(adEngineHandle handle, adSizePtr pIndex);
 
-	DLLAPI adError adGroupGet(adEngineHandle handle, adSizePtr pStartFrom, adGroupPtr pGroup, adSizePtr pGroupSize);
-	DLLAPI adError adImageInfoGetA(adEngineHandle handle, adSize groupId, adSizePtr pStartFrom, adImageInfoPtrA pImageInfo, adSizePtr pImageInfoSize);
-	DLLAPI adError adImageInfoGetW(adEngineHandle handle, adSize groupId, adSizePtr pStartFrom, adImageInfoPtrW pImageInfo, adSizePtr pImageInfoSize);
-	DLLAPI adError adImageInfoSelectionSet(adEngineHandle handle, adSize groupId, adSize index, adSelectionType selectionType);
-	DLLAPI adError adImageInfoSelectionGet(adEngineHandle handle, adSize groupId, adSizePtr pStartFrom, adBoolPtr pSelection, adSizePtr pSelectionSize);
-	DLLAPI adError adImageInfoRenameA(adEngineHandle handle, adSize groupId, adSize index, const adCharA* newFileName);
-	DLLAPI adError adImageInfoRenameW(adEngineHandle handle, adSize groupId, adSize index, const adCharW* newFileName);
+    DLLAPI adError adGroupGet(adEngineHandle handle, adSizePtr pStartFrom, adGroupPtr pGroup, adSizePtr pGroupSize);
+    DLLAPI adError adImageInfoGetA(adEngineHandle handle, adSize groupId, adSizePtr pStartFrom, adImageInfoPtrA pImageInfo, adSizePtr pImageInfoSize);
+    DLLAPI adError adImageInfoGetW(adEngineHandle handle, adSize groupId, adSizePtr pStartFrom, adImageInfoPtrW pImageInfo, adSizePtr pImageInfoSize);
+    DLLAPI adError adImageInfoSelectionSet(adEngineHandle handle, adSize groupId, adSize index, adSelectionType selectionType);
+    DLLAPI adError adImageInfoSelectionGet(adEngineHandle handle, adSize groupId, adSizePtr pStartFrom, adBoolPtr pSelection, adSizePtr pSelectionSize);
+    DLLAPI adError adImageInfoRenameA(adEngineHandle handle, adSize groupId, adSize index, const adCharA* newFileName);
+    DLLAPI adError adImageInfoRenameW(adEngineHandle handle, adSize groupId, adSize index, const adCharW* newFileName);
 
     DLLAPI adError adLoadBitmapA(adEngineHandle handle, const adCharA* fileName, adBitmapPtr pBitmap);
     DLLAPI adError adLoadBitmapW(adEngineHandle handle, const adCharW* fileName, adBitmapPtr pBitmap);
+
     // NEW: aspect-preserving decode (letterbox): the image is fitted into maxW x maxH
     // without upscaling (target sizes are multiples of 8, minimum 8) and placed at the
     // top-left corner of the caller's maxW x maxH ARGB32 canvas (stride = maxW*4);
@@ -694,16 +696,16 @@ extern "C"
     // NEW: same as adLoadBitmapW, but additionally reports the native (pre-resize)
     // image dimensions. pNativeWidth/pNativeHeight are optional (NULL = not reported).
     DLLAPI adError adLoadBitmapExW(adEngineHandle handle, const adCharW* fileName, adBitmapPtr pBitmap,
-                                   adUInt32* pNativeWidth, adUInt32* pNativeHeight);
+        adUInt32* pNativeWidth, adUInt32* pNativeHeight);
 
     // NEW: same as adLoadBitmapLetterboxW, but additionally reports native dimensions
     // and per-file quality metrics (blurring, blockiness) computed on the native
     // grayscale raster with the same algorithms as the classic search pipeline
     // (TDataCollector::FillPixelData). All output pointers are optional (NULL = skipped).
     DLLAPI adError adLoadBitmapLetterboxMetricsW(adEngineHandle handle, const adCharW* fileName,
-                                                 adUInt32 maxW, adUInt32 maxH, adBitmapPtr pBitmap,
-                                                 adUInt32* pNativeWidth, adUInt32* pNativeHeight,
-                                                 double* pBlurring, double* pBlockiness);
+        adUInt32 maxW, adUInt32 maxH, adBitmapPtr pBitmap,
+        adUInt32* pNativeWidth, adUInt32* pNativeHeight,
+        double* pBlurring, double* pBlockiness);
 
     /*------------Unicode/Ansi defines-------------------------------------------*/
 
@@ -714,9 +716,9 @@ extern "C"
     typedef adPathPtrW adPathPtr;
     typedef adStatusW adStatus;
     typedef adStatusPtrW adStatusPtr;
-    typedef adImageInfoW adImageInfo; 
+    typedef adImageInfoW adImageInfo;
     typedef adImageInfoPtrW adImageInfoPtr;
-    typedef adResultW adResult; 
+    typedef adResultW adResult;
     typedef adResultPtrW adResultPtr;
 
 #define adCreate adCreateW
@@ -737,9 +739,9 @@ extern "C"
     typedef adPathPtrA adPathPtr;
     typedef adStatusA adStatus;
     typedef adStatusPtrA adStatusPtr;
-    typedef adImageInfoA adImageInfo; 
+    typedef adImageInfoA adImageInfo;
     typedef adImageInfoPtrA adImageInfoPtr;
-    typedef adResultA adResult; 
+    typedef adResultA adResult;
     typedef adResultPtrA adResultPtr;
 
 #define adCreate adCreateA

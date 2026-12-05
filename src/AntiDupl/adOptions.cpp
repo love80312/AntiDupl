@@ -67,7 +67,7 @@ namespace ad
         Set(m_default);
     }
 
-	// Если значение опции меньше минимальной или больше макимальной, то устанавливаем ее дефолтной
+    // Если значение опции меньше минимальной или больше макимальной, то устанавливаем ее дефолтной
     void TOption::Validate()
     {
         if(!(Get() >= m_min && Get() <= m_max))
@@ -90,8 +90,9 @@ namespace ad
             return iniFile.WriteInteger(m_key.c_str(), *m_pValue);
         return iniFile.WriteFloat(m_key.c_str(), *m_pDouble);
     }
+
     //---------------------------------------------------------------------------
-	// Класс опций
+    // Класс опций
     TOptions::TOptions(const TString & userPath_)
         : userPath(userPath_)
         , statisticsPath(userPath + TEXT("\\statistics.txt"))
@@ -129,19 +130,20 @@ namespace ad
         m_options.push_back(TOption(&compare.ratioControl, TEXT("CompareOptions"), TEXT("RatioControl"), TRUE, FALSE, TRUE));
         m_options.push_back(TOption(&compare.thresholdDifference, TEXT("CompareOptions"), TEXT("ThresholdDifference"), 5.0, 0.0, 50.0));
         m_options.push_back(TOption(&compare.minimalImageSize, TEXT("CompareOptions"), TEXT("MinimalImageSize"), 64, 0, INT_MAX));
-		m_options.push_back(TOption(&compare.maximalImageSize, TEXT("CompareOptions"), TEXT("MaximalImageSize"), 8196, 0, INT_MAX));
+        m_options.push_back(TOption(&compare.maximalImageSize, TEXT("CompareOptions"), TEXT("MaximalImageSize"), 8196, 0, INT_MAX));
         m_options.push_back(TOption(&compare.compareInsideOneFolder, TEXT("CompareOptions"), TEXT("CompareInsideOneFolder"), TRUE, FALSE, TRUE));
-		m_options.push_back(TOption(&compare.compareInsideOneSearchPath, TEXT("CompareOptions"), TEXT("CompareInsideOneSearchPath"), TRUE, FALSE, TRUE));
-		m_options.push_back(TOption((int*)&compare.algorithmComparing, TEXT("CompareOptions"), TEXT("AlgorithmOfComparing"), AD_COMPARING_SQUARED_SUM, 0, AD_COMPARING_SIZE));
-		m_options.push_back(TOption(&compare.butteraugliSize, TEXT("CompareOptions"), TEXT("ButteraugliSize"), BUTTERAUGLI_SIZE_DEFAULT, BUTTERAUGLI_SIZE_MIN, BUTTERAUGLI_SIZE_MAX));
+        m_options.push_back(TOption(&compare.compareInsideOneSearchPath, TEXT("CompareOptions"), TEXT("CompareInsideOneSearchPath"), TRUE, FALSE, TRUE));
+        m_options.push_back(TOption((int*)&compare.algorithmComparing, TEXT("CompareOptions"), TEXT("AlgorithmOfComparing"), AD_COMPARING_SQUARED_SUM, 0, AD_COMPARING_SIZE));
         m_options.push_back(TOption(&compare.skipHardlinks, TEXT("CompareOptions"), TEXT("SkipHardlinks"), TRUE, FALSE, TRUE));
-        m_options.push_back(TOption(&compare.transparentAsShown, TEXT("CompareOptions"), TEXT("TransparentAsShown"), TRUE, FALSE, TRUE));
-        m_options.push_back(TOption(&compare.ignoreTransparent, TEXT("CompareOptions"), TEXT("IgnoreTransparent"), FALSE, FALSE, TRUE));
+
+        // When enabled, only compare files with identical filenames and extensions.
+        // The directory is ignored. The default is FALSE for backward compatibility.
+        m_options.push_back(TOption(&compare.compareSameFileName, TEXT("CompareOptions"), TEXT("CompareSameFileName"), FALSE, FALSE, TRUE));
 
         m_options.push_back(TOption(&defect.checkOnDefect, TEXT("DefectOptions"), TEXT("CheckOnDefect"), TRUE, FALSE, TRUE));
         m_options.push_back(TOption(&defect.checkOnBlockiness, TEXT("DefectOptions"), TEXT("CheckOnBlockiness"), FALSE, FALSE, TRUE));
         m_options.push_back(TOption(&defect.blockinessThreshold, TEXT("DefectOptions"), TEXT("BlockinessThreshold"), 10, 0, 100));
-		m_options.push_back(TOption(&defect.checkOnBlockinessOnlyNotJpeg, TEXT("DefectOptions"), TEXT("CheckOnBlockinessOnlyNotJpeg"), FALSE, FALSE, TRUE));
+        m_options.push_back(TOption(&defect.checkOnBlockinessOnlyNotJpeg, TEXT("DefectOptions"), TEXT("CheckOnBlockinessOnlyNotJpeg"), FALSE, FALSE, TRUE));
         m_options.push_back(TOption(&defect.checkOnBlurring, TEXT("DefectOptions"), TEXT("CheckOnBlurring"), FALSE, FALSE, TRUE));
         m_options.push_back(TOption(&defect.blurringThreshold, TEXT("DefectOptions"), TEXT("BlurringThreshold"), 4, 0, 128));
 
@@ -161,13 +163,13 @@ namespace ad
 
     void TOptions::SetDefault()
     {
-        for(TOptionsList::iterator it = m_options.begin();  it != m_options.end(); ++it)
+        for(TOptionsList::iterator it = m_options.begin(); it != m_options.end(); ++it)
             it->SetDefault();
     }
 
     void TOptions::Validate()
     {
-        for(TOptionsList::iterator it = m_options.begin();  it != m_options.end(); ++it)
+        for(TOptionsList::iterator it = m_options.begin(); it != m_options.end(); ++it)
             it->Validate();
 
         for(int size = REDUCED_IMAGE_SIZE_MIN; size < INITIAL_REDUCED_IMAGE_SIZE; size <<= 1)
@@ -175,14 +177,14 @@ namespace ad
             if(size >= advanced.reducedImageSize)
             {
                 advanced.reducedImageSize = size;
-                advanced.ignoreFrameWidth = int(ceil(size*advanced.ignoreFrameWidth/double(DENOMINATOR*2))/size*DENOMINATOR*2);
+                advanced.ignoreFrameWidth = int(ceil(size * advanced.ignoreFrameWidth / double(DENOMINATOR * 2)) / size * DENOMINATOR * 2);
                 break;
             }
         }
 
-		// некрасиво сделано, можно вообще убрать эту проверку
-		if (compare.algorithmComparing == AD_COMPARING_SQUARED_SUM && compare.thresholdDifference > 15)
-			compare.thresholdDifference = 5;
+        // некрасиво сделано, можно вообще убрать эту проверку
+        if(compare.algorithmComparing == AD_COMPARING_SQUARED_SUM && compare.thresholdDifference > 15)
+            compare.thresholdDifference = 5;
     }
 
     adError TOptions::Import(adOptionsType optionsType, void * pOptions)
@@ -258,7 +260,7 @@ namespace ad
         TIniFile iniFile(path.c_str(), TEXT("IgnorePaths"));
         ignoreFilenameFilter = iniFile.ReadString(TEXT("FilenameFilter"), TEXT(""));
 
-        for(TOptionsList::iterator it = m_options.begin();  it != m_options.end(); ++it)
+        for(TOptionsList::iterator it = m_options.begin(); it != m_options.end(); ++it)
             it->Load(path.c_str());
 
         Validate();
@@ -284,7 +286,7 @@ namespace ad
         TIniFile iniFile(path.c_str(), TEXT("IgnorePaths"));
         result = result && iniFile.WriteString(TEXT("FilenameFilter"), ignoreFilenameFilter.c_str());
 
-        for(TOptionsList::const_iterator it = m_options.begin();  it != m_options.end(); ++it)
+        for(TOptionsList::const_iterator it = m_options.begin(); it != m_options.end(); ++it)
             result = result && it->Save(path.c_str());
 
         return result ? AD_OK : AD_ERROR_UNKNOWN;
@@ -292,26 +294,8 @@ namespace ad
 
     int TOptions::GetIgnoreWidthFrame() const
     {
-        return (int)ceil(advanced.reducedImageSize*advanced.ignoreFrameWidth/double(DENOMINATOR));
-    }
-    //---------------------------------------------------------------------------
-    TFilenameFilter::TFilenameFilter(const TString& pattern)
-    {
-        if(pattern.empty())
-            return;
-        try
-        {
-            m_pRegex = std::make_shared<std::wregex>(pattern);
-        }
-        catch(...)
-        {
-            m_pRegex.reset();
-        }
+        return (int)ceil(advanced.reducedImageSize * advanced.ignoreFrameWidth / double(DENOMINATOR));
     }
 
-    bool TFilenameFilter::Excludes(const TString& path) const
-    {
-        return m_pRegex && std::regex_match(GetFileName(path), *m_pRegex);
-    }
     //---------------------------------------------------------------------------
 }

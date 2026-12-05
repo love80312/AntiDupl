@@ -1,4 +1,4 @@
-﻿/*
+/*
 * AntiDupl.NET Program (http://ermig1979.github.io/AntiDupl).
 *
 * Copyright (c) 2002-2018 Yermalayeu Ihar.
@@ -46,29 +46,14 @@ namespace AntiDupl.NET.Core
         public bool compareInsideOneFolder;
         public bool compareInsideOneSearchPath;
         public AlgorithmComparing algorithmComparing;
-        /// <summary>
-        /// Longest side of the images Butteraugli compares. The initial value
-        /// is what a settings file saved without it loads with.
-        /// </summary>
-        public int butteraugliSize = BUTTERAUGLI_SIZE_DEFAULT;
-
-        public const int BUTTERAUGLI_SIZE_DEFAULT = 768;
-        /// <summary>The working sizes the option lists offer.</summary>
-        public static readonly int[] BUTTERAUGLI_SIZES = { 384, 512, 768, 1024 };
         /// <summary>On in a profile saved before the option existed.</summary>
         public bool skipHardlinks = true;
+
         /// <summary>
-        /// Images with transparent pixels compared as shown, not by the
-        /// colour stored under them. On in a profile saved before the option
-        /// existed.
+        /// When enabled, only compare images whose complete filenames match,
+        /// including extensions. Directory paths are ignored.
         /// </summary>
-        public bool transparentAsShown = true;
-        /// <summary>
-        /// With transparentAsShown, pairs with transparency also compared
-        /// only where the images with transparency are opaque. Off in a
-        /// profile saved before the option existed.
-        /// </summary>
-        public bool ignoreTransparent = false;
+        public bool compareSameFileName;
 
         public CoreCompareOptions()
         {
@@ -82,16 +67,14 @@ namespace AntiDupl.NET.Core
             sizeControl = compareOptions.sizeControl;
             typeControl = compareOptions.typeControl;
             ratioControl = compareOptions.ratioControl;
-			algorithmComparing = compareOptions.algorithmComparing;
+            algorithmComparing = compareOptions.algorithmComparing;
             thresholdDifference = compareOptions.thresholdDifference;
             minimalImageSize = compareOptions.minimalImageSize;
             maximalImageSize = compareOptions.maximalImageSize;
             compareInsideOneFolder = compareOptions.compareInsideOneFolder;
             compareInsideOneSearchPath = compareOptions.compareInsideOneSearchPath;
-            butteraugliSize = compareOptions.butteraugliSize;
             skipHardlinks = compareOptions.skipHardlinks;
-            transparentAsShown = compareOptions.transparentAsShown;
-            ignoreTransparent = compareOptions.ignoreTransparent;
+            compareSameFileName = compareOptions.compareSameFileName;
         }
 
         public CoreCompareOptions(ref CoreDll.adCompareOptions compareOptions)
@@ -102,16 +85,14 @@ namespace AntiDupl.NET.Core
             sizeControl = compareOptions.sizeControl != CoreDll.FALSE;
             typeControl = compareOptions.typeControl != CoreDll.FALSE;
             ratioControl = compareOptions.ratioControl != CoreDll.FALSE;
-			algorithmComparing = compareOptions.algorithmComparing;
+            algorithmComparing = compareOptions.algorithmComparing;
             thresholdDifference = compareOptions.thresholdDifference;
             minimalImageSize = compareOptions.minimalImageSize;
             maximalImageSize = compareOptions.maximalImageSize;
             compareInsideOneFolder = compareOptions.compareInsideOneFolder != CoreDll.FALSE;
             compareInsideOneSearchPath = compareOptions.compareInsideOneSearchPath != CoreDll.FALSE;
-            butteraugliSize = compareOptions.butteraugliSize;
             skipHardlinks = compareOptions.skipHardlinks != CoreDll.FALSE;
-            transparentAsShown = compareOptions.transparentAsShown != CoreDll.FALSE;
-            ignoreTransparent = compareOptions.ignoreTransparent != CoreDll.FALSE;
+            compareSameFileName = compareOptions.compareSameFileName != CoreDll.FALSE;
         }
 
         public void ConvertTo(ref CoreDll.adCompareOptions compareOptions)
@@ -122,16 +103,14 @@ namespace AntiDupl.NET.Core
             compareOptions.sizeControl = sizeControl ? CoreDll.TRUE : CoreDll.FALSE;
             compareOptions.typeControl = typeControl ? CoreDll.TRUE : CoreDll.FALSE;
             compareOptions.ratioControl = ratioControl ? CoreDll.TRUE : CoreDll.FALSE;
-			compareOptions.algorithmComparing = algorithmComparing;
+            compareOptions.algorithmComparing = algorithmComparing;
             compareOptions.thresholdDifference = thresholdDifference;
             compareOptions.minimalImageSize = minimalImageSize;
             compareOptions.maximalImageSize = maximalImageSize;
             compareOptions.compareInsideOneFolder = compareInsideOneFolder ? CoreDll.TRUE : CoreDll.FALSE;
             compareOptions.compareInsideOneSearchPath = compareInsideOneSearchPath ? CoreDll.TRUE : CoreDll.FALSE;
-            compareOptions.butteraugliSize = butteraugliSize;
             compareOptions.skipHardlinks = skipHardlinks ? CoreDll.TRUE : CoreDll.FALSE;
-            compareOptions.transparentAsShown = transparentAsShown ? CoreDll.TRUE : CoreDll.FALSE;
-            compareOptions.ignoreTransparent = ignoreTransparent ? CoreDll.TRUE : CoreDll.FALSE;
+            compareOptions.compareSameFileName = compareSameFileName ? CoreDll.TRUE : CoreDll.FALSE;
         }
 
         public CoreCompareOptions Clone()
@@ -170,16 +149,14 @@ namespace AntiDupl.NET.Core
                 sizeControl == compareOptions.sizeControl &&
                 typeControl == compareOptions.typeControl &&
                 ratioControl == compareOptions.ratioControl &&
-				algorithmComparing == compareOptions.algorithmComparing &&
+                algorithmComparing == compareOptions.algorithmComparing &&
                 thresholdDifference == compareOptions.thresholdDifference &&
                 minimalImageSize == compareOptions.minimalImageSize &&
                 maximalImageSize == compareOptions.maximalImageSize &&
                 compareInsideOneFolder == compareOptions.compareInsideOneFolder &&
                 compareInsideOneSearchPath == compareOptions.compareInsideOneSearchPath &&
-                butteraugliSize == compareOptions.butteraugliSize &&
                 skipHardlinks == compareOptions.skipHardlinks &&
-                transparentAsShown == compareOptions.transparentAsShown &&
-                ignoreTransparent == compareOptions.ignoreTransparent;
+                compareSameFileName == compareOptions.compareSameFileName;
         }
 
         public bool CheckOnEquality
@@ -302,23 +279,13 @@ namespace AntiDupl.NET.Core
             }
         }
 
-        public bool TransparentAsShown
+        public bool CompareSameFileName
         {
-            get { return transparentAsShown; }
+            get { return compareSameFileName; }
             set
             {
-                transparentAsShown = value;
-                NotifyPropertyChanged("TransparentAsShown");
-            }
-        }
-
-        public bool IgnoreTransparent
-        {
-            get { return ignoreTransparent; }
-            set
-            {
-                ignoreTransparent = value;
-                NotifyPropertyChanged("IgnoreTransparent");
+                compareSameFileName = value;
+                NotifyPropertyChanged("CompareSameFileName");
             }
         }
 
@@ -329,16 +296,6 @@ namespace AntiDupl.NET.Core
             {
                 algorithmComparing = value;
                 NotifyPropertyChanged("AlgorithmComparing");
-            }
-        }
-
-        public int ButteraugliSize
-        {
-            get { return butteraugliSize; }
-            set
-            {
-                butteraugliSize = value;
-                NotifyPropertyChanged("ButteraugliSize");
             }
         }
 
