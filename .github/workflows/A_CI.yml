@@ -15,6 +15,7 @@ concurrency:
 
 env:
   VCPKG_DEFAULT_TRIPLET: x64-windows-static
+  VCPKG_GIT_COMMIT_ID: 3b9d086009cc1c2256e9c28ad44a00036fbd9b26
   VCPKG_BINARY_SOURCES: 'clear;files,${{ github.workspace }}/.vcpkg-cache,readwrite'
 
 jobs:
@@ -42,18 +43,58 @@ jobs:
         with:
           msbuild-architecture: x64
 
+      - name: Identify vcpkg cache toolchain
+        id: cache-toolchain
+        shell: pwsh
+        run: |
+          $programFilesX86 = [Environment]::GetEnvironmentVariable("ProgramFiles(x86)")
+
+          if ([string]::IsNullOrWhiteSpace($programFilesX86)) {
+            throw "ProgramFiles(x86) environment variable is missing."
+          }
+
+          $vswhere = Join-Path $programFilesX86 "Microsoft Visual Studio\Installer\vswhere.exe"
+
+          if (-not (Test-Path -LiteralPath $vswhere -PathType Leaf)) {
+            throw "vswhere.exe was not found: $vswhere"
+          }
+
+          $vsInstallPath = & $vswhere -latest -products "*" -requires Microsoft.VisualStudio.Component.VC.Tools.x86.x64 -property installationPath
+
+          if ($LASTEXITCODE -ne 0 -or [string]::IsNullOrWhiteSpace(($vsInstallPath | Select-Object -First 1))) {
+            throw "Could not locate the Visual Studio installation containing MSVC."
+          }
+
+          $vsInstallPath = ($vsInstallPath | Select-Object -First 1).Trim()
+          $versionFile = Join-Path $vsInstallPath "VC\Auxiliary\Build\Microsoft.VCToolsVersion.default.txt"
+
+          if (-not (Test-Path -LiteralPath $versionFile -PathType Leaf)) {
+            throw "MSVC toolset version file was not found: $versionFile"
+          }
+
+          $msvcVersion = (Get-Content -LiteralPath $versionFile -Raw).Trim()
+
+          if ($msvcVersion -notmatch '^\d+\.\d+\.\d+') {
+            throw "Invalid MSVC toolset version: $msvcVersion"
+          }
+
+          "msvc_version=$msvcVersion" >> $env:GITHUB_OUTPUT
+          Write-Host "MSVC toolset version: $msvcVersion"
+          Write-Host "vcpkg commit: $env:VCPKG_GIT_COMMIT_ID"
+
       - name: Restore vcpkg binary cache
         uses: actions/cache@v5
         with:
           path: .vcpkg-cache
-          key: vcpkg-win2025-x64-static-${{ hashFiles('src/vcpkg.json', 'src/triplets/**') }}
+          key: vcpkg-win2025-x64-static-${{ env.VCPKG_GIT_COMMIT_ID }}-${{ steps.cache-toolchain.outputs.msvc_version }}-${{ hashFiles('src/vcpkg.json', 'src/triplets/**') }}
           restore-keys: |
+            vcpkg-win2025-x64-static-${{ env.VCPKG_GIT_COMMIT_ID }}-
             vcpkg-win2025-x64-static-
 
       - name: Setup vcpkg
         uses: lukka/run-vcpkg@v11
         with:
-          vcpkgGitCommitId: 3b9d086009cc1c2256e9c28ad44a00036fbd9b26
+          vcpkgGitCommitId: ${{ env.VCPKG_GIT_COMMIT_ID }}
           runVcpkgInstall: false
           doNotCache: true
 
