@@ -97,10 +97,14 @@ namespace AntiDupl.NET.WinForms
             s.CoreOptionsForm_AlgorithmComparingLabeledComboBox_Text = "Algorithm of comparing of images";
             s.CoreOptionsForm_AlgorithmComparingLabeledComboBox_SquaredSum = "Mean square difference";
             s.CoreOptionsForm_AlgorithmComparingLabeledComboBox_LocalColor = "Local colour difference";
+            s.CoreOptionsForm_AlgorithmComparingLabeledComboBox_Butteraugli = "Perceptual (Butteraugli)";
             s.CoreOptionsForm_ThresholdDifferenceLabeledComboBox_Text = "Threshold difference";
+            s.CoreOptionsForm_ThresholdHintLabel_Text = "{0:0.##}: copies only; {1:0.##}: also variants";
+            s.CoreOptionsForm_ButteraugliSizeLabeledComboBox_Text = "Size Butteraugli compares at (longest side)";
             s.CoreOptionsForm_MinimalImageSizeLabeledIntegerEdit_Text = "Minimal image width/height";
             s.CoreOptionsForm_MaximalImageSizeLabeledIntegerEdit_Text = "Maximal image width/height";
             s.CoreOptionsForm_CompareInsideOneSearchPathCheckBox_Text = "Compare images from one path of search with one another";
+            s.CoreOptionsForm_RememberThresholdsCheckBox_Text = "Remember the threshold of each algorithm";
             s.CoreOptionsForm_SkipHardlinksCheckBox_Text = "Do not compare hardlinked duplicates";
             s.CoreOptionsForm_CompareInsideOneFolderCheckBox_Text = "Compare images inside one directory";
 
@@ -124,6 +128,8 @@ namespace AntiDupl.NET.WinForms
             s.CoreOptionsForm_UndoQueueSizeLabeledIntegerEdit_Text = "Queue size of undo";
             s.CoreOptionsForm_ResultCountMaxLabeledIntegerEdit_Text = "Maximal count of results";
             s.CoreOptionsForm_IgnoreFrameWidthLabeledComboBox_Text = "Width of ignored frame of image";
+            s.CoreOptionsForm_TransparentAsShownCheckBox_Text = "Improve transparent image comparison";
+            s.CoreOptionsForm_IgnoreTransparentCheckBox_Text = "Ignore areas with transparency in both images";
             s.CoreOptionsForm_UseLibJpegTurboCheckBox_Text = "Use libjpeg-turbo";
 
             s.CoreOptionsForm_HighlightTabPage_Text = "Highlight";
@@ -222,6 +228,7 @@ namespace AntiDupl.NET.WinForms
 
             s.ResultRowSetter_Difference_HardLink_ToolTip_Text = "Hard links: both names are one file";
             s.ResultRowSetter_Difference_ByteIdentical_ToolTip_Text = "Identical files";
+            s.SelectableLabel_Copy_Text = "Copy";
             s.ResultRowSetter_Difference_PixelIdentical_ToolTip_Text = "Identical images, the files differ";
 
             s.ResultsListView_Type_Column_Text = "Type";
@@ -295,6 +302,9 @@ namespace AntiDupl.NET.WinForms
             s.MainMenu_View_StretchSmallImagesMenuItem_Text = "Stretch small images";
             s.MainMenu_View_ProportionalImageSizeMenuItem_Text = "Proportional size of images";
             s.MainMenu_View_AlignImagesToDividerMenuItem_Text = "Align images to the divider";
+            s.MainMenu_View_ResultCountsMenuItem_Text = "Status on middle toolbar";
+            s.ResultCountsPanel_CurrentShort_Text = "Cur.";
+            s.ResultCountsPanel_SelectedShort_Text = "Select.";
             s.MainMenu_View_ShowNeighbourImageMenuItem_Text = "Show neighbour images";
 
             s.MainMenu_SearchMenuItem_Text = "Search";

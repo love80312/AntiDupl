@@ -41,6 +41,17 @@ namespace AntiDupl.NET.WinForms
         static public int THRESHOLD_DIFFERENCE_DEFAULT_SSIM = 20;
         static public int THRESHOLD_DIFFERENCE_MAX_LOCAL_COLOR = 50;
         static public int THRESHOLD_DIFFERENCE_DEFAULT_LOCAL_COLOR = 4;
+        // In Butteraugli's own units, not percent, and they grow with the
+        // working size: a default per size, between the largest score of a
+        // compressed or resized copy and the closest version in test pictures.
+        static public int THRESHOLD_DIFFERENCE_MAX_BUTTERAUGLI = 50;
+        static private readonly Dictionary<int, double> THRESHOLD_DIFFERENCE_DEFAULT_BUTTERAUGLI =
+            new Dictionary<int, double> { { 384, 7.5 }, { 512, 9 }, { 768, 12 }, { 1024, 13 } };
+        // The second threshold worth using, shown beside the list: it adds the
+        // copies the default misses, and some versions. Above it, on pairs
+        // judged by hand, versions outnumber copies.
+        static private readonly Dictionary<int, double> THRESHOLD_DIFFERENCE_WIDE_BUTTERAUGLI =
+            new Dictionary<int, double> { { 384, 11 }, { 512, 13 }, { 768, 15 }, { 1024, 16 } };
 
         /// <summary>The highest threshold the lists offer for an algorithm.</summary>
         static public int ThresholdMax(AlgorithmComparing algorithm)
@@ -49,35 +60,83 @@ namespace AntiDupl.NET.WinForms
                 return THRESHOLD_DIFFERENCE_MAX_SQUARED_SUM;
             if (algorithm == AlgorithmComparing.LocalColor)
                 return THRESHOLD_DIFFERENCE_MAX_LOCAL_COLOR;
+            if (algorithm == AlgorithmComparing.Butteraugli)
+                return THRESHOLD_DIFFERENCE_MAX_BUTTERAUGLI;
             return THRESHOLD_DIFFERENCE_MAX_SSIM;
         }
 
-        /// <summary>The threshold an algorithm starts with when it is chosen.</summary>
-        static public int ThresholdDefault(AlgorithmComparing algorithm)
+        /// <summary>
+        /// The threshold an algorithm starts with when it is chosen, and
+        /// Butteraugli's when its working size is.
+        /// </summary>
+        static public double ThresholdDefault(AlgorithmComparing algorithm, int butteraugliSize)
         {
             if (algorithm == AlgorithmComparing.SquaredSum)
                 return THRESHOLD_DIFFERENCE_DEFAULT_SQUARED_SUM;
             if (algorithm == AlgorithmComparing.LocalColor)
                 return THRESHOLD_DIFFERENCE_DEFAULT_LOCAL_COLOR;
+            if (algorithm == AlgorithmComparing.Butteraugli)
+            {
+                double threshold;
+                return THRESHOLD_DIFFERENCE_DEFAULT_BUTTERAUGLI.TryGetValue(butteraugliSize, out threshold) ? threshold :
+                    THRESHOLD_DIFFERENCE_DEFAULT_BUTTERAUGLI[CoreCompareOptions.BUTTERAUGLI_SIZE_DEFAULT];
+            }
             return THRESHOLD_DIFFERENCE_DEFAULT_SSIM;
         }
 
-        /// <summary>The thresholds the lists offer for an algorithm.</summary>
+        /// <summary>
+        /// What a threshold is measured on: the algorithm, and for Butteraugli
+        /// also the working size, since its scores grow with it.
+        /// </summary>
+        static public string ThresholdScale(AlgorithmComparing algorithm, int butteraugliSize)
+        {
+            return algorithm == AlgorithmComparing.Butteraugli ? algorithm + " " + butteraugliSize : algorithm.ToString();
+        }
+
+        /// <summary>
+        /// Keeps the threshold in use on the scale being left, and returns the
+        /// one for the new scale: the one last used there, else its default.
+        /// Without remember, only the new scale's default.
+        /// </summary>
+        static public double SwitchThreshold(Options options, bool remember, string from, double threshold,
+            AlgorithmComparing algorithm, int butteraugliSize)
+        {
+            if (!remember)
+                return ThresholdDefault(algorithm, butteraugliSize);
+            options.RememberThreshold(from, threshold);
+            return options.RememberedThreshold(ThresholdScale(algorithm, butteraugliSize), ThresholdDefault(algorithm, butteraugliSize));
+        }
+
+        /// <summary>
+        /// The thresholds the lists offer for an algorithm. Butteraugli's
+        /// copies and versions lie apart by points, not fractions: halves up
+        /// to 10, then whole points to 20, then fives.
+        /// </summary>
         static public double[] ThresholdValues(AlgorithmComparing algorithm)
         {
-            return CoreCompareOptions.ThresholdSteps(ThresholdMax(algorithm));
+            if (algorithm != AlgorithmComparing.Butteraugli)
+                return CoreCompareOptions.ThresholdSteps(ThresholdMax(algorithm));
+            var steps = new List<double>();
+            for (int i = 0; i <= 20; i++)
+                steps.Add(i * 0.5);
+            for (int i = 11; i <= 20; i++)
+                steps.Add(i);
+            for (int i = 25; i <= THRESHOLD_DIFFERENCE_MAX_BUTTERAUGLI; i += 5)
+                steps.Add(i);
+            return steps.ToArray();
         }
 
         /// <summary>
         /// Fills a list with an algorithm's thresholds. An item's value is the
-        /// threshold in hundredths of a percent, since LabeledComboBox.Value
-        /// holds a whole number.
+        /// threshold in hundredths, since LabeledComboBox.Value holds a whole
+        /// number. Butteraugli's have no unit.
         /// </summary>
         static public void FillThresholds(ComboBox comboBox, AlgorithmComparing algorithm)
         {
+            string format = algorithm == AlgorithmComparing.Butteraugli ? "{0:0.##}" : "{0:0.##} %";
             comboBox.Items.Clear();
             foreach (double value in ThresholdValues(algorithm))
-                comboBox.Items.Add(new LabeledComboBox.Value((int)Math.Round(value * 100), string.Format("{0:0.##} %", value)));
+                comboBox.Items.Add(new LabeledComboBox.Value((int)Math.Round(value * 100), string.Format(format, value)));
         }
 
         /// <summary>Selects the listed threshold nearest to the value.</summary>
@@ -102,7 +161,7 @@ namespace AntiDupl.NET.WinForms
         static public int IGNORE_FRAME_WIDTH_STEP = 3;
         
         static public int FORM_WIDTH = 450;
-        static public int FORM_HEIGHT = 460;
+        static public int FORM_HEIGHT = 515;
         static public int COMBO_BOX_WIDTH = 65;
         static public int COMBO_BOX_HEIGHT = 20;
 
@@ -128,11 +187,16 @@ namespace AntiDupl.NET.WinForms
         private CheckBox m_ratioControlCheckBox;
         private LabeledComboBox m_algorithmComparingLabeledComboBox;
         private LabeledComboBox m_thresholdDifferenceLabeledComboBox;
+        private Label m_thresholdHintLabel;
+        private LabeledComboBox m_butteraugliSizeLabeledComboBox;
         private LabeledIntegerEdit m_minimalImageSizeLabeledIntegerEdit;
         private LabeledIntegerEdit m_maximalImageSizeLabeledIntegerEdit;
         private CheckBox m_compareInsideOneFolderCheckBox;
         private CheckBox m_compareInsideOneSearchPathCheckBox;
         private CheckBox m_skipHardlinksCheckBox;
+        private CheckBox m_rememberThresholdsCheckBox;
+        private CheckBox m_transparentAsShownCheckBox;
+        private CheckBox m_ignoreTransparentCheckBox;
 
         private TabPage m_defectTabPage;
         private CheckBox m_checkOnDefectCheckBox;
@@ -198,8 +262,10 @@ namespace AntiDupl.NET.WinForms
         /// Все компоненты иницализированы.
         /// </summary>
         private bool m_inited = false;
-        // The algorithm the threshold list was filled for.
+        // The algorithm the threshold list was filled for, and the
+        // Butteraugli working size its threshold was chosen for.
         private AlgorithmComparing m_thresholdAlgorithm;
+        private int m_thresholdButteraugliSize;
 
         public CoreOptionsForm(CoreLib core, Options options, CoreOptions coreOptions)
         {
@@ -281,7 +347,7 @@ namespace AntiDupl.NET.WinForms
             m_compareTabPage = new TabPage();
             m_mainTabControl.Controls.Add(m_compareTabPage);
 
-            TableLayoutPanel checkTableLayoutPanel = InitFactory.Layout.Create(1, 13, 5); //column, row, padding
+            TableLayoutPanel checkTableLayoutPanel = InitFactory.Layout.Create(1, 15, 5); //column, row, padding
             checkTableLayoutPanel.AutoScroll = true;
             m_compareTabPage.Controls.Add(checkTableLayoutPanel);
 
@@ -307,30 +373,45 @@ namespace AntiDupl.NET.WinForms
             m_algorithmComparingLabeledComboBox.comboBox.Items.Add(new LabeledComboBox.Value(0, Resources.Strings.Current.CoreOptionsForm_AlgorithmComparingLabeledComboBox_SquaredSum));
             m_algorithmComparingLabeledComboBox.comboBox.Items.Add(new LabeledComboBox.Value(1, "SSIM"));
             m_algorithmComparingLabeledComboBox.comboBox.Items.Add(new LabeledComboBox.Value((int)AlgorithmComparing.LocalColor, Resources.Strings.Current.CoreOptionsForm_AlgorithmComparingLabeledComboBox_LocalColor));
+            m_algorithmComparingLabeledComboBox.comboBox.Items.Add(new LabeledComboBox.Value((int)AlgorithmComparing.Butteraugli, Resources.Strings.Current.CoreOptionsForm_AlgorithmComparingLabeledComboBox_Butteraugli));
             checkTableLayoutPanel.Controls.Add(m_algorithmComparingLabeledComboBox, 0, 6);
 
             m_thresholdDifferenceLabeledComboBox = new LabeledComboBox(COMBO_BOX_WIDTH, COMBO_BOX_HEIGHT, OnOptionChanged);
             m_thresholdAlgorithm = m_newCoreOptions.compareOptions.algorithmComparing;
+            m_thresholdButteraugliSize = m_newCoreOptions.compareOptions.butteraugliSize;
             FillThresholds(m_thresholdDifferenceLabeledComboBox.comboBox, m_thresholdAlgorithm);
+            m_thresholdHintLabel = InitFactory.Label.Create();
+            m_thresholdHintLabel.Padding = new Padding(0, 5, 0, 5);
+            m_thresholdHintLabel.ForeColor = ThemeColors.Remark;
+            m_thresholdDifferenceLabeledComboBox.ColumnCount = 3;
+            m_thresholdDifferenceLabeledComboBox.Controls.Add(m_thresholdHintLabel, 2, 0);
             checkTableLayoutPanel.Controls.Add(m_thresholdDifferenceLabeledComboBox, 0, 7);
+
+            m_rememberThresholdsCheckBox = InitFactory.CheckBox.Create(OnOptionChanged);
+            checkTableLayoutPanel.Controls.Add(m_rememberThresholdsCheckBox, 0, 8);
+
+            m_butteraugliSizeLabeledComboBox = new LabeledComboBox(COMBO_BOX_WIDTH, COMBO_BOX_HEIGHT, OnOptionChanged);
+            foreach (int size in CoreCompareOptions.BUTTERAUGLI_SIZES)
+                m_butteraugliSizeLabeledComboBox.comboBox.Items.Add(new LabeledComboBox.Value(size, string.Format("{0} px", size)));
+            checkTableLayoutPanel.Controls.Add(m_butteraugliSizeLabeledComboBox, 0, 9);
 
             m_minimalImageSizeLabeledIntegerEdit = new LabeledIntegerEdit(COMBO_BOX_WIDTH, COMBO_BOX_HEIGHT, OnOptionChanged);
             m_minimalImageSizeLabeledIntegerEdit.Min = 0;
             m_minimalImageSizeLabeledIntegerEdit.Default = m_defaultCoreOptions.compareOptions.minimalImageSize;
-            checkTableLayoutPanel.Controls.Add(m_minimalImageSizeLabeledIntegerEdit, 0, 8);
+            checkTableLayoutPanel.Controls.Add(m_minimalImageSizeLabeledIntegerEdit, 0, 10);
 
             m_maximalImageSizeLabeledIntegerEdit = new LabeledIntegerEdit(COMBO_BOX_WIDTH, COMBO_BOX_HEIGHT, OnOptionChanged);
             m_maximalImageSizeLabeledIntegerEdit.Min = 0;
             m_maximalImageSizeLabeledIntegerEdit.Default = m_defaultCoreOptions.compareOptions.maximalImageSize;
-            checkTableLayoutPanel.Controls.Add(m_maximalImageSizeLabeledIntegerEdit, 0, 9);
+            checkTableLayoutPanel.Controls.Add(m_maximalImageSizeLabeledIntegerEdit, 0, 11);
 
             m_compareInsideOneFolderCheckBox = InitFactory.CheckBox.Create(OnOptionChanged);
-            checkTableLayoutPanel.Controls.Add(m_compareInsideOneFolderCheckBox, 0, 10);
+            checkTableLayoutPanel.Controls.Add(m_compareInsideOneFolderCheckBox, 0, 12);
             m_compareInsideOneSearchPathCheckBox = InitFactory.CheckBox.Create(OnOptionChanged);
-            checkTableLayoutPanel.Controls.Add(m_compareInsideOneSearchPathCheckBox, 0, 11);
+            checkTableLayoutPanel.Controls.Add(m_compareInsideOneSearchPathCheckBox, 0, 13);
 
             m_skipHardlinksCheckBox = InitFactory.CheckBox.Create(OnOptionChanged);
-            checkTableLayoutPanel.Controls.Add(m_skipHardlinksCheckBox, 0, 12);
+            checkTableLayoutPanel.Controls.Add(m_skipHardlinksCheckBox, 0, 14);
         }
 
         private void InitilizeDefectTabPage()
@@ -445,7 +526,7 @@ namespace AntiDupl.NET.WinForms
             m_advancedTabPage = new TabPage();
             m_mainTabControl.Controls.Add(m_advancedTabPage);
 
-            TableLayoutPanel advancedTableLayoutPanel = InitFactory.Layout.Create(1, 11, 5);
+            TableLayoutPanel advancedTableLayoutPanel = InitFactory.Layout.Create(1, 13, 5);
             advancedTableLayoutPanel.AutoScroll = true;
             m_advancedTabPage.Controls.Add(advancedTableLayoutPanel);
 
@@ -495,8 +576,14 @@ namespace AntiDupl.NET.WinForms
             m_ignoreFrameWidthLabeledComboBox = new LabeledComboBox(COMBO_BOX_WIDTH, COMBO_BOX_HEIGHT, OnOptionChanged);
             advancedTableLayoutPanel.Controls.Add(m_ignoreFrameWidthLabeledComboBox, 0, 9);
 
+            m_transparentAsShownCheckBox = InitFactory.CheckBox.Create(OnOptionChanged);
+            advancedTableLayoutPanel.Controls.Add(m_transparentAsShownCheckBox, 0, 10);
+
+            m_ignoreTransparentCheckBox = InitFactory.CheckBox.Create(OnOptionChanged);
+            advancedTableLayoutPanel.Controls.Add(m_ignoreTransparentCheckBox, 0, 11);
+
             m_useLibJpegTurboCheckBox = InitFactory.CheckBox.Create(OnOptionChanged);
-            advancedTableLayoutPanel.Controls.Add(m_useLibJpegTurboCheckBox, 0, 10);
+            advancedTableLayoutPanel.Controls.Add(m_useLibJpegTurboCheckBox, 0, 12);
         }
 
         private void InitilizeHighlightTabPage()
@@ -662,11 +749,15 @@ namespace AntiDupl.NET.WinForms
             m_ratioControlCheckBox.Checked = m_newCoreOptions.compareOptions.ratioControl;
             m_algorithmComparingLabeledComboBox.SelectedValue = (int)m_newCoreOptions.compareOptions.algorithmComparing;
             SelectThreshold(m_thresholdDifferenceLabeledComboBox.comboBox, m_newCoreOptions.compareOptions.thresholdDifference);
+            m_butteraugliSizeLabeledComboBox.SelectedValue = m_newCoreOptions.compareOptions.butteraugliSize;
             m_minimalImageSizeLabeledIntegerEdit.Value = m_newCoreOptions.compareOptions.minimalImageSize;
             m_maximalImageSizeLabeledIntegerEdit.Value = m_newCoreOptions.compareOptions.maximalImageSize;
             m_compareInsideOneFolderCheckBox.Checked = m_newCoreOptions.compareOptions.compareInsideOneFolder;
             m_compareInsideOneSearchPathCheckBox.Checked = m_newCoreOptions.compareOptions.compareInsideOneSearchPath;
             m_skipHardlinksCheckBox.Checked = m_newCoreOptions.compareOptions.skipHardlinks;
+            m_rememberThresholdsCheckBox.Checked = m_options.rememberThresholds;
+            m_transparentAsShownCheckBox.Checked = m_newCoreOptions.compareOptions.transparentAsShown;
+            m_ignoreTransparentCheckBox.Checked = m_newCoreOptions.compareOptions.ignoreTransparent;
 
             m_checkOnDefectCheckBox.Checked = m_newCoreOptions.defectOptions.checkOnDefect;
             m_checkOnBlockinessCheckBox.Checked = m_newCoreOptions.defectOptions.checkOnBlockiness;
@@ -725,11 +816,14 @@ namespace AntiDupl.NET.WinForms
             m_newCoreOptions.compareOptions.ratioControl = m_ratioControlCheckBox.Checked;
             m_newCoreOptions.compareOptions.algorithmComparing = (AlgorithmComparing)m_algorithmComparingLabeledComboBox.SelectedValue;
             m_newCoreOptions.compareOptions.thresholdDifference = SelectedThreshold(m_thresholdDifferenceLabeledComboBox.comboBox);
+            m_newCoreOptions.compareOptions.butteraugliSize = m_butteraugliSizeLabeledComboBox.SelectedValue;
             m_newCoreOptions.compareOptions.minimalImageSize = m_minimalImageSizeLabeledIntegerEdit.Value;
             m_newCoreOptions.compareOptions.maximalImageSize = m_maximalImageSizeLabeledIntegerEdit.Value;
             m_newCoreOptions.compareOptions.compareInsideOneFolder = m_compareInsideOneFolderCheckBox.Checked;
             m_newCoreOptions.compareOptions.compareInsideOneSearchPath = m_compareInsideOneSearchPathCheckBox.Checked;
             m_newCoreOptions.compareOptions.skipHardlinks = m_skipHardlinksCheckBox.Checked;
+            m_newCoreOptions.compareOptions.transparentAsShown = m_transparentAsShownCheckBox.Checked;
+            m_newCoreOptions.compareOptions.ignoreTransparent = m_ignoreTransparentCheckBox.Checked;
 
             m_newCoreOptions.defectOptions.checkOnDefect = m_checkOnDefectCheckBox.Checked;
             m_newCoreOptions.defectOptions.checkOnBlockiness = m_checkOnBlockinessCheckBox.Checked;
@@ -773,6 +867,7 @@ namespace AntiDupl.NET.WinForms
             m_options.imageDiffExecutableArguments = m_imageDiffExecutableArgumentsLabeledStringEdit.Value;
             m_options.imageDiff2ExecutablePath = m_imageDiff2ExecutablePathLabeledStringEdit.Value;
             m_options.imageDiff2ExecutableArguments = m_imageDiff2ExecutableArgumentsLabeledStringEdit.Value;
+            m_options.rememberThresholds = m_rememberThresholdsCheckBox.Checked;
         }
 
         private void UpdateStrings()
@@ -792,12 +887,17 @@ namespace AntiDupl.NET.WinForms
             m_typeControlCheckBox.Text = s.CoreOptionsForm_TypeControlCheckBox_Text;
             m_ratioControlCheckBox.Text = s.CoreOptionsForm_RatioControlCheckBox_Text;
             m_algorithmComparingLabeledComboBox.Text = s.CoreOptionsForm_AlgorithmComparingLabeledComboBox_Text;
+            FitAlgorithmList();
             m_thresholdDifferenceLabeledComboBox.Text = s.CoreOptionsForm_ThresholdDifferenceLabeledComboBox_Text;
+            m_butteraugliSizeLabeledComboBox.Text = s.CoreOptionsForm_ButteraugliSizeLabeledComboBox_Text;
             m_minimalImageSizeLabeledIntegerEdit.Text = s.CoreOptionsForm_MinimalImageSizeLabeledIntegerEdit_Text;
             m_maximalImageSizeLabeledIntegerEdit.Text = s.CoreOptionsForm_MaximalImageSizeLabeledIntegerEdit_Text;
             m_compareInsideOneFolderCheckBox.Text = s.CoreOptionsForm_CompareInsideOneFolderCheckBox_Text;
             m_compareInsideOneSearchPathCheckBox.Text = s.CoreOptionsForm_CompareInsideOneSearchPathCheckBox_Text;
             m_skipHardlinksCheckBox.Text = s.CoreOptionsForm_SkipHardlinksCheckBox_Text;
+            m_rememberThresholdsCheckBox.Text = s.CoreOptionsForm_RememberThresholdsCheckBox_Text;
+            m_transparentAsShownCheckBox.Text = s.CoreOptionsForm_TransparentAsShownCheckBox_Text;
+            m_ignoreTransparentCheckBox.Text = s.CoreOptionsForm_IgnoreTransparentCheckBox_Text;
 
             m_defectTabPage.Text = s.CoreOptionsForm_DefectTabPage_Text;
             m_checkOnDefectCheckBox.Text = s.CoreOptionsForm_CheckOnDefectCheckBox_Text;
@@ -902,8 +1002,8 @@ namespace AntiDupl.NET.WinForms
             m_setDefaultButton.Enabled = !m_defaultCoreOptions.Equals(m_newCoreOptions);
 
             m_transformedImageCheckBox.Enabled = m_newCoreOptions.compareOptions.checkOnEquality;
-            // Only these two have it: local colour's differences aren't the
-            // mean square the shift is measured in.
+            // Only these two have it: the other algorithms' differences aren't
+            // the mean square the shift is measured in.
             m_shiftedImageCheckBox.Enabled = m_newCoreOptions.compareOptions.checkOnEquality &&
               (m_newCoreOptions.compareOptions.algorithmComparing == AlgorithmComparing.SquaredSum ||
                m_newCoreOptions.compareOptions.algorithmComparing == AlgorithmComparing.SSIM);
@@ -912,9 +1012,16 @@ namespace AntiDupl.NET.WinForms
             m_ratioControlCheckBox.Enabled = m_newCoreOptions.compareOptions.checkOnEquality &&
               !m_newCoreOptions.compareOptions.sizeControl;
             m_thresholdDifferenceLabeledComboBox.Enabled = m_newCoreOptions.compareOptions.checkOnEquality;
+            m_butteraugliSizeLabeledComboBox.Enabled = m_newCoreOptions.compareOptions.checkOnEquality &&
+              m_newCoreOptions.compareOptions.algorithmComparing == AlgorithmComparing.Butteraugli;
             m_compareInsideOneFolderCheckBox.Enabled = m_newCoreOptions.compareOptions.checkOnEquality;
             m_compareInsideOneSearchPathCheckBox.Enabled = m_newCoreOptions.compareOptions.checkOnEquality;
             m_skipHardlinksCheckBox.Enabled = m_newCoreOptions.compareOptions.checkOnEquality;
+            m_transparentAsShownCheckBox.Enabled = m_newCoreOptions.compareOptions.checkOnEquality;
+            // It works on the thumbnails over white and black that only the
+            // first option makes.
+            m_ignoreTransparentCheckBox.Enabled = m_newCoreOptions.compareOptions.checkOnEquality &&
+              m_newCoreOptions.compareOptions.transparentAsShown;
 
             m_ratioResolutionLabeledComboBox.Enabled = m_newCoreOptions.compareOptions.checkOnEquality &&
               !m_newCoreOptions.compareOptions.sizeControl && m_newCoreOptions.compareOptions.ratioControl;
@@ -936,15 +1043,55 @@ namespace AntiDupl.NET.WinForms
                 m_ignoreFrameWidthLabeledComboBox.SelectedValue = (m_newCoreOptions.advancedOptions.ignoreFrameWidth + step - 1) / step * step;
             }
 
-            // Another algorithm brings its own range and starting threshold:
-            // the same percentage means different things to each.
+            // Another algorithm has its own range: the same percentage means
+            // different things to each. So does another working size to
+            // Butteraugli, on the same list. Each keeps the threshold last
+            // used with it.
             AlgorithmComparing algorithm = (AlgorithmComparing)m_algorithmComparingLabeledComboBox.SelectedValue;
-            if (algorithm != m_thresholdAlgorithm)
+            int butteraugliSize = m_butteraugliSizeLabeledComboBox.SelectedValue;
+            if (algorithm != m_thresholdAlgorithm ||
+                (algorithm == AlgorithmComparing.Butteraugli && butteraugliSize != m_thresholdButteraugliSize))
             {
-                m_thresholdAlgorithm = algorithm;
-                FillThresholds(m_thresholdDifferenceLabeledComboBox.comboBox, algorithm);
-                SelectThreshold(m_thresholdDifferenceLabeledComboBox.comboBox, ThresholdDefault(algorithm));
+                double threshold = SwitchThreshold(m_options, m_rememberThresholdsCheckBox.Checked,
+                    ThresholdScale(m_thresholdAlgorithm, m_thresholdButteraugliSize),
+                    m_newCoreOptions.compareOptions.thresholdDifference, algorithm, butteraugliSize);
+                ShowThresholds(algorithm, butteraugliSize, threshold);
             }
+
+            m_thresholdHintLabel.Visible = algorithm == AlgorithmComparing.Butteraugli;
+            m_thresholdHintLabel.Text = string.Format(Resources.Strings.Current.CoreOptionsForm_ThresholdHintLabel_Text,
+                ThresholdDefault(AlgorithmComparing.Butteraugli, butteraugliSize), THRESHOLD_DIFFERENCE_WIDE_BUTTERAUGLI[butteraugliSize]);
+        }
+
+        // The threshold list for an algorithm and working size, showing the threshold.
+        private void ShowThresholds(AlgorithmComparing algorithm, int butteraugliSize, double threshold)
+        {
+            if (algorithm != m_thresholdAlgorithm)
+                FillThresholds(m_thresholdDifferenceLabeledComboBox.comboBox, algorithm);
+            m_thresholdAlgorithm = algorithm;
+            m_thresholdButteraugliSize = butteraugliSize;
+            SelectThreshold(m_thresholdDifferenceLabeledComboBox.comboBox, threshold);
+        }
+
+        // The narrowest that shows the longest name whole beside the arrow,
+        // in both of the program's list styles: a pixel less cuts its end.
+        public static int AlgorithmListWidth(ComboBox list)
+        {
+            int widest = 0;
+            foreach (object item in list.Items)
+                widest = Math.Max(widest, TextRenderer.MeasureText(item.ToString(), list.Font).Width);
+            return widest + SystemInformation.VerticalScrollBarWidth - 1;
+        }
+
+        // As wide as the longest name, as far as the tab has room beside the
+        // label; the part that drops down always is.
+        private void FitAlgorithmList()
+        {
+            ComboBox list = m_algorithmComparingLabeledComboBox.comboBox;
+            int widest = AlgorithmListWidth(list);
+            list.DropDownWidth = widest;
+            int room = FORM_WIDTH - 45 - TextRenderer.MeasureText(m_algorithmComparingLabeledComboBox.Text, list.Font).Width;
+            list.Width = Math.Max(COMBO_BOX_WIDTH + 115, Math.Min(widest, room));
         }
 
         private void OnOptionChanged(object sender, EventArgs e)
@@ -990,6 +1137,9 @@ namespace AntiDupl.NET.WinForms
             m_defaultCoreOptions.CopyTo(ref m_newCoreOptions);
             m_inited = false;
             GetOptions();
+            // The default threshold, not the one last used with the default algorithm.
+            ShowThresholds(m_newCoreOptions.compareOptions.algorithmComparing,
+                m_newCoreOptions.compareOptions.butteraugliSize, m_newCoreOptions.compareOptions.thresholdDifference);
             m_inited = true;
             UpdateItemsEnabling();
         }

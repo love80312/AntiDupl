@@ -133,7 +133,10 @@ namespace ad
         m_options.push_back(TOption(&compare.compareInsideOneFolder, TEXT("CompareOptions"), TEXT("CompareInsideOneFolder"), TRUE, FALSE, TRUE));
 		m_options.push_back(TOption(&compare.compareInsideOneSearchPath, TEXT("CompareOptions"), TEXT("CompareInsideOneSearchPath"), TRUE, FALSE, TRUE));
 		m_options.push_back(TOption((int*)&compare.algorithmComparing, TEXT("CompareOptions"), TEXT("AlgorithmOfComparing"), AD_COMPARING_SQUARED_SUM, 0, AD_COMPARING_SIZE));
+		m_options.push_back(TOption(&compare.butteraugliSize, TEXT("CompareOptions"), TEXT("ButteraugliSize"), BUTTERAUGLI_SIZE_DEFAULT, BUTTERAUGLI_SIZE_MIN, BUTTERAUGLI_SIZE_MAX));
         m_options.push_back(TOption(&compare.skipHardlinks, TEXT("CompareOptions"), TEXT("SkipHardlinks"), TRUE, FALSE, TRUE));
+        m_options.push_back(TOption(&compare.transparentAsShown, TEXT("CompareOptions"), TEXT("TransparentAsShown"), TRUE, FALSE, TRUE));
+        m_options.push_back(TOption(&compare.ignoreTransparent, TEXT("CompareOptions"), TEXT("IgnoreTransparent"), FALSE, FALSE, TRUE));
 
         m_options.push_back(TOption(&defect.checkOnDefect, TEXT("DefectOptions"), TEXT("CheckOnDefect"), TRUE, FALSE, TRUE));
         m_options.push_back(TOption(&defect.checkOnBlockiness, TEXT("DefectOptions"), TEXT("CheckOnBlockiness"), FALSE, FALSE, TRUE));
@@ -290,6 +293,25 @@ namespace ad
     int TOptions::GetIgnoreWidthFrame() const
     {
         return (int)ceil(advanced.reducedImageSize*advanced.ignoreFrameWidth/double(DENOMINATOR));
+    }
+    //---------------------------------------------------------------------------
+    TFilenameFilter::TFilenameFilter(const TString& pattern)
+    {
+        if(pattern.empty())
+            return;
+        try
+        {
+            m_pRegex = std::make_shared<std::wregex>(pattern);
+        }
+        catch(...)
+        {
+            m_pRegex.reset();
+        }
+    }
+
+    bool TFilenameFilter::Excludes(const TString& path) const
+    {
+        return m_pRegex && std::regex_match(GetFileName(path), *m_pRegex);
     }
     //---------------------------------------------------------------------------
 }

@@ -311,7 +311,10 @@ namespace AntiDupl.NET.Core.Original
             public int compareInsideOneFolder;
             public int compareInsideOneSearchPath;
             public AlgorithmComparing algorithmComparing;
+            public int butteraugliSize;
             public int skipHardlinks;
+            public int transparentAsShown;
+            public int ignoreTransparent;
         }
 
         [StructLayout(LayoutKind.Sequential)]
