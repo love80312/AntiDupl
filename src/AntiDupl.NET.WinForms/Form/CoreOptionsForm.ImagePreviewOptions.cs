@@ -1,4 +1,5 @@
 ﻿using System;
+using System.Drawing;
 using System.Windows.Forms;
 
 namespace AntiDupl.NET.WinForms
@@ -31,8 +32,8 @@ namespace AntiDupl.NET.WinForms
             layout.Padding = new Padding(12);
             layout.ColumnCount = 2;
             layout.RowCount = 5;
-            layout.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 52F));
-            layout.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 48F));
+            layout.ColumnStyles.Add(new ColumnStyle(SizeType.AutoSize));
+            layout.ColumnStyles.Add(new ColumnStyle(SizeType.AutoSize));
             for (int i = 0; i < 5; ++i)
                 layout.RowStyles.Add(new RowStyle(SizeType.AutoSize));
             m_imagePreviewSettingsTabPage.Controls.Add(layout);
@@ -100,15 +101,15 @@ namespace AntiDupl.NET.WinForms
             layout.Controls.Add(m_hoverZoomDelayComboBox, 1, 4);
 
             UpdateHoverZoomSettingsEnabled();
+            Load += new EventHandler(OnOptionsFormLoad);
         }
 
         private static Label CreateImagePreviewOptionLabel()
         {
             Label label = new Label();
-            label.AutoSize = false;
-            label.Dock = DockStyle.Fill;
+            label.AutoSize = true;
             label.Margin = new Padding(3);
-            label.TextAlign = System.Drawing.ContentAlignment.MiddleLeft;
+            label.TextAlign = ContentAlignment.MiddleLeft;
             return label;
         }
 
@@ -126,6 +127,11 @@ namespace AntiDupl.NET.WinForms
             m_hoverZoomWidthLabel.Text = strings.CoreOptionsForm_HoverZoomWidth_Text;
             m_hoverZoomHeightLabel.Text = strings.CoreOptionsForm_HoverZoomHeight_Text;
             m_hoverZoomDelayLabel.Text = strings.CoreOptionsForm_HoverZoomDelay_Text;
+
+            // If the language changes while this dialog is open, measure the
+            // newly translated labels again instead of leaving old dimensions.
+            if (IsHandleCreated && Visible)
+                AutoFitOptionsDialog();
         }
 
         private void OnImagePreviewOptionChanged(object sender, EventArgs e)
@@ -190,6 +196,197 @@ namespace AntiDupl.NET.WinForms
             m_hoverZoomHeightNumericUpDown.Value = 360;
             m_hoverZoomDelayComboBox.SelectedIndex = 3;
             UpdateHoverZoomSettingsEnabled();
+        }
+
+        // Keep the Options dialog usable across translations and Windows font
+        // scaling. This runs once when the dialog opens, not during searching.
+        private void OnOptionsFormLoad(object sender, EventArgs e)
+        {
+            AutoFitOptionsDialog();
+        }
+
+        private void AutoFitOptionsDialog()
+        {
+            if (m_mainTabControl == null || m_searchFileTypeGroupBox == null)
+                return;
+
+            AutoFitSearchFileTypeGroup();
+            FitDropDownWidths(this);
+            PrepareOptionPageLayouts(m_mainTabControl);
+            foreach (TabPage page in m_mainTabControl.TabPages)
+                page.AutoScroll = true;
+            m_okButton.AutoSize = true;
+            m_cancelButton.AutoSize = true;
+            m_setDefaultButton.AutoSize = true;
+            PerformLayout();
+
+            int requiredWidth = FORM_WIDTH;
+            int requiredPageHeight = 0;
+            foreach (TabPage page in m_mainTabControl.TabPages)
+            {
+                page.PerformLayout();
+                int pageWidth = 0;
+                int pageHeight = 0;
+                foreach (Control control in page.Controls)
+                {
+                    control.PerformLayout();
+                    Size preferred = control.GetPreferredSize(Size.Empty);
+                    pageWidth = Math.Max(pageWidth, preferred.Width);
+                    pageHeight += preferred.Height;
+                }
+                requiredWidth = Math.Max(requiredWidth, pageWidth + 28);
+                requiredPageHeight = Math.Max(requiredPageHeight, pageHeight + 22);
+            }
+
+            int requiredHeight = Math.Max(FORM_HEIGHT,
+                (int)Math.Ceiling((requiredPageHeight + 18) / 0.89) + 52);
+            int targetWidth = requiredWidth;
+            int targetHeight = requiredHeight;
+            Rectangle workingArea = Screen.FromControl(this).WorkingArea;
+            int maximumWidth = Math.Max(320, workingArea.Width - 32);
+            int maximumHeight = Math.Max(300, workingArea.Height - 32);
+            targetWidth = Math.Min(targetWidth, maximumWidth);
+            targetHeight = Math.Min(targetHeight, maximumHeight);
+
+            ClientSize = new Size(targetWidth, targetHeight);
+            PerformLayout();
+
+            int left = workingArea.Left + (workingArea.Width - Width) / 2;
+            int top = workingArea.Top + (workingArea.Height - Height) / 2;
+            Location = new Point(Math.Max(workingArea.Left, left), Math.Max(workingArea.Top, top));
+        }
+
+        private void AutoFitSearchFileTypeGroup()
+        {
+            m_searchFileTypeGroupBox.AutoSize = true;
+            m_searchFileTypeGroupBox.AutoSizeMode = AutoSizeMode.GrowAndShrink;
+            m_searchFileTypeGroupBox.Dock = DockStyle.Top;
+            m_searchFileTypeGroupBox.Padding = new Padding(10, 16, 10, 10);
+
+            TableLayoutPanel fileTypes = null;
+            foreach (Control child in m_searchFileTypeGroupBox.Controls)
+            {
+                fileTypes = child as TableLayoutPanel;
+                if (fileTypes != null)
+                    break;
+            }
+
+            if (fileTypes != null)
+            {
+                fileTypes.SuspendLayout();
+                fileTypes.AutoSize = true;
+                fileTypes.AutoSizeMode = AutoSizeMode.GrowAndShrink;
+                fileTypes.Dock = DockStyle.Top;
+                fileTypes.AutoScroll = false;
+                for (int column = 0; column < fileTypes.ColumnCount; ++column)
+                {
+                    while (fileTypes.ColumnStyles.Count <= column)
+                        fileTypes.ColumnStyles.Add(new ColumnStyle(SizeType.AutoSize));
+                    fileTypes.ColumnStyles[column].SizeType = SizeType.AutoSize;
+                }
+                for (int row = 0; row < fileTypes.RowCount; ++row)
+                {
+                    while (fileTypes.RowStyles.Count <= row)
+                        fileTypes.RowStyles.Add(new RowStyle(SizeType.AutoSize));
+                    fileTypes.RowStyles[row].SizeType = SizeType.AutoSize;
+                }
+                foreach (Control child in fileTypes.Controls)
+                {
+                    CheckBox checkBox = child as CheckBox;
+                    if (checkBox != null)
+                        checkBox.AutoSize = true;
+                }
+                fileTypes.ResumeLayout(true);
+            }
+
+            foreach (Control control in m_searchTabPage.Controls)
+            {
+                TableLayoutPanel table = control as TableLayoutPanel;
+                if (table == null)
+                    continue;
+                table.AutoSize = true;
+                table.AutoSizeMode = AutoSizeMode.GrowAndShrink;
+                table.Dock = DockStyle.Top;
+                table.AutoScroll = false;
+                for (int row = 0; row < table.RowCount; ++row)
+                {
+                    while (table.RowStyles.Count <= row)
+                        table.RowStyles.Add(new RowStyle(SizeType.AutoSize));
+                    table.RowStyles[row].SizeType = SizeType.AutoSize;
+                }
+                foreach (Control child in table.Controls)
+                {
+                    CheckBox checkBox = child as CheckBox;
+                    if (checkBox != null)
+                        checkBox.AutoSize = true;
+                }
+                table.PerformLayout();
+            }
+        }
+
+        private static void PrepareOptionPageLayouts(Control parent)
+        {
+            foreach (Control child in parent.Controls)
+            {
+                TableLayoutPanel table = child as TableLayoutPanel;
+                if (table != null)
+                {
+                    table.AutoSize = true;
+                    table.AutoSizeMode = AutoSizeMode.GrowAndShrink;
+                    if (table.Parent is TabPage)
+                    {
+                        table.Dock = DockStyle.Top;
+                        table.AutoScroll = false;
+                    }
+
+                    for (int column = 0; column < table.ColumnCount; ++column)
+                    {
+                        while (table.ColumnStyles.Count <= column)
+                            table.ColumnStyles.Add(new ColumnStyle(SizeType.AutoSize));
+                        if (table.ColumnStyles[column].SizeType == SizeType.Percent)
+                            table.ColumnStyles[column].SizeType = SizeType.AutoSize;
+                    }
+                    for (int row = 0; row < table.RowCount; ++row)
+                    {
+                        while (table.RowStyles.Count <= row)
+                            table.RowStyles.Add(new RowStyle(SizeType.AutoSize));
+                        if (table.RowStyles[row].SizeType == SizeType.Percent)
+                            table.RowStyles[row].SizeType = SizeType.AutoSize;
+                    }
+                }
+
+                CheckBox checkBox = child as CheckBox;
+                if (checkBox != null)
+                    checkBox.AutoSize = true;
+                Label label = child as Label;
+                if (label != null)
+                    label.AutoSize = true;
+
+                if (child.HasChildren)
+                    PrepareOptionPageLayouts(child);
+            }
+        }
+
+        private static void FitDropDownWidths(Control parent)
+        {
+            foreach (Control child in parent.Controls)
+            {
+                ComboBox comboBox = child as ComboBox;
+                if (comboBox != null && comboBox.Items.Count > 0)
+                {
+                    int widest = 0;
+                    foreach (object item in comboBox.Items)
+                        widest = Math.Max(widest, TextRenderer.MeasureText(item.ToString(), comboBox.Font).Width);
+
+                    int neededWidth = widest + SystemInformation.VerticalScrollBarWidth + 8;
+                    comboBox.DropDownWidth = Math.Max(comboBox.Width, neededWidth);
+                    if (comboBox.Parent is LabeledComboBox)
+                        comboBox.Width = Math.Max(comboBox.Width, neededWidth);
+                }
+
+                if (child.HasChildren)
+                    FitDropDownWidths(child);
+            }
         }
     }
 }

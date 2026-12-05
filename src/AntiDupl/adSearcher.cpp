@@ -30,7 +30,6 @@
 #include "adEngine.h"
 #include "adPerformance.h"
 #include "adSearcher.h"
-#include <regex>
 
 namespace ad
 {
@@ -39,6 +38,7 @@ namespace ad
         , m_pStatus(pEngine->Status())
         , m_pOptions(pEngine->Options())
         , m_pImageDataStorage(pEngine->ImageDataStorage())
+        , m_filenameFilterValid(false)
         , m_searchedImageSize(0)
     {
     }
@@ -48,6 +48,25 @@ namespace ad
         AD_FUNCTION_PERFORMANCE_TEST;
         m_searchedImageSize = 0;
         InitExtensions();
+
+        // Compile the regular expression once per search. The previous code
+        // compiled it for every candidate image, which was needless overhead
+        // on large collections. An invalid expression keeps the old behavior:
+        // it disables filtering rather than rejecting all files.
+        m_filenameFilterValid = false;
+        if (!m_pOptions->ignoreFilenameFilter.empty())
+        {
+            try
+            {
+                m_filenameFilter.assign(m_pOptions->ignoreFilenameFilter);
+                m_filenameFilterValid = true;
+            }
+            catch (...)
+            {
+                m_filenameFilterValid = false;
+            }
+        }
+
         if(!m_extensions.empty())
         {
             for(size_t i = 0; i < m_pOptions->searchPaths.Size(); i++)
@@ -57,7 +76,7 @@ namespace ad
                     continue;
                 if(IsDirectoryExists(path.c_str()))
                 {
-					SearchImages(path, m_pOptions->searchPaths[i].EnableSubFolder());
+                    SearchImages(path, m_pOptions->searchPaths[i].EnableSubFolder());
                 }
                 else if(IsWanted(path))
                 {
@@ -80,17 +99,17 @@ namespace ad
         TString searchPath = CreatePath(directory, TEXT("*"));
 
         hFind = FindFirstFile(searchPath.c_str(), &findData);
-        if(hFind != INVALID_HANDLE_VALUE) 
+        if(hFind != INVALID_HANDLE_VALUE)
         {
-            do 
+            do
             {
                 TString name = findData.cFileName;
                 if(name == TEXT(".") || name == TEXT(".."))
                     continue;
-                if(m_pOptions->search.system == FALSE && 
+                if(m_pOptions->search.system == FALSE &&
                     (findData.dwFileAttributes&FILE_ATTRIBUTE_SYSTEM) != 0)
                     continue;
-                if(m_pOptions->search.hidden == FALSE && 
+                if(m_pOptions->search.hidden == FALSE &&
                     (findData.dwFileAttributes&FILE_ATTRIBUTE_HIDDEN) != 0)
                     continue;
 
@@ -105,7 +124,7 @@ namespace ad
                     m_pImageDataPtrs->push_back(m_pImageDataStorage->Get(TImageInfo(path, imageSize, *(TUInt64*)&findData.ftLastWriteTime)));
                     m_searchedImageSize += imageSize;
                 }
-            } while(FindNextFile(hFind, &findData) != 0 && !m_pStatus->Stopped()); 
+            } while(FindNextFile(hFind, &findData) != 0 && !m_pStatus->Stopped());
             FindClose(hFind);
         }
         m_pStatus->Search(directory.c_str(), m_pImageDataPtrs->size(), m_searchedImageSize);
@@ -117,10 +136,10 @@ namespace ad
         attributes = GetFileAttributes(path.c_str());
         if(attributes == INVALID_FILE_ATTRIBUTES)
             return true;
-        if(m_pOptions->search.system == FALSE && 
+        if(m_pOptions->search.system == FALSE &&
             (attributes&FILE_ATTRIBUTE_SYSTEM) != 0)
             return true;
-        if(m_pOptions->search.hidden == FALSE && 
+        if(m_pOptions->search.hidden == FALSE &&
             (attributes&FILE_ATTRIBUTE_HIDDEN) != 0)
             return true;
         if(m_pOptions->ignorePaths.IsHasSubPath(path) != AD_IS_NOT_EXIST)
@@ -130,7 +149,6 @@ namespace ad
         return false;
     }
 
-
     bool TSearcher::IsWanted(const TString& path)
     {
         TString extension = GetFileExtension(path);
@@ -139,20 +157,11 @@ namespace ad
         {
             if(extension == m_extensions[i])
             {
-                // Check filename filter - only applies to files
-                if(!m_pOptions->ignoreFilenameFilter.empty())
+                if(m_filenameFilterValid)
                 {
                     TString filename = GetFileName(path);
-                    try
-                    {
-                        std::wregex regex(m_pOptions->ignoreFilenameFilter);
-                        if(std::regex_match(filename, regex))
-                            return false; // File matches filter, reject it
-                    }
-                    catch(...)
-                    {
-                        // Invalid regex, ignore and accept file
-                    }
+                    if(std::regex_match(filename, m_filenameFilter))
+                        return false;
                 }
                 return true;
             }
@@ -174,9 +183,9 @@ namespace ad
         AddExtensions(AD_IMAGE_ICON, m_pOptions->search.ICON);
         AddExtensions(AD_IMAGE_JP2, m_pOptions->search.JP2);
         AddExtensions(AD_IMAGE_PSD, m_pOptions->search.PSD);
-		AddExtensions(AD_IMAGE_DDS, m_pOptions->search.DDS);
-		AddExtensions(AD_IMAGE_TGA, m_pOptions->search.TGA);
-		AddExtensions(AD_IMAGE_WEBP, m_pOptions->search.WEBP);
+        AddExtensions(AD_IMAGE_DDS, m_pOptions->search.DDS);
+        AddExtensions(AD_IMAGE_TGA, m_pOptions->search.TGA);
+        AddExtensions(AD_IMAGE_WEBP, m_pOptions->search.WEBP);
         AddExtensions(AD_IMAGE_HEIF, m_pOptions->search.HEIF);
         AddExtensions(AD_IMAGE_AVIF, m_pOptions->search.AVIF);
         AddExtensions(AD_IMAGE_JXL, m_pOptions->search.JXL);

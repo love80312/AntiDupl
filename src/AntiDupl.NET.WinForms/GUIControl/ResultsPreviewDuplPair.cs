@@ -288,98 +288,133 @@ namespace AntiDupl.NET.WinForms
             m_toolStrip.Items.Add(m_mistakeButton);
         }
 
-
         private void OnHighlightDifferenceChange()
         {
             SetDifference();
         }
 
-        private delegate void HighlightCompleteDelegate(List<Rectangle> rectangles);
+        private delegate void HighlightCompleteDelegate(List<Rectangle> rectangles, int generation);
         private event HighlightCompleteDelegate HighlightCompleteEvent;
         private Thread _thread;
-        private bool _highlightStop = false;
+        private volatile bool _highlightStop = false;
+        private volatile int _highlightGeneration = 0;
 
+        /// <summary>
+        /// Cancels previous highlight work, then starts only when the pair is
+        /// not identical. Generation numbers discard late results from an
+        /// older pair after the user has moved to another result.
+        /// </summary>
         private void SetDifference()
         {
-            if (m_options.resultsOptions.HighlightDifference)
-            {
-                if (_thread != null && _thread.ThreadState == System.Threading.ThreadState.Running)
-                {
-                    HighlightCompleteEvent -= new HighlightCompleteDelegate(HighlightCompleteEventHandler);
-                    _highlightStop = true;
-                    _thread.Join();
-                }
-                HighlightCompleteEvent += new HighlightCompleteDelegate(HighlightCompleteEventHandler);
-                _highlightStop = false;
-                ComparableBitmap[] bitmap1 = m_firstImagePreviewPanel.GetImageFragments();
-                ComparableBitmap[] bitmap2 = m_secondImagePreviewPanel.GetImageFragments();
-                _thread = new Thread(
-                     unused => CalculateRectanglesOfDifferences(bitmap1, bitmap2));
-                _thread.Name = "Calculate rectangles of differences";
-                _thread.Start();
-            }
-            else
-            {
-                m_firstImagePreviewPanel.ClearDifference();
-                m_secondImagePreviewPanel.ClearDifference();
-            }
+            int generation = ++_highlightGeneration;
+
+            HighlightCompleteEvent -= new HighlightCompleteDelegate(HighlightCompleteEventHandler);
+            _highlightStop = true;
+            if (_thread != null && _thread.IsAlive)
+                _thread.Join();
+            _thread = null;
+
+            m_firstImagePreviewPanel.ClearDifference();
+            m_secondImagePreviewPanel.ClearDifference();
+
+            if (!m_options.resultsOptions.HighlightDifference ||
+                m_currentSearchResult == null ||
+                DifferenceFormat.IsIdentical(m_currentSearchResult.difference))
+                return;
+
+            ComparableBitmap[] bitmap1 = m_firstImagePreviewPanel.GetImageFragments();
+            ComparableBitmap[] bitmap2 = m_secondImagePreviewPanel.GetImageFragments();
+            if (bitmap1 == null || bitmap2 == null || bitmap1.Length == 0 || bitmap1.Length != bitmap2.Length)
+                return;
+
+            _highlightStop = false;
+            HighlightCompleteEvent += new HighlightCompleteDelegate(HighlightCompleteEventHandler);
+            _thread = new Thread(unused => CalculateRectanglesOfDifferences(bitmap1, bitmap2, generation));
+            _thread.Name = "Calculate rectangles of differences";
+            _thread.IsBackground = true;
+            _thread.Start();
         }
 
-        private void CalculateRectanglesOfDifferences(ComparableBitmap[] bitmap1, ComparableBitmap[] bitmap2)
+        private void CalculateRectanglesOfDifferences(ComparableBitmap[] bitmap1, ComparableBitmap[] bitmap2, int generation)
         {
-            if ((bitmap1 == null) || (bitmap2 == null))
+            if (bitmap1 == null || bitmap2 == null || bitmap1.Length != bitmap2.Length)
                 return;
 
             List<RectanglesWithSimilarity> rectangles = new List<RectanglesWithSimilarity>();
             float similarity;
             for (int i = 0; i < bitmap1.Length; i++)
             {
-                if (_highlightStop)
+                if (_highlightStop || generation != _highlightGeneration)
                     return;
+
                 similarity = Comparator.Similarity(bitmap1[i].GrayscaleData, bitmap2[i].GrayscaleData);
                 if (similarity < m_options.resultsOptions.DifferenceThreshold)
-                {
                     rectangles.Add(new RectanglesWithSimilarity(bitmap1[i].Rect, similarity));
-                }
             }
 
-            if (m_options.resultsOptions.NotHighlightIfFragmentsMoreThan && rectangles.Count > m_options.resultsOptions.NotHighlightMaxFragments)
+            if (_highlightStop || generation != _highlightGeneration)
                 return;
 
+            if (m_options.resultsOptions.NotHighlightIfFragmentsMoreThan &&
+                rectangles.Count > m_options.resultsOptions.NotHighlightMaxFragments)
+            {
+                RaiseHighlightComplete(new List<Rectangle>(), generation);
+                return;
+            }
+
+            List<Rectangle> result = new List<Rectangle>();
             if (!m_options.resultsOptions.HighlightAllDifferences)
             {
-                if (HighlightCompleteEvent != null)
+                rectangles.Sort(delegate (RectanglesWithSimilarity a, RectanglesWithSimilarity b)
                 {
-                    rectangles.Sort(delegate (RectanglesWithSimilarity a, RectanglesWithSimilarity b)
-                    {
-                        return a.similarity.CompareTo(b.similarity);
-                    });
-                    RectanglesWithSimilarity[] src = rectangles.ToArray();
-                    List<Rectangle> dst = new List<Rectangle>();
-                    for (int i = 0, n = Math.Min(src.Length, m_options.resultsOptions.MaxFragmentsForHighlight); i < n; ++i)
-                        dst.Add(src[i].rectangle);
-                    HighlightCompleteEvent(dst);
-                }
+                    return a.similarity.CompareTo(b.similarity);
+                });
+                int count = Math.Min(rectangles.Count, m_options.resultsOptions.MaxFragmentsForHighlight);
+                for (int i = 0; i < count; ++i)
+                    result.Add(rectangles[i].rectangle);
+            }
+            else
+            {
+                for (int i = 0; i < rectangles.Count; ++i)
+                    result.Add(rectangles[i].rectangle);
             }
 
-            if (HighlightCompleteEvent != null)
-            {
-                RectanglesWithSimilarity[] src = rectangles.ToArray();
-                List<Rectangle> dst = new List<Rectangle>();
-                for (int i = 0; i < src.Length; ++i)
-                    dst.Add(src[i].rectangle);
-                HighlightCompleteEvent(dst);
-            }
+            if (!_highlightStop && generation == _highlightGeneration)
+                RaiseHighlightComplete(result, generation);
         }
 
-        private void HighlightCompleteEventHandler(List<Rectangle> rectangles)
+        private void RaiseHighlightComplete(List<Rectangle> rectangles, int generation)
         {
-            if (InvokeRequired) // Проверяем в этом ли потоке нахождится созданый обьект 
+            HighlightCompleteDelegate handler = HighlightCompleteEvent;
+            if (handler != null)
+                handler(rectangles, generation);
+        }
+
+        private void HighlightCompleteEventHandler(List<Rectangle> rectangles, int generation)
+        {
+            if (IsDisposed || Disposing || generation != _highlightGeneration)
+                return;
+
+            if (InvokeRequired)
             {
-                object[] eventArgs = { rectangles };
-                Invoke(new HighlightCompleteDelegate(HighlightCompleteEventHandler), eventArgs);
+                try
+                {
+                    BeginInvoke(new HighlightCompleteDelegate(HighlightCompleteEventHandler),
+                        new object[] { rectangles, generation });
+                }
+                catch (ObjectDisposedException)
+                {
+                    // The control was disposed while a worker finished.
+                }
+                catch (InvalidOperationException)
+                {
+                    // The control handle may be closing while a worker finishes.
+                }
                 return;
             }
+
+            if (generation != _highlightGeneration || IsDisposed || Disposing)
+                return;
 
             if (rectangles != null && rectangles.Count > 0)
             {
@@ -389,6 +424,19 @@ namespace AntiDupl.NET.WinForms
 
             HighlightCompleteEvent -= new HighlightCompleteDelegate(HighlightCompleteEventHandler);
         }
-    
+
+        protected override void Dispose(bool disposing)
+        {
+            if (disposing)
+            {
+                ++_highlightGeneration;
+                HighlightCompleteEvent -= new HighlightCompleteDelegate(HighlightCompleteEventHandler);
+                _highlightStop = true;
+                if (_thread != null && _thread.IsAlive)
+                    _thread.Join();
+                _thread = null;
+            }
+            base.Dispose(disposing);
+        }
     }
 }

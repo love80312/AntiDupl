@@ -187,6 +187,35 @@ namespace AntiDupl.NET.WinForms
 
             m_highlightButton.ToolTipText = s.CoreOptionsForm_HighlightDifferenceCheckBox_Text;
             m_helpButton.ToolTipText = s.MainMenu_Help_HelpMenuItem_Text;
+
+            RefreshAlgorithmItems(s);
+        }
+
+        /// <summary>
+        /// Rebuilds the localized algorithm names and sizes the visible and
+        /// drop-down portions to the widest translated item.
+        /// </summary>
+        private void RefreshAlgorithmItems(Strings strings)
+        {
+            int selectedIndex = m_algorithmComparingComboBox.SelectedIndex;
+            bool previousSettingState = m_settingItems;
+            m_settingItems = true;
+            m_algorithmComparingComboBox.Items.Clear();
+            m_algorithmComparingComboBox.Items.Add(strings.CoreOptionsForm_AlgorithmComparingLabeledComboBox_SquaredSum);
+            m_algorithmComparingComboBox.Items.Add("SSIM");
+            m_algorithmComparingComboBox.Items.Add(strings.CoreOptionsForm_AlgorithmComparingLabeledComboBox_LocalColor);
+            if (selectedIndex >= 0 && selectedIndex < m_algorithmComparingComboBox.Items.Count)
+                m_algorithmComparingComboBox.SelectedIndex = selectedIndex;
+            m_settingItems = previousSettingState;
+
+            ComboBox list = m_algorithmComparingComboBox.ComboBox;
+            int widest = 0;
+            foreach (object item in list.Items)
+                widest = Math.Max(widest, TextRenderer.MeasureText(item.ToString(), list.Font).Width);
+
+            int width = widest + SystemInformation.VerticalScrollBarWidth + 8;
+            list.DropDownWidth = width;
+            m_algorithmComparingComboBox.Size = new Size(Math.Max(70, width), 20);
         }
 
         private void OnVisibleChanged(bool visible)

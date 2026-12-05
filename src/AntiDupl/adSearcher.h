@@ -24,6 +24,7 @@
 #ifndef __adSearcher_h__
 #define __adSearcher_h__
 
+#include <regex>
 #include "adConfig.h"
 
 namespace ad
@@ -40,7 +41,7 @@ namespace ad
     class TSearcher
     {
     public:
-        TSearcher(TEngine *pEngine, TImageDataPtrs *pImageDataPtrs); 
+        TSearcher(TEngine *pEngine, TImageDataPtrs *pImageDataPtrs);
         ~TSearcher() {};
 
         void SearchImages();
@@ -58,8 +59,10 @@ namespace ad
         TOptions *m_pOptions;
         TImageDataStorage *m_pImageDataStorage;
         TStrings m_extensions;
+        std::wregex m_filenameFilter;
+        bool m_filenameFilterValid;
         adUInt64 m_searchedImageSize;
     };
     //-------------------------------------------------------------------------
 }
-#endif//__adSearcher_h__ 
+#endif//__adSearcher_h__
