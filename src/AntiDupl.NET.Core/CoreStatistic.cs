@@ -28,21 +28,63 @@ using AntiDupl.NET.Core.Original;
 
 namespace AntiDupl.NET.Core
 {
+    /// <summary>
+    /// Represents the core statistic type.
+    /// </summary>
     public class CoreStatistic
     {
+        /// <summary>
+        /// Stores the number of folders scanned by the engine.
+        /// </summary>
         public uint scanedFolderNumber;
+        /// <summary>
+        /// Stores the number of image files found during the search.
+        /// </summary>
         public uint searchedImageNumber;
+        /// <summary>
+        /// Stores the total size of image files found during the search, in bytes.
+        /// </summary>
         public UInt64 searchedImageSize;
+        /// <summary>
+        /// Stores the number of images loaded for comparison.
+        /// </summary>
         public uint collectedImageNumber;
+        /// <summary>
+        /// Stores the number of images processed by comparison.
+        /// </summary>
         public uint comparedImageNumber;
+        /// <summary>
+        /// Stores the number of collection threads reported by the engine.
+        /// </summary>
         public uint collectThreadCount;
+        /// <summary>
+        /// Stores the number of comparison threads reported by the engine.
+        /// </summary>
         public uint compareThreadCount;
+        /// <summary>
+        /// Stores the number of defective images found.
+        /// </summary>
         public uint defectImageNumber;
+        /// <summary>
+        /// Stores the number of duplicate image pairs found.
+        /// </summary>
         public uint duplImagePairNumber;
+        /// <summary>
+        /// Stores the number of images renamed by an operation.
+        /// </summary>
         public uint renamedImageNumber;
+        /// <summary>
+        /// Stores the number of images deleted by an operation.
+        /// </summary>
         public uint deletedImageNumber;
+        /// <summary>
+        /// Stores the total size of deleted images, in bytes.
+        /// </summary>
         public UInt64 deletedImageSize;
         
+        /// <summary>
+        /// Contains aggregate search, comparison, defect, and file-operation statistics.
+        /// </summary>
         public CoreStatistic(ref CoreDll.adStatistic statistic)
         {
             scanedFolderNumber = statistic.scanedFolderNumber.ToUInt32();

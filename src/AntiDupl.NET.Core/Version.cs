@@ -30,12 +30,27 @@ using System.Xml.Serialization;
 
 namespace AntiDupl.NET.Core
 {
+    /// <summary>
+    /// Represents the application version and provides version comparison and compatibility helpers.
+    /// </summary>
     public class Version
     {
+        /// <summary>
+        /// Stores the major value.
+        /// </summary>
         public int major;
+        /// <summary>
+        /// Stores the minor value.
+        /// </summary>
         public int minor;
+        /// <summary>
+        /// Stores the release value.
+        /// </summary>
         public int release;
 
+        /// <summary>
+        /// Initializes a new instance of the Version type.
+        /// </summary>
         public Version()
         {
             string[] versions = External.Version.Split('.');
@@ -44,6 +59,9 @@ namespace AntiDupl.NET.Core
             release = Convert.ToInt32(versions[2]);
         }
 
+        /// <summary>
+        /// Loads xml using the core library.
+        /// </summary>
         static public Version LoadXml(Stream stream)
         {
             try
@@ -58,6 +76,9 @@ namespace AntiDupl.NET.Core
             }
         }
 
+        /// <summary>
+        /// Saves xml using the core library.
+        /// </summary>
         public void SaveXml(string fileName)
         {
             try
@@ -71,6 +92,9 @@ namespace AntiDupl.NET.Core
             }
         }
 
+        /// <summary>
+        /// Returns a string representation of this instance.
+        /// </summary>
         public override string ToString()
         {
             StringBuilder builder = new StringBuilder();
@@ -82,6 +106,9 @@ namespace AntiDupl.NET.Core
             return builder.ToString();
         }
 
+        /// <summary>
+        /// Compares the supplied version values in major, minor, and release order.
+        /// </summary>
         static public int Compare(Version v1, Version v2)
         {
             if (v1.major == v2.major)
@@ -97,6 +124,9 @@ namespace AntiDupl.NET.Core
                 return v1.major - v2.major;
         }
 
+        /// <summary>
+        /// Determines whether the supplied native core version is compatible with this application version.
+        /// </summary>
         static public bool Compatible(CoreVersion coreVersion)
         {
             Version version = new Version();

@@ -30,12 +30,21 @@ using System.Diagnostics;
 
 namespace AntiDupl.NET.Core
 {
+    /// <summary>
+    /// Loads a native dynamic library and binds its exported functions to managed delegates.
+    /// </summary>
     public class DynamicModule : IDisposable
     {
+        /// <summary>
+        /// Marks a delegate field that should be bound to an exported native function.
+        /// </summary>
         public class DynamicModuleApiAttribute : Attribute
         {
         }
 
+        /// <summary>
+        /// Performs the dynamic module operation exposed by this type.
+        /// </summary>
         public DynamicModule(string fileName)
         {
             m_fileName = fileName;
@@ -75,11 +84,17 @@ namespace AntiDupl.NET.Core
             }
         }
 
+        /// <summary>
+        /// Releases resources when an instance of DynamicModuleApiAttribute is finalized.
+        /// </summary>
         ~DynamicModule()
         {
             Dispose();
         }
 
+        /// <summary>
+        /// Releases the native resources owned by this instance.
+        /// </summary>
         public void Dispose()
         {
             if (m_module != IntPtr.Zero)
@@ -90,6 +105,9 @@ namespace AntiDupl.NET.Core
             GC.SuppressFinalize(this);
         }
 
+        /// <summary>
+        /// Gets or sets the file name value.
+        /// </summary>
         public string FileName { get { return m_fileName; } }
 
         /************************************ Private Members: ************************************/

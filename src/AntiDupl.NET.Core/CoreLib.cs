@@ -34,6 +34,9 @@ using AntiDupl.NET.Core.Original;
 
 namespace AntiDupl.NET.Core
 {
+    /// <summary>
+    /// Provides the managed interface to the AntiDupl native engine.
+    /// </summary>
     public class CoreLib : IDisposable
     {
         private const uint VERSION_SIZE = 40;
@@ -44,6 +47,9 @@ namespace AntiDupl.NET.Core
 
         //-----------Public functions----------------------------------------------
 
+        /// <summary>
+        /// Initializes the managed engine wrapper using the specified user data directory.
+        /// </summary>
         public CoreLib(string userPath)
         {
             Debug.Assert(!string.IsNullOrEmpty(userPath), nameof(userPath));
@@ -67,11 +73,17 @@ namespace AntiDupl.NET.Core
                 throw new Exception("Incompatible core library version!");
         }
 
+        /// <summary>
+        /// Releases resources when an instance of CoreLib is finalized.
+        /// </summary>
         ~CoreLib()
         {
             Dispose();
         }
 
+        /// <summary>
+        /// Releases the native resources owned by this instance.
+        /// </summary>
         public void Release()
         {
             if (m_dll != null && m_handle != IntPtr.Zero)
@@ -85,6 +97,9 @@ namespace AntiDupl.NET.Core
             }
         }
 
+        /// <summary>
+        /// Releases the native resources owned by this instance.
+        /// </summary>
         public void Dispose()
         {
             Release();
@@ -96,6 +111,9 @@ namespace AntiDupl.NET.Core
             GC.SuppressFinalize(this);
         }
 
+        /// <summary>
+        /// Returns the version.
+        /// </summary>
         public CoreVersion GetVersion(CoreDll.VersionType versionType)
         {
             try
@@ -126,11 +144,17 @@ namespace AntiDupl.NET.Core
             return null; 
         }
 
+        /// <summary>
+        /// Indicates whether the native engine handle has been initialized.
+        /// </summary>
         public bool IsInited()
         {
             return m_handle != IntPtr.Zero;
         }
 
+        /// <summary>
+        /// Indicates whether the native engine is currently processing work.
+        /// </summary>
         public bool IsWork()
         {
             CoreStatus status = StatusGet(CoreDll.ThreadType.Main, 0);
@@ -140,11 +164,17 @@ namespace AntiDupl.NET.Core
                 return false;
         }
 
+        /// <summary>
+        /// Stops the active operation in the native core.
+        /// </summary>
         public bool Stop()
         {
             return m_dll.adStop(m_handle) == Error.Ok;
         }
 
+        /// <summary>
+        /// Starts a search using the current core options.
+        /// </summary>
         public bool Search()
         {
             return m_dll.adSearch(m_handle) == Error.Ok;
@@ -152,6 +182,9 @@ namespace AntiDupl.NET.Core
 
         // Поддерживает ли ядро deep (DINOv2) поиск: есть ли экспорт adScanCandidatesW.
         // Старая AntiDupl.dll без нового экспорта даёт null — deep-режим должен быть отключён.
+        /// <summary>
+        /// Gets or sets the deep search supported value.
+        /// </summary>
         public bool DeepSearchSupported
         {
             get
@@ -164,6 +197,9 @@ namespace AntiDupl.NET.Core
         // список кандидатов (path/size/time) без collect/compare. Two-call паттерн:
         // первый вызов (size=0) выполняет скан и сообщает требуемое количество,
         // второй заполняет буфер. Блокирующий синхронный вызов — вызывать из фонового потока.
+        /// <summary>
+        /// Scans the configured paths and returns candidate file metadata without loading image data.
+        /// </summary>
         public CoreCandidate[] ScanCandidates()
         {
             CoreCandidate[] candidates = new CoreCandidate[0];
@@ -228,26 +264,41 @@ namespace AntiDupl.NET.Core
             return candidates;
         }
 
+        /// <summary>
+        /// Loads  using the core library.
+        /// </summary>
         public bool Load(CoreDll.FileType fileType, string fileName, bool check)
         {
             return m_dll.adLoadW(m_handle, fileType, fileName, check ? CoreDll.TRUE : CoreDll.FALSE) == Error.Ok;
         }
 
+        /// <summary>
+        /// Saves  using the core library.
+        /// </summary>
         public bool Save(CoreDll.FileType fileType, string fileName)
         {
             return m_dll.adSaveW(m_handle, fileType, fileName) == Error.Ok;
         }
 
+        /// <summary>
+        /// Clears  from the core library.
+        /// </summary>
         public bool Clear(CoreDll.FileType fileType)
         {
             return m_dll.adClear(m_handle, fileType) == Error.Ok;
         }
 
+        /// <summary>
+        /// Sets the default options.
+        /// </summary>
         public bool SetDefaultOptions()
         {
             return m_dll.adOptionsSet(m_handle, CoreDll.OptionsType.SetDefault, IntPtr.Zero) == Error.Ok;
         }
 
+        /// <summary>
+        /// Returns the statistic.
+        /// </summary>
         public CoreStatistic GetStatistic()
         {
             try
@@ -275,6 +326,9 @@ namespace AntiDupl.NET.Core
             return null;
         }
 
+        /// <summary>
+        /// Performs the status get operation exposed by this type.
+        /// </summary>
         public CoreStatus StatusGet(CoreDll.ThreadType threadType, int threadId)
         {
             try
@@ -302,21 +356,33 @@ namespace AntiDupl.NET.Core
             return null;
         }
 
+        /// <summary>
+        /// Sorts the current result collection using the specified sort order.
+        /// </summary>
         public bool SortResult(CoreDll.SortType sortType, bool increasing)
         {
             return m_dll.adResultSort(m_handle, sortType, increasing ? CoreDll.TRUE : CoreDll.FALSE) == Error.Ok;
         }
 
+        /// <summary>
+        /// Applies the requested action to the current result or target.
+        /// </summary>
         public bool ApplyToResult(CoreDll.GlobalActionType globalActionType)
         {
             return m_dll.adResultApply(m_handle, globalActionType) == Error.Ok;
         }
 
+        /// <summary>
+        /// Applies the requested action to the current result or target.
+        /// </summary>
         public bool ApplyToResult(CoreDll.LocalActionType localActionType, CoreDll.TargetType targetType)
         {
             return m_dll.adResultApplyTo(m_handle, localActionType, targetType) == Error.Ok;
         }
 
+        /// <summary>
+        /// Determines whether the requested action is currently available.
+        /// </summary>
         public bool CanApply(CoreDll.ActionEnableType actionEnableType)
         {
             try 
@@ -342,21 +408,33 @@ namespace AntiDupl.NET.Core
             return false;
         }
 
+        /// <summary>
+        /// Renames the specified current image or image in a result group.
+        /// </summary>
         public bool RenameCurrent(CoreDll.RenameCurrentType renameCurrentType, string newFileName)
         {
             return m_dll.adRenameCurrentW(m_handle, renameCurrentType, newFileName) == Error.Ok;
         }
 
+        /// <summary>
+        /// Moves the current image group to the specified directory.
+        /// </summary>
         public bool MoveCurrentGroup(string directory)
         {
             return m_dll.adMoveCurrentGroupW(m_handle, directory) == Error.Ok;
         }
 
+        /// <summary>
+        /// Renames the specified current image or image in a result group.
+        /// </summary>
         public bool RenameCurrentGroupAs(string fileName)
         {
             return m_dll.adRenameCurrentGroupAsW(m_handle, fileName) == Error.Ok;
         }
 
+        /// <summary>
+        /// Returns the result.
+        /// </summary>
         public CoreResult[] GetResult(uint startFrom, uint size)
         {
             uint resultSize = GetResultSize();
@@ -394,6 +472,9 @@ namespace AntiDupl.NET.Core
             return null;
         }
 
+        /// <summary>
+        /// Returns the result size.
+        /// </summary>
         public uint GetResultSize()
         {
             try 
@@ -422,6 +503,9 @@ namespace AntiDupl.NET.Core
             return 0;
         }
 
+        /// <summary>
+        /// Sets the selection.
+        /// </summary>
         public bool SetSelection(uint startFrom, uint size, bool value)
         {
             UIntPtr[] pStartFrom = new UIntPtr[1];
@@ -430,6 +514,9 @@ namespace AntiDupl.NET.Core
                 value ? CoreDll.TRUE : CoreDll.FALSE) == Error.Ok;
         }
 
+        /// <summary>
+        /// Returns the selection.
+        /// </summary>
         public bool[] GetSelection(uint startFrom, uint size)
         {
             int[] pSelection = new int[size];
@@ -449,11 +536,17 @@ namespace AntiDupl.NET.Core
             return null;
         }
 
+        /// <summary>
+        /// Sets the current.
+        /// </summary>
         public bool SetCurrent(int index)
         {
             return m_dll.adCurrentSet(m_handle, new IntPtr(index)) == Error.Ok;
         }
 
+        /// <summary>
+        /// Returns the current.
+        /// </summary>
         public int GetCurrent()
         {
             IntPtr[] index = new IntPtr[1];
@@ -465,6 +558,9 @@ namespace AntiDupl.NET.Core
             return -1;
         }
 
+        /// <summary>
+        /// Returns the group.
+        /// </summary>
         public CoreGroup[] GetGroup(uint startFrom, uint size)
         {
             uint groupSize = GetGroupSize();
@@ -572,11 +668,17 @@ namespace AntiDupl.NET.Core
             return 0;
         }
 
+        /// <summary>
+        /// Sets the selection.
+        /// </summary>
         public bool SetSelection(int groupId, int index, CoreDll.SelectionType selectionType)
         {
             return m_dll.adImageInfoSelectionSet(m_handle, new IntPtr(groupId), new IntPtr(index), selectionType) == Error.Ok;
         }
 
+        /// <summary>
+        /// Returns the selection.
+        /// </summary>
         public bool[] GetSelection(int groupId, uint startFrom, uint size)
         {
             int[] pSelection = new int[size];
@@ -596,6 +698,9 @@ namespace AntiDupl.NET.Core
             return null;
         }
 
+        /// <summary>
+        /// Renames the specified current image or image in a result group.
+        /// </summary>
         public bool Rename(int groupId, int index, string newFileName)
         {
             return m_dll.adImageInfoRenameW(m_handle, new IntPtr(groupId), new IntPtr(index), newFileName) == Error.Ok;
@@ -737,6 +842,9 @@ namespace AntiDupl.NET.Core
 
         #region Public properties
 
+        /// <summary>
+        /// Stores the search options value.
+        /// </summary>
         public CoreSearchOptions searchOptions
         {
             get
@@ -753,6 +861,9 @@ namespace AntiDupl.NET.Core
             }
         }
 
+        /// <summary>
+        /// Stores the compare options value.
+        /// </summary>
         public CoreCompareOptions compareOptions
         {
             get
@@ -769,6 +880,9 @@ namespace AntiDupl.NET.Core
             }
         }
 
+        /// <summary>
+        /// Stores the defect options value.
+        /// </summary>
         public CoreDefectOptions defectOptions
         {
             get
@@ -785,6 +899,9 @@ namespace AntiDupl.NET.Core
             }
         }
 
+        /// <summary>
+        /// Stores the advanced options value.
+        /// </summary>
         public CoreAdvancedOptions advancedOptions
         {
             get
@@ -801,6 +918,9 @@ namespace AntiDupl.NET.Core
             }
         }
 
+        /// <summary>
+        /// Stores the search path value.
+        /// </summary>
         public CorePathWithSubFolder[] searchPath
         {
             get
@@ -813,6 +933,9 @@ namespace AntiDupl.NET.Core
             }
         }
 
+        /// <summary>
+        /// Stores the ignore path value.
+        /// </summary>
         public CorePathWithSubFolder[] ignorePath
         {
             get
@@ -825,6 +948,9 @@ namespace AntiDupl.NET.Core
             }
         }
         
+        /// <summary>
+        /// Stores the valid path value.
+        /// </summary>
         public CorePathWithSubFolder[] validPath
         {
             get
@@ -837,6 +963,9 @@ namespace AntiDupl.NET.Core
             }
         }
 
+        /// <summary>
+        /// Stores the delete path value.
+        /// </summary>
         public CorePathWithSubFolder[] deletePath
         {
             get
@@ -849,6 +978,9 @@ namespace AntiDupl.NET.Core
             }
         }
 
+        /// <summary>
+        /// Stores the ignore filename filter value.
+        /// </summary>
         public string ignoreFilenameFilter
         {
             get

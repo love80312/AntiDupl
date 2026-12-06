@@ -29,12 +29,27 @@ namespace AntiDupl.NET.Core
     // Путь прошёл фильтры TSearcher (скрытые/системные, ignore/valid пути,
     // регулярное выражение ignoreFilenameFilter, флаги форматов, подпапки),
     // но данные изображения не собирались и не сравнивались.
+    /// <summary>
+    /// Represents the core candidate type.
+    /// </summary>
     public class CoreCandidate
     {
+        /// <summary>
+        /// Stores the full path of the candidate file.
+        /// </summary>
         public string path;
+        /// <summary>
+        /// Stores the candidate file size in bytes.
+        /// </summary>
         public ulong size;
+        /// <summary>
+        /// Performs the filetime operation exposed by this type.
+        /// </summary>
         public ulong time; // сырой FILETIME (100-нс тики от 1601)
 
+        /// <summary>
+        /// Describes a file candidate returned by the core scan-only API without loading or comparing image data.
+        /// </summary>
         public CoreCandidate()
         {
         }

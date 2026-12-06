@@ -30,6 +30,9 @@ using System.ComponentModel;
 
 namespace AntiDupl.NET.Core
 {
+    /// <summary>
+    /// Represents the core search options type.
+    /// </summary>
     public class CoreSearchOptions : INotifyPropertyChanged
     {
         private static string[] s_jpegExtensions = {"JPEG", "JFIF", "JPG", "JPE", "JIFF", "JIF", "J", "JNG", "JFF"};
@@ -50,31 +53,97 @@ namespace AntiDupl.NET.Core
         private static string[] s_avifExtensions = { "AVIF" };
         private static string[] s_jxlExtensions = { "JXL" };
 
+        /// <summary>
+        /// Stores the sub folders value.
+        /// </summary>
         public bool subFolders;
+        /// <summary>
+        /// Stores the system value.
+        /// </summary>
         public bool system;
+        /// <summary>
+        /// Stores the hidden value.
+        /// </summary>
         public bool hidden;
+        /// <summary>
+        /// Stores the jpeg value.
+        /// </summary>
         public bool JPEG;
+        /// <summary>
+        /// Stores the bmp value.
+        /// </summary>
         public bool BMP;
+        /// <summary>
+        /// Stores the gif value.
+        /// </summary>
         public bool GIF;
+        /// <summary>
+        /// Stores the png value.
+        /// </summary>
         public bool PNG;
+        /// <summary>
+        /// Stores the tiff value.
+        /// </summary>
         public bool TIFF;
+        /// <summary>
+        /// Stores the emf value.
+        /// </summary>
         public bool EMF;
+        /// <summary>
+        /// Stores the wmf value.
+        /// </summary>
         public bool WMF;
+        /// <summary>
+        /// Stores the exif value.
+        /// </summary>
         public bool EXIF;
+        /// <summary>
+        /// Stores the icon value.
+        /// </summary>
         public bool ICON;
+        /// <summary>
+        /// Stores the jp2 value.
+        /// </summary>
         public bool JP2;
+        /// <summary>
+        /// Stores the psd value.
+        /// </summary>
         public bool PSD;
+        /// <summary>
+        /// Stores the dds value.
+        /// </summary>
         public bool DDS;
+        /// <summary>
+        /// Stores the tga value.
+        /// </summary>
         public bool TGA;
+        /// <summary>
+        /// Stores the webp value.
+        /// </summary>
         public bool WEBP;
+        /// <summary>
+        /// Stores the heif value.
+        /// </summary>
         public bool HEIF;
+        /// <summary>
+        /// Stores the avif value.
+        /// </summary>
         public bool AVIF;
+        /// <summary>
+        /// Stores the jxl value.
+        /// </summary>
         public bool JXL;
 
+        /// <summary>
+        /// Initializes a new instance of the CoreSearchOptions type.
+        /// </summary>
         public CoreSearchOptions()
         {
         }
 
+        /// <summary>
+        /// Initializes a new instance of the CoreSearchOptions type.
+        /// </summary>
         public CoreSearchOptions(CoreSearchOptions searchOptions)
         {
             system = searchOptions.system;
@@ -98,6 +167,9 @@ namespace AntiDupl.NET.Core
             JXL = searchOptions.JXL;
         }
 
+        /// <summary>
+        /// Initializes a new instance of the CoreSearchOptions type.
+        /// </summary>
         public CoreSearchOptions(CoreDll.adSearchOptions searchOptions)
         {
             system = searchOptions.system != CoreDll.FALSE;
@@ -121,6 +193,9 @@ namespace AntiDupl.NET.Core
             JXL = searchOptions.JXL != CoreDll.FALSE;
         }
 
+        /// <summary>
+        /// Copies the managed values into the corresponding native structure.
+        /// </summary>
         public void ConvertTo(ref CoreDll.adSearchOptions searchOptions)
         {
             searchOptions.system = system ? CoreDll.TRUE : CoreDll.FALSE;
@@ -144,11 +219,17 @@ namespace AntiDupl.NET.Core
             searchOptions.JXL = JXL ? CoreDll.TRUE : CoreDll.FALSE;
         }
 
+        /// <summary>
+        /// Creates and returns a copy of this instance.
+        /// </summary>
         public CoreSearchOptions Clone()
         {
             return new CoreSearchOptions(this);
         }
 
+        /// <summary>
+        /// Determines whether the supplied object has equivalent values.
+        /// </summary>
         public bool Equals(CoreSearchOptions searchOptions)
         {
             return
@@ -173,6 +254,9 @@ namespace AntiDupl.NET.Core
                 JXL == searchOptions.JXL;
         }
 
+        /// <summary>
+        /// Returns the actual extensions.
+        /// </summary>
         public string[] GetActualExtensions()
         {
             ArrayList extensions = new ArrayList();
@@ -211,6 +295,9 @@ namespace AntiDupl.NET.Core
             return (string[])extensions.ToArray(typeof(string));
         }
 
+        /// <summary>
+        /// Gets or sets the system value.
+        /// </summary>
         public bool System
         {
             get { return system; }
@@ -221,6 +308,9 @@ namespace AntiDupl.NET.Core
             }
         }
 
+        /// <summary>
+        /// Gets or sets the hidden value.
+        /// </summary>
         public bool Hidden
         {
             get { return hidden; }
@@ -233,6 +323,9 @@ namespace AntiDupl.NET.Core
 
         #region Члены INotifyPropertyChanged
 
+        /// <summary>
+        /// Stores the property changed event handler value.
+        /// </summary>
         public event PropertyChangedEventHandler PropertyChanged;
 
         // This method is called by the Set accessor of each property.

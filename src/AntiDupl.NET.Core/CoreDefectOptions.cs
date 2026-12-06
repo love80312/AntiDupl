@@ -29,19 +29,46 @@ using AntiDupl.NET.Core.Original;
 
 namespace AntiDupl.NET.Core
 {
+    /// <summary>
+    /// Represents the core defect options type.
+    /// </summary>
     public class CoreDefectOptions : INotifyPropertyChanged
     {
+        /// <summary>
+        /// Stores the check on defect value.
+        /// </summary>
         public bool checkOnDefect;
+        /// <summary>
+        /// Stores the check on blockiness value.
+        /// </summary>
         public bool checkOnBlockiness;
+        /// <summary>
+        /// Stores the blockiness threshold value.
+        /// </summary>
         public int blockinessThreshold;
+        /// <summary>
+        /// Stores the check on blockiness only not jpeg value.
+        /// </summary>
         public bool checkOnBlockinessOnlyNotJpeg;
+        /// <summary>
+        /// Stores the check on blurring value.
+        /// </summary>
         public bool checkOnBlurring;
+        /// <summary>
+        /// Stores the blurring threshold value.
+        /// </summary>
         public int blurringThreshold;
 
+        /// <summary>
+        /// Initializes a new instance of the CoreDefectOptions type.
+        /// </summary>
         public CoreDefectOptions()
         {
         }
 
+        /// <summary>
+        /// Initializes a new instance of the CoreDefectOptions type.
+        /// </summary>
         public CoreDefectOptions(CoreDefectOptions defectOptions)
         {
             checkOnDefect = defectOptions.checkOnDefect;
@@ -52,6 +79,9 @@ namespace AntiDupl.NET.Core
             blurringThreshold = defectOptions.blurringThreshold;
         }
 
+        /// <summary>
+        /// Initializes a new instance of the CoreDefectOptions type.
+        /// </summary>
         public CoreDefectOptions(ref CoreDll.adDefectOptions defectOptions)
         {
             checkOnDefect = defectOptions.checkOnDefect != CoreDll.FALSE;
@@ -62,6 +92,9 @@ namespace AntiDupl.NET.Core
             blurringThreshold = defectOptions.blurringThreshold;
         }
 
+        /// <summary>
+        /// Copies the managed values into the corresponding native structure.
+        /// </summary>
         public void ConvertTo(ref CoreDll.adDefectOptions defectOptions)
         {
             defectOptions.checkOnDefect = checkOnDefect ? CoreDll.TRUE : CoreDll.FALSE;
@@ -72,11 +105,17 @@ namespace AntiDupl.NET.Core
             defectOptions.blurringThreshold = blurringThreshold;
         }
 
+        /// <summary>
+        /// Creates and returns a copy of this instance.
+        /// </summary>
         public CoreDefectOptions Clone()
         {
             return new CoreDefectOptions(this);
         }
 
+        /// <summary>
+        /// Determines whether the supplied object has equivalent values.
+        /// </summary>
         public bool Equals(CoreDefectOptions defectOptions)
         {
             return
@@ -88,6 +127,9 @@ namespace AntiDupl.NET.Core
                 blurringThreshold == defectOptions.blurringThreshold;
         }
 
+        /// <summary>
+        /// Gets or sets the check on defect value.
+        /// </summary>
         public bool CheckOnDefect
         {
             get { return checkOnDefect; }
@@ -98,6 +140,9 @@ namespace AntiDupl.NET.Core
             }
         }
 
+        /// <summary>
+        /// Gets or sets the check on blockiness value.
+        /// </summary>
         public bool CheckOnBlockiness
         {
             get { return checkOnBlockiness; }
@@ -108,6 +153,9 @@ namespace AntiDupl.NET.Core
             }
         }
 
+        /// <summary>
+        /// Gets or sets the blockiness threshold value.
+        /// </summary>
         public int BlockinessThreshold
         {
             get { return blockinessThreshold; }
@@ -118,6 +166,9 @@ namespace AntiDupl.NET.Core
             }
         }
 
+        /// <summary>
+        /// Gets or sets the check on blockiness only not jpeg value.
+        /// </summary>
         public bool CheckOnBlockinessOnlyNotJpeg
         {
             get { return checkOnBlockinessOnlyNotJpeg; }
@@ -128,6 +179,9 @@ namespace AntiDupl.NET.Core
             }
         }
 
+        /// <summary>
+        /// Gets or sets the check on blurring value.
+        /// </summary>
         public bool CheckOnBlurring
         {
             get { return checkOnBlurring; }
@@ -138,6 +192,9 @@ namespace AntiDupl.NET.Core
             }
         }
 
+        /// <summary>
+        /// Gets or sets the blurring threshold value.
+        /// </summary>
         public int BlurringThreshold
         {
             get { return blurringThreshold; }
@@ -150,6 +207,9 @@ namespace AntiDupl.NET.Core
 
         #region Члены INotifyPropertyChanged
 
+        /// <summary>
+        /// Stores the property changed event handler value.
+        /// </summary>
         public event PropertyChangedEventHandler PropertyChanged;
 
         // This method is called by the Set accessor of each property.

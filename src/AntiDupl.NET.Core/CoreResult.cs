@@ -28,18 +28,51 @@ using AntiDupl.NET.Core.Original;
 
 namespace AntiDupl.NET.Core
 {
+    /// <summary>
+    /// Represents the core result type.
+    /// </summary>
     public class CoreResult
     {
+        /// <summary>
+        /// Stores the kind of result, such as an image defect or a duplicate pair.
+        /// </summary>
         public CoreDll.ResultType type;
+        /// <summary>
+        /// Stores the first image record associated with the result.
+        /// </summary>
         public CoreImageInfo first;
+        /// <summary>
+        /// Stores the second image record associated with the result.
+        /// </summary>
         public CoreImageInfo second;
+        /// <summary>
+        /// Stores the defect classification reported by the core.
+        /// </summary>
         public CoreDll.DefectType defect;
+        /// <summary>
+        /// Stores the image difference value reported by the comparison engine.
+        /// </summary>
         public double difference;
+        /// <summary>
+        /// Stores the transformation relating the compared images.
+        /// </summary>
         public CoreDll.TransformType transform;
+        /// <summary>
+        /// Stores the identifier of the result group.
+        /// </summary>
         public int group;
+        /// <summary>
+        /// Stores the number of images in the result group.
+        /// </summary>
         public int groupSize;
+        /// <summary>
+        /// Stores the suggested action associated with the result.
+        /// </summary>
         public CoreDll.HintType hint;
 
+        /// <summary>
+        /// Represents a defect or duplicate-image result returned by the core.
+        /// </summary>
         public CoreResult(ref CoreDll.adResultW result)
         {
             type = result.type;

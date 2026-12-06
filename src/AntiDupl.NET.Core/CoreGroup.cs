@@ -29,13 +29,28 @@ using AntiDupl.NET.Core.Original;
 
 namespace AntiDupl.NET.Core
 {
+    /// <summary>
+    /// Represents the core group type.
+    /// </summary>
     public class CoreGroup
     {
+        /// <summary>
+        /// Stores the native identifier of this image group.
+        /// </summary>
         public int id;
+        /// <summary>
+        /// Contains the image records belonging to this group.
+        /// </summary>
         public CoreImageInfo[] images;
 
+        /// <summary>
+        /// Performs the size operation exposed by this type.
+        /// </summary>
         public Size sizeMax = new Size(0, 0);
 
+        /// <summary>
+        /// Represents a group of related image records returned by the comparison engine.
+        /// </summary>
         public CoreGroup(ref CoreDll.adGroup group, CoreLib core)
         {
             id = group.id.ToInt32();

@@ -35,24 +35,60 @@ namespace AntiDupl.NET.Core
     // CA1708 is intentionally suppressed for this options model: its public
     // lower-camel-case fields mirror the native option structure, while its
     // PascalCase properties provide the managed notification interface.
+    /// <summary>
+    /// Represents the core compare options type.
+    /// </summary>
     [SuppressMessage(
         "Naming",
         "CA1708:IdentifiersShouldDifferByMoreThanCase",
         Justification = "The lower-camel-case option field follows the native options model; the PascalCase property is its notifying accessor.")]
     public class CoreCompareOptions : INotifyPropertyChanged
     {
+        /// <summary>
+        /// Stores the check on equality value.
+        /// </summary>
         public bool checkOnEquality;
+        /// <summary>
+        /// Stores the transformed image value.
+        /// </summary>
         public bool transformedImage;
+        /// <summary>
+        /// Stores the shifted image value.
+        /// </summary>
         public bool shiftedImage;
+        /// <summary>
+        /// Stores the size control value.
+        /// </summary>
         public bool sizeControl;
+        /// <summary>
+        /// Stores the type control value.
+        /// </summary>
         public bool typeControl;
+        /// <summary>
+        /// Stores the ratio control value.
+        /// </summary>
         public bool ratioControl;
         /// <summary>Percent; fractions allowed. Whole numbers in settings files saved before load as they are.</summary>
         public double thresholdDifference;
+        /// <summary>
+        /// Stores the minimal image size value.
+        /// </summary>
         public int minimalImageSize;
+        /// <summary>
+        /// Stores the maximal image size value.
+        /// </summary>
         public int maximalImageSize;
+        /// <summary>
+        /// Stores the compare inside one folder value.
+        /// </summary>
         public bool compareInsideOneFolder;
+        /// <summary>
+        /// Stores the compare inside one search path value.
+        /// </summary>
         public bool compareInsideOneSearchPath;
+        /// <summary>
+        /// Stores the algorithm comparing value.
+        /// </summary>
         public AlgorithmComparing algorithmComparing;
         /// <summary>On in a profile saved before the option existed.</summary>
         public bool skipHardlinks = true;
@@ -63,10 +99,16 @@ namespace AntiDupl.NET.Core
         /// </summary>
         public bool compareSameFileName;
 
+        /// <summary>
+        /// Initializes a new instance of the CoreCompareOptions type.
+        /// </summary>
         public CoreCompareOptions()
         {
         }
 
+        /// <summary>
+        /// Initializes a new instance of the CoreCompareOptions type.
+        /// </summary>
         public CoreCompareOptions(CoreCompareOptions compareOptions)
         {
             checkOnEquality = compareOptions.checkOnEquality;
@@ -85,6 +127,9 @@ namespace AntiDupl.NET.Core
             compareSameFileName = compareOptions.compareSameFileName;
         }
 
+        /// <summary>
+        /// Initializes a new instance of the CoreCompareOptions type.
+        /// </summary>
         public CoreCompareOptions(ref CoreDll.adCompareOptions compareOptions)
         {
             checkOnEquality = compareOptions.checkOnEquality != CoreDll.FALSE;
@@ -103,6 +148,9 @@ namespace AntiDupl.NET.Core
             compareSameFileName = compareOptions.compareSameFileName != CoreDll.FALSE;
         }
 
+        /// <summary>
+        /// Copies the managed values into the corresponding native structure.
+        /// </summary>
         public void ConvertTo(ref CoreDll.adCompareOptions compareOptions)
         {
             compareOptions.checkOnEquality = checkOnEquality ? CoreDll.TRUE : CoreDll.FALSE;
@@ -121,6 +169,9 @@ namespace AntiDupl.NET.Core
             compareOptions.compareSameFileName = compareSameFileName ? CoreDll.TRUE : CoreDll.FALSE;
         }
 
+        /// <summary>
+        /// Creates and returns a copy of this instance.
+        /// </summary>
         public CoreCompareOptions Clone()
         {
             return new CoreCompareOptions(this);
@@ -148,6 +199,9 @@ namespace AntiDupl.NET.Core
             return best;
         }
 
+        /// <summary>
+        /// Determines whether the supplied object has equivalent values.
+        /// </summary>
         public bool Equals(CoreCompareOptions compareOptions)
         {
             return
@@ -167,6 +221,9 @@ namespace AntiDupl.NET.Core
                 compareSameFileName == compareOptions.compareSameFileName;
         }
 
+        /// <summary>
+        /// Gets or sets the check on equality value.
+        /// </summary>
         public bool CheckOnEquality
         {
             get { return checkOnEquality; }
@@ -177,6 +234,9 @@ namespace AntiDupl.NET.Core
             }
         }
 
+        /// <summary>
+        /// Gets or sets the transformed image value.
+        /// </summary>
         public bool TransformedImage
         {
             get { return transformedImage; }
@@ -187,6 +247,9 @@ namespace AntiDupl.NET.Core
             }
         }
 
+        /// <summary>
+        /// Gets or sets the shifted image value.
+        /// </summary>
         public bool ShiftedImage
         {
             get { return shiftedImage; }
@@ -197,6 +260,9 @@ namespace AntiDupl.NET.Core
             }
         }
 
+        /// <summary>
+        /// Gets or sets the size control value.
+        /// </summary>
         public bool SizeControl
         {
             get { return sizeControl; }
@@ -207,6 +273,9 @@ namespace AntiDupl.NET.Core
             }
         }
 
+        /// <summary>
+        /// Gets or sets the type control value.
+        /// </summary>
         public bool TypeControl
         {
             get { return typeControl; }
@@ -217,6 +286,9 @@ namespace AntiDupl.NET.Core
             }
         }
 
+        /// <summary>
+        /// Gets or sets the ratio control value.
+        /// </summary>
         public bool RatioControl
         {
             get { return ratioControl; }
@@ -227,6 +299,9 @@ namespace AntiDupl.NET.Core
             }
         }
 
+        /// <summary>
+        /// Gets or sets the threshold difference value.
+        /// </summary>
         public double ThresholdDifference
         {
             get { return thresholdDifference; }
@@ -237,6 +312,9 @@ namespace AntiDupl.NET.Core
             }
         }
 
+        /// <summary>
+        /// Gets or sets the minimal image size value.
+        /// </summary>
         public int MinimalImageSize
         {
             get { return minimalImageSize; }
@@ -247,6 +325,9 @@ namespace AntiDupl.NET.Core
             }
         }
 
+        /// <summary>
+        /// Gets or sets the maximal image size value.
+        /// </summary>
         public int MaximalImageSize
         {
             get { return maximalImageSize; }
@@ -257,6 +338,9 @@ namespace AntiDupl.NET.Core
             }
         }
 
+        /// <summary>
+        /// Gets or sets the compare inside one folder value.
+        /// </summary>
         public bool CompareInsideOneFolder
         {
             get { return compareInsideOneFolder; }
@@ -267,6 +351,9 @@ namespace AntiDupl.NET.Core
             }
         }
 
+        /// <summary>
+        /// Gets or sets the compare inside one search path value.
+        /// </summary>
         public bool CompareInsideOneSearchPath
         {
             get { return compareInsideOneSearchPath; }
@@ -277,6 +364,9 @@ namespace AntiDupl.NET.Core
             }
         }
 
+        /// <summary>
+        /// Gets or sets the skip hardlinks value.
+        /// </summary>
         public bool SkipHardlinks
         {
             get { return skipHardlinks; }
@@ -301,6 +391,9 @@ namespace AntiDupl.NET.Core
             }
         }
 
+        /// <summary>
+        /// Gets or sets the algorithm comparing value.
+        /// </summary>
         public AlgorithmComparing AlgorithmComparing
         {
             get { return algorithmComparing; }
@@ -313,6 +406,9 @@ namespace AntiDupl.NET.Core
 
         #region Члены INotifyPropertyChanged
 
+        /// <summary>
+        /// Stores the property changed event handler value.
+        /// </summary>
         public event PropertyChangedEventHandler PropertyChanged;
 
         // This method is called by the Set accessor of each property.

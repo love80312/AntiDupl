@@ -28,13 +28,31 @@ using AntiDupl.NET.Core.Original;
 
 namespace AntiDupl.NET.Core
 {
+    /// <summary>
+    /// Represents the core status type.
+    /// </summary>
     public class CoreStatus
     {
+        /// <summary>
+        /// Stores the current state of the worker thread.
+        /// </summary>
         public CoreDll.StateType state;
+        /// <summary>
+        /// Stores the path currently being processed by the worker thread.
+        /// </summary>
         public string path;
+        /// <summary>
+        /// Stores the current progress value reported by the worker thread.
+        /// </summary>
         public int current;
+        /// <summary>
+        /// Stores the total progress value reported by the worker thread.
+        /// </summary>
         public int total;
 
+        /// <summary>
+        /// Represents the current state and progress information of a core worker thread.
+        /// </summary>
         public CoreStatus(ref CoreDll.adStatusW status)
         {
             state = status.state;

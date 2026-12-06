@@ -27,13 +27,31 @@ using System.Text;
 
 namespace AntiDupl.NET.Core
 {
+    /// <summary>
+    /// Represents the core version type.
+    /// </summary>
     public class CoreVersion
     {
+        /// <summary>
+        /// Stores the major version number.
+        /// </summary>
         public Int32 major;
+        /// <summary>
+        /// Stores the minor version number.
+        /// </summary>
         public Int32 minor;
+        /// <summary>
+        /// Stores the release version number.
+        /// </summary>
         public Int32 release;
+        /// <summary>
+        /// Stores the revision version number.
+        /// </summary>
         public Int32 revision;
 
+        /// <summary>
+        /// Represents the version components reported by a native library.
+        /// </summary>
         public CoreVersion(sbyte[] buffer)
         {
             string[] versions = Parse(buffer).Split('.');
@@ -43,6 +61,9 @@ namespace AntiDupl.NET.Core
             revision = versions.Length > 3 ? Convert.ToInt32(versions[3]) : -1;
         }
         
+        /// <summary>
+        /// Returns a string representation of this instance.
+        /// </summary>
         public override string ToString()
         {
             StringBuilder builder = new StringBuilder();

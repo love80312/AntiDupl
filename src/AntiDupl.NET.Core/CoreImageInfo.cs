@@ -28,21 +28,63 @@ using AntiDupl.NET.Core.Original;
 
 namespace AntiDupl.NET.Core
 {
+    /// <summary>
+    /// Represents the core image info type.
+    /// </summary>
     public class CoreImageInfo
     {
+        /// <summary>
+        /// Stores the unique identifier assigned to the image by the core.
+        /// </summary>
         public ulong id;
+        /// <summary>
+        /// Stores the full path of the image file.
+        /// </summary>
         public string path;
+        /// <summary>
+        /// Stores the image file size in bytes.
+        /// </summary>
         public ulong size;
+        /// <summary>
+        /// Stores the file timestamp as a Windows FILETIME value.
+        /// </summary>
         public ulong time;
+        /// <summary>
+        /// Stores the image hash calculated by the core.
+        /// </summary>
         public uint hash;
+        /// <summary>
+        /// Stores the detected image format.
+        /// </summary>
         public CoreDll.ImageType type;
+        /// <summary>
+        /// Stores the image width in pixels.
+        /// </summary>
         public uint width;
+        /// <summary>
+        /// Stores the image height in pixels.
+        /// </summary>
         public uint height;
+        /// <summary>
+        /// Stores the blockiness measurement calculated by the core.
+        /// </summary>
         public double blockiness;
+        /// <summary>
+        /// Stores the blurring measurement calculated by the core.
+        /// </summary>
         public double blurring;
+        /// <summary>
+        /// Stores the image EXIF metadata supplied by the core.
+        /// </summary>
         public CoreDll.adImageExifW exifInfo;
         //TODO: jpegPeaks -> New feature for Net.Core from WPF branch, not jet fully implemented
+        /// <summary>
+        /// Stores the JPEG peak information returned by the core.
+        /// </summary>
         public uint jpegPeaks;
+        /// <summary>
+        /// Represents metadata and display information for an image processed by the core.
+        /// </summary>
         public CoreImageInfo(ref CoreDll.adImageInfoW imageInfo)
         {
             id = (ulong)imageInfo.id;
@@ -58,6 +100,9 @@ namespace AntiDupl.NET.Core
             exifInfo = imageInfo.exifInfo;
         }
 
+        /// <summary>
+        /// Returns the image size string.
+        /// </summary>
         public string GetImageSizeString()
         {
             StringBuilder builder = new StringBuilder();
@@ -67,6 +112,9 @@ namespace AntiDupl.NET.Core
             return builder.ToString();
         }
 
+        /// <summary>
+        /// Returns the image type string.
+        /// </summary>
         public string GetImageTypeString()
         {
             StringBuilder builder = new StringBuilder();
@@ -127,21 +175,33 @@ namespace AntiDupl.NET.Core
             return builder.ToString();
         }
 
+        /// <summary>
+        /// Returns the blockiness string.
+        /// </summary>
         public string GetBlockinessString()
         {
             return blockiness.ToString("F2");
         }
         
+        /// <summary>
+        /// Returns the blurring string.
+        /// </summary>
         public string GetBlurringString()
         {
             return blurring.ToString("F2");
         }
 
+        /// <summary>
+        /// Returns the file time string.
+        /// </summary>
         public string GetFileTimeString()
         {
             return DateTime.FromFileTime((long)time).ToString();
         }
 
+        /// <summary>
+        /// Returns the file size string.
+        /// </summary>
         public string GetFileSizeString()
         {
             StringBuilder builder = new StringBuilder();
@@ -172,6 +232,9 @@ namespace AntiDupl.NET.Core
             return builder.ToString();
         }
 
+        /// <summary>
+        /// Returns the directory string.
+        /// </summary>
         public string GetDirectoryString()
         {
             int i = path.Length - 1;
@@ -182,6 +245,9 @@ namespace AntiDupl.NET.Core
                 return path.Substring(0, i);
         }
 
+        /// <summary>
+        /// Returns the file name without extension string.
+        /// </summary>
         public string GetFileNameWithoutExtensionString()
         {
             return System.IO.Path.GetFileNameWithoutExtension(path);

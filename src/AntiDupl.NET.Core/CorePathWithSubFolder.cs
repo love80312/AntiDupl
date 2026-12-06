@@ -28,44 +28,74 @@ using AntiDupl.NET.Core.Original;
 
 namespace AntiDupl.NET.Core
 {
+    /// <summary>
+    /// Represents the core path with sub folder type.
+    /// </summary>
     public class CorePathWithSubFolder
     {
+        /// <summary>
+        /// Indicates whether the path includes its subdirectories.
+        /// </summary>
         public bool enableSubFolder;
+        /// <summary>
+        /// Stores the directory path.
+        /// </summary>
         public string path;
          
+        /// <summary>
+        /// Represents a directory path and whether its subdirectories are included.
+        /// </summary>
         public CorePathWithSubFolder()
         {
         }
 
+        /// <summary>
+        /// Represents a directory path and whether its subdirectories are included.
+        /// </summary>
         public CorePathWithSubFolder(string path, bool enableSubFolder)
         {
             this.path = path;
             this.enableSubFolder = enableSubFolder;
         }
 
+        /// <summary>
+        /// Represents a directory path and whether its subdirectories are included.
+        /// </summary>
         public CorePathWithSubFolder(CorePathWithSubFolder pathWithSubFolder)
         {
             enableSubFolder = pathWithSubFolder.enableSubFolder;
             path = pathWithSubFolder.path;
         }
 
+        /// <summary>
+        /// Represents a directory path and whether its subdirectories are included.
+        /// </summary>
         public CorePathWithSubFolder(ref CoreDll.adPathWithSubFolderW pathWithSubFolder)
         {
             enableSubFolder = pathWithSubFolder.enableSubFolder != CoreDll.FALSE;
             path = pathWithSubFolder.path;
         }
 
+        /// <summary>
+        /// Copies the managed values into the corresponding native structure.
+        /// </summary>
         public void ConvertTo(ref CoreDll.adPathWithSubFolderW pathWithSubFolder)
         {
             pathWithSubFolder.enableSubFolder = enableSubFolder ? CoreDll.TRUE : CoreDll.FALSE;
             pathWithSubFolder.path = path;
         }
 
+        /// <summary>
+        /// Creates and returns a copy of this instance.
+        /// </summary>
         public CorePathWithSubFolder Clone()
         {
             return new CorePathWithSubFolder(this);
         }
 
+        /// <summary>
+        /// Determines whether the supplied object has equivalent values.
+        /// </summary>
         public bool Equals(CorePathWithSubFolder pathWithSubFolder)
         {
             return
