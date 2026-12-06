@@ -32,186 +32,254 @@
 #include <jxl/resizable_parallel_runner.h>
 #include <jxl/resizable_parallel_runner_cxx.h>
 
+#include <algorithm>
+#include <limits>
+#include <new>
+#include <vector>
+
 namespace ad
 {
-	bool TJxl::Supported(HGLOBAL hGlobal)
-	{
-		if (hGlobal)
-		{
-			uint8_t* data = (uint8_t*)::GlobalLock(hGlobal);
-			size_t data_size = ::GlobalSize(hGlobal);
+    namespace
+    {
+        class TGlobalUnlockGuard
+        {
+        public:
+            explicit TGlobalUnlockGuard(HGLOBAL handle) : m_handle(handle) {}
+            ~TGlobalUnlockGuard()
+            {
+                if (m_handle)
+                    ::GlobalUnlock(m_handle);
+            }
 
-			JxlSignature signature = JxlSignatureCheck(data, data_size);
-			::GlobalUnlock(hGlobal);
+        private:
+            HGLOBAL m_handle;
+            TGlobalUnlockGuard(const TGlobalUnlockGuard&) = delete;
+            TGlobalUnlockGuard& operator=(const TGlobalUnlockGuard&) = delete;
+        };
+    }
 
-			if (signature == JXL_SIG_NOT_ENOUGH_BYTES || signature == JXL_SIG_INVALID)
-				return false;
-			else
-				return true;
+    bool TJxl::Supported(HGLOBAL hGlobal)
+    {
+        if (!hGlobal)
+            return false;
 
-		}
-		return false;
-	}
+        uint8_t* data = static_cast<uint8_t*>(::GlobalLock(hGlobal));
+        if (!data)
+            return false;
 
-	TJxl* TJxl::Load(HGLOBAL hGlobal)
-	{
-		AD_FUNCTION_PERFORMANCE_TEST
+        TGlobalUnlockGuard unlockGuard(hGlobal);
+        const size_t dataSize = static_cast<size_t>(::GlobalSize(hGlobal));
+        if (dataSize == 0)
+            return false;
 
-		TJxl* pJxl = NULL;
-		if (hGlobal)
-		{
-			uint8_t* data = (uint8_t*)::GlobalLock(hGlobal);
-			size_t data_size = ::GlobalSize(hGlobal);
+        const JxlSignature signature = JxlSignatureCheck(data, dataSize);
+        return signature != JXL_SIG_NOT_ENOUGH_BYTES && signature != JXL_SIG_INVALID;
+    }
 
-			auto runner = JxlResizableParallelRunnerMake(nullptr);
+    TJxl* TJxl::Load(HGLOBAL hGlobal)
+    {
+        AD_FUNCTION_PERFORMANCE_TEST
 
-			auto decoder = JxlDecoderMake(nullptr);
-			if (JXL_DEC_SUCCESS !=
-				JxlDecoderSubscribeEvents(decoder.get(), JXL_DEC_BASIC_INFO |
-					JXL_DEC_COLOR_ENCODING |
-					JXL_DEC_FULL_IMAGE))
-			{
+        if (!hGlobal)
+            return NULL;
+
+        uint8_t* data = static_cast<uint8_t*>(::GlobalLock(hGlobal));
+        if (!data)
+            return NULL;
+
+        TGlobalUnlockGuard unlockGuard(hGlobal);
+        const size_t dataSize = static_cast<size_t>(::GlobalSize(hGlobal));
+        if (dataSize == 0)
+            return NULL;
+
+        auto runner = JxlResizableParallelRunnerMake(nullptr);
+        if (!runner)
+            return NULL;
+
+        auto decoder = JxlDecoderMake(nullptr);
+        if (!decoder)
+            return NULL;
+
+        if (JXL_DEC_SUCCESS != JxlDecoderSubscribeEvents(
+            decoder.get(), JXL_DEC_BASIC_INFO | JXL_DEC_COLOR_ENCODING | JXL_DEC_FULL_IMAGE))
+        {
 #ifdef AD_LOGGER_ENABLE
-				AD_LOG("JxlDecoderSubscribeEvents failed\n);
+            AD_LOG("JxlDecoderSubscribeEvents failed.");
 #endif//AD_LOGGER_ENABLE
-				return NULL;
-			}
+            return NULL;
+        }
 
-			if (JXL_DEC_SUCCESS != JxlDecoderSetParallelRunner(decoder.get(),
-				JxlResizableParallelRunner,
-				runner.get()))
-			{
+        if (JXL_DEC_SUCCESS != JxlDecoderSetParallelRunner(
+            decoder.get(), JxlResizableParallelRunner, runner.get()))
+        {
 #ifdef AD_LOGGER_ENABLE
-				AD_LOG("JxlDecoderSetParallelRunner failed\n);
+            AD_LOG("JxlDecoderSetParallelRunner failed.");
 #endif//AD_LOGGER_ENABLE
-				return NULL;
-			}
+            return NULL;
+        }
 
-			JxlBasicInfo info;
-			JxlPixelFormat format = { 4, JXL_TYPE_UINT8, JXL_NATIVE_ENDIAN, 0 };
-			size_t xsize = 0, ysize = 0;
-			std::vector<uint8_t> pixels;
+        JxlBasicInfo info = {};
+        const JxlPixelFormat format = { 4, JXL_TYPE_UINT8, JXL_NATIVE_ENDIAN, 0 };
+        size_t expectedOutputSize = 0;
+        std::vector<uint8_t> pixels;
+        bool outputBufferSet = false;
 
-			JxlDecoderSetInput(decoder.get(), data, data_size);
-			JxlDecoderCloseInput(decoder.get());
+        if (JXL_DEC_SUCCESS != JxlDecoderSetInput(decoder.get(), data, dataSize))
+        {
+#ifdef AD_LOGGER_ENABLE
+            AD_LOG("JxlDecoderSetInput failed.");
+#endif//AD_LOGGER_ENABLE
+            return NULL;
+        }
+        JxlDecoderCloseInput(decoder.get());
 
-			for (;;)
-			{
-				JxlDecoderStatus status = JxlDecoderProcessInput(decoder.get());
+        for (;;)
+        {
+            const JxlDecoderStatus status = JxlDecoderProcessInput(decoder.get());
 
-				if (status == JXL_DEC_ERROR)
-				{
+            if (status == JXL_DEC_ERROR)
+            {
 #ifdef AD_LOGGER_ENABLE
-					AD_LOG("Decoder error\n");
+                AD_LOG("JPEG XL decoder error.");
 #endif//AD_LOGGER_ENABLE
-					return NULL;
-				}
-				else if (status == JXL_DEC_NEED_MORE_INPUT)
-				{
+                return NULL;
+            }
+            if (status == JXL_DEC_NEED_MORE_INPUT)
+            {
 #ifdef AD_LOGGER_ENABLE
-					AD_LOG("Error, already provided all input\n");
+                AD_LOG("JPEG XL decoder requested more input after the complete file was supplied.");
 #endif//AD_LOGGER_ENABLE
-					return NULL;
-				}
-				else if (status == JXL_DEC_BASIC_INFO)
-				{
-					if (JXL_DEC_SUCCESS != JxlDecoderGetBasicInfo(decoder.get(), &info))
-					{
+                return NULL;
+            }
+            if (status == JXL_DEC_BASIC_INFO)
+            {
+                if (JXL_DEC_SUCCESS != JxlDecoderGetBasicInfo(decoder.get(), &info))
+                {
 #ifdef AD_LOGGER_ENABLE
-						AD_LOG("JxlDecoderGetBasicInfo failed\n);
+                    AD_LOG("JxlDecoderGetBasicInfo failed.");
 #endif//AD_LOGGER_ENABLE
-						return NULL;
-					}
-					xsize = info.xsize;
-					ysize = info.ysize;
-					JxlResizableParallelRunnerSetThreads(
-						runner.get(),
-						JxlResizableParallelRunnerSuggestThreads(info.xsize, info.ysize));
-				}
-				else if (status == JXL_DEC_COLOR_ENCODING)
-				{
-					// Get the ICC color profile of the pixel data
-					size_t icc_size;
-					if (JXL_DEC_SUCCESS !=
-						JxlDecoderGetICCProfileSize(
-							decoder.get(), JXL_COLOR_PROFILE_TARGET_DATA, &icc_size))
-					{
-#ifdef AD_LOGGER_ENABLE
-						AD_LOG("JxlDecoderGetICCProfileSize failed\n);
-#endif//AD_LOGGER_ENABLE
-						return NULL;
-					}
-					//icc_profile->resize(icc_size);
-					//if (JXL_DEC_SUCCESS != JxlDecoderGetColorAsICCProfile(
-					//	decoder.get(), &format,
-					//	JXL_COLOR_PROFILE_TARGET_DATA,
-					//	icc_profile->data(), icc_profile->size())) {
-					//	return NULL;
-					//}
-				}
-				else if (status == JXL_DEC_NEED_IMAGE_OUT_BUFFER)
-				{
-					size_t buffer_size;
-					if (JXL_DEC_SUCCESS !=
-						JxlDecoderImageOutBufferSize(decoder.get(), &format, &buffer_size))
-					{
-#ifdef AD_LOGGER_ENABLE
-						AD_LOG("JxlDecoderImageOutBufferSize failed\n);
-#endif//AD_LOGGER_ENABLE
-						return NULL;
-					}
-					if (buffer_size != xsize * ysize * 4) {
-#ifdef AD_LOGGER_ENABLE
-						AD_LOG("Invalid out buffer size");
-#endif//AD_LOGGER_ENABLE
-						return NULL;
-					}
-					pixels.resize(xsize * ysize * 4);
-					void* pixels_buffer = (void*)pixels.data();
-					size_t pixels_buffer_size = pixels.size() * sizeof(uint8_t);
-					if (JXL_DEC_SUCCESS != JxlDecoderSetImageOutBuffer(decoder.get(), &format,
-						pixels_buffer,
-						pixels_buffer_size)) {
-#ifdef AD_LOGGER_ENABLE
-						AD_LOG("JxlDecoderSetImageOutBuffer failed\n");
-#endif//AD_LOGGER_ENABLE
-						return NULL;
-					}
-				}
-				else if (status == JXL_DEC_FULL_IMAGE) {
-					// Nothing to do. Do not yet return. If the image is an animation, more
-					// full frames may be decoded. This example only keeps the last one.
-				}
-				else if (status == JXL_DEC_SUCCESS) {
-					// All decoding successfully finished.
-					// It's not required to call JxlDecoderReleaseInput(dec.get()) here since
-					// the decoder will be destroyed.
-					break;
-				}
-				else {
-					fprintf(stderr, "Unknown decoder status\n");
-#ifdef AD_LOGGER_ENABLE
-					AD_LOG("Unknown decoder status\n");
-#endif//AD_LOGGER_ENABLE
-					return NULL;
-				}
-			}
+                    return NULL;
+                }
 
-			TView* pView_RGBA = new TView(xsize, ysize, xsize * 4, TView::Rgba32, NULL);
-			AD_PERFORMANCE_TEST_SET_SIZE(ysize * xsize * 4)
-			if (pView_RGBA)
-			{
-				memcpy(pView_RGBA->data, pixels.data(), ysize * xsize * 4);
-				pJxl = new TJxl();
-				pJxl->m_pView = pView_RGBA;
-				pJxl->m_format = TImage::Jxl;
-			}
-			else
-			{
-				delete pView_RGBA;
-			}
-			return pJxl;
-		}
-		return NULL;
-	}
+                const size_t maxOutputSize = static_cast<size_t>(std::numeric_limits<int>::max());
+                const size_t width = static_cast<size_t>(info.xsize);
+                const size_t height = static_cast<size_t>(info.ysize);
+                if (width == 0 || height == 0 || width > maxOutputSize / 4 ||
+                    height > maxOutputSize / (width * 4))
+                {
+#ifdef AD_LOGGER_ENABLE
+                    AD_LOG("JPEG XL dimensions exceed the supported output size.");
+#endif//AD_LOGGER_ENABLE
+                    return NULL;
+                }
+                expectedOutputSize = width * height * 4;
+
+                // The application already parallelizes image collection. Limit
+                // nested JPEG XL workers to avoid multiplying the thread count.
+                size_t suggestedThreads = JxlResizableParallelRunnerSuggestThreads(
+                    info.xsize, info.ysize);
+                if (suggestedThreads == 0)
+                    suggestedThreads = 1;
+                JxlResizableParallelRunnerSetThreads(
+                    runner.get(), std::min<size_t>(suggestedThreads, 2));
+            }
+            else if (status == JXL_DEC_COLOR_ENCODING)
+            {
+                size_t iccSize = 0;
+                if (JXL_DEC_SUCCESS != JxlDecoderGetICCProfileSize(
+                    decoder.get(), JXL_COLOR_PROFILE_TARGET_DATA, &iccSize))
+                {
+#ifdef AD_LOGGER_ENABLE
+                    AD_LOG("JxlDecoderGetICCProfileSize failed.");
+#endif//AD_LOGGER_ENABLE
+                    return NULL;
+                }
+                // The application currently does not retain the ICC profile.
+            }
+            else if (status == JXL_DEC_NEED_IMAGE_OUT_BUFFER)
+            {
+                if (expectedOutputSize == 0)
+                {
+#ifdef AD_LOGGER_ENABLE
+                    AD_LOG("JPEG XL output buffer was requested before valid dimensions were received.");
+#endif//AD_LOGGER_ENABLE
+                    return NULL;
+                }
+
+                size_t bufferSize = 0;
+                if (JXL_DEC_SUCCESS != JxlDecoderImageOutBufferSize(
+                    decoder.get(), &format, &bufferSize) || bufferSize != expectedOutputSize)
+                {
+#ifdef AD_LOGGER_ENABLE
+                    AD_LOG("JPEG XL decoder returned an invalid output buffer size.");
+#endif//AD_LOGGER_ENABLE
+                    return NULL;
+                }
+
+                try
+                {
+                    pixels.resize(expectedOutputSize);
+                }
+                catch (const std::bad_alloc&)
+                {
+#ifdef AD_LOGGER_ENABLE
+                    AD_LOG("Unable to allocate the JPEG XL output buffer.");
+#endif//AD_LOGGER_ENABLE
+                    return NULL;
+                }
+
+                if (JXL_DEC_SUCCESS != JxlDecoderSetImageOutBuffer(
+                    decoder.get(), &format, pixels.data(), pixels.size()))
+                {
+#ifdef AD_LOGGER_ENABLE
+                    AD_LOG("JxlDecoderSetImageOutBuffer failed.");
+#endif//AD_LOGGER_ENABLE
+                    return NULL;
+                }
+                outputBufferSet = true;
+            }
+            else if (status == JXL_DEC_FULL_IMAGE)
+            {
+                // The decoder has produced a full frame; continue until SUCCESS.
+            }
+            else if (status == JXL_DEC_SUCCESS)
+            {
+                break;
+            }
+            else
+            {
+#ifdef AD_LOGGER_ENABLE
+                AD_LOG("Unknown JPEG XL decoder status.");
+#endif//AD_LOGGER_ENABLE
+                return NULL;
+            }
+        }
+
+        if (!outputBufferSet || expectedOutputSize == 0 || pixels.size() != expectedOutputSize)
+            return NULL;
+
+        const size_t width = static_cast<size_t>(info.xsize);
+        const size_t height = static_cast<size_t>(info.ysize);
+        TView* pView = new (std::nothrow) TView(
+            width, height, width * 4, TView::Rgba32, NULL);
+        if (!pView || !pView->data)
+        {
+            delete pView;
+            return NULL;
+        }
+
+        memcpy(pView->data, pixels.data(), expectedOutputSize);
+        AD_PERFORMANCE_TEST_SET_SIZE(expectedOutputSize)
+
+        TJxl* pJxl = new (std::nothrow) TJxl();
+        if (!pJxl)
+        {
+            delete pView;
+            return NULL;
+        }
+
+        pJxl->m_pView = pView;
+        pJxl->m_format = TImage::Jxl;
+        return pJxl;
+    }
 }

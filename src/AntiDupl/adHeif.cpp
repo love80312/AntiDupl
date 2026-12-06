@@ -22,130 +22,210 @@
 * OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 * SOFTWARE.
 */
+
 #include "adHeif.h"
 #include "adPerformance.h"
 #include "adLogger.h"
 
-//Install vcpkg to get libheif see https://github.com/microsoft/vcpkg
-#include "libheif\heif.h"
+// Install vcpkg to get libheif see https://github.com/microsoft/vcpkg
+#include "libheif\\heif.h"
+
 #include <limits>
+#include <memory>
+#include <new>
+
 namespace ad
 {
-	bool THeif::Supported(HGLOBAL hGlobal)
+    namespace
     {
-        if(hGlobal)
+        class TGlobalUnlockGuard
         {
-		  	uint8_t *data = (uint8_t *)::GlobalLock(hGlobal);
-			size_t data_size = ::GlobalSize(hGlobal);
+        public:
+            explicit TGlobalUnlockGuard(HGLOBAL handle) : m_handle(handle) {}
+            ~TGlobalUnlockGuard()
+            {
+                if (m_handle)
+                    ::GlobalUnlock(m_handle);
+            }
 
-			heif_filetype_result filetype_check = heif_check_filetype(data, data_size);
-			::GlobalUnlock(hGlobal);
+        private:
+            HGLOBAL m_handle;
+            TGlobalUnlockGuard(const TGlobalUnlockGuard&) = delete;
+            TGlobalUnlockGuard& operator=(const TGlobalUnlockGuard&) = delete;
+        };
 
-			return ((filetype_check == heif_filetype_yes_supported) || (filetype_check == heif_filetype_maybe));
-		}
-        return false;
+        class THeifLibraryGuard
+        {
+        public:
+            explicit THeifLibraryGuard(bool initialized) : m_initialized(initialized) {}
+            ~THeifLibraryGuard()
+            {
+                if (m_initialized)
+                    heif_deinit();
+            }
+
+        private:
+            bool m_initialized;
+            THeifLibraryGuard(const THeifLibraryGuard&) = delete;
+            THeifLibraryGuard& operator=(const THeifLibraryGuard&) = delete;
+        };
     }
 
-	THeif* THeif::Load(HGLOBAL hGlobal)
-	{
-		AD_FUNCTION_PERFORMANCE_TEST
+    bool THeif::Supported(HGLOBAL hGlobal)
+    {
+        if (!hGlobal)
+            return false;
 
-		THeif* pHeif = NULL;
-		if (hGlobal)
-		{
-			uint8_t* data = (uint8_t*)::GlobalLock(hGlobal);
-			size_t data_size = ::GlobalSize(hGlobal);
-			
-			struct heif_error heif_error = heif_init(NULL);
-			if (heif_error.code != heif_error_Ok)
-			{
+        uint8_t* data = static_cast<uint8_t*>(::GlobalLock(hGlobal));
+        if (!data)
+            return false;
+
+        TGlobalUnlockGuard unlockGuard(hGlobal);
+        const size_t dataSize = static_cast<size_t>(::GlobalSize(hGlobal));
+        if (dataSize == 0)
+            return false;
+
+        const heif_filetype_result filetypeCheck = heif_check_filetype(data, dataSize);
+        return filetypeCheck == heif_filetype_yes_supported ||
+            filetypeCheck == heif_filetype_maybe;
+    }
+
+    THeif* THeif::Load(HGLOBAL hGlobal)
+    {
+        AD_FUNCTION_PERFORMANCE_TEST
+
+        if (!hGlobal)
+            return NULL;
+
+        uint8_t* data = static_cast<uint8_t*>(::GlobalLock(hGlobal));
+        if (!data)
+            return NULL;
+
+        TGlobalUnlockGuard unlockGuard(hGlobal);
+        const size_t dataSize = static_cast<size_t>(::GlobalSize(hGlobal));
+        if (dataSize == 0)
+            return NULL;
+
+        heif_error error = heif_init(NULL);
+        if (error.code != heif_error_Ok)
+        {
 #ifdef AD_LOGGER_ENABLE
-				AD_LOG(heif_error.message);
+            if (error.message)
+                AD_LOG(error.message);
 #endif//AD_LOGGER_ENABLE
-				return NULL;
-			}
-
-			heif_context* heif_ctx = heif_context_alloc();
-
-			assert(heif_ctx);
-
-			heif_error = heif_context_read_from_memory_without_copy(heif_ctx, data, data_size, nullptr);
-
-			
-			auto cpuCount = SimdCpuInfo(SimdCpuInfoCores);
-			
-			const auto maxCpuCount =
-			    static_cast<decltype(cpuCount)>(
-			        std::numeric_limits<int>::max());
-			
-			const int numCPU = cpuCount > maxCpuCount
-			    ? std::numeric_limits<int>::max()
-			    : static_cast<int>(cpuCount);
-			
-			heif_context_set_max_decoding_threads(heif_ctx, numCPU);
-
-			::GlobalUnlock(hGlobal);
-
-			if (heif_error.code == heif_error_Ok)
-			{  
-				heif_image_handle* heif_handle;
-				heif_error = heif_context_get_primary_image_handle(heif_ctx, &heif_handle);
-				if (heif_error.code == heif_error_Ok)
-				{
-					struct heif_image* heif_img;
-					struct heif_decoding_options* decode_options;
-					decode_options = heif_decoding_options_alloc();
-					decode_options->ignore_transformations = 0;
-
-					int img_has_alpha = heif_image_handle_has_alpha_channel(heif_handle);
-
-					heif_error = heif_decode_image(heif_handle, &heif_img, heif_colorspace_RGB, img_has_alpha ? heif_chroma_interleaved_RGBA : heif_chroma_interleaved_RGB, decode_options);
-
-					heif_decoding_options_free(decode_options);
-
-					if (heif_error.code == heif_error_Ok)
-					{
-
-						size_t img_width = heif_image_handle_get_width(heif_handle);
-						size_t img_height = heif_image_handle_get_height(heif_handle);
-
-						// Get interleaved RGB plane
-						int img_stride_RGB = 0;
-						const uint8_t* pData_RGB = heif_image_get_plane_readonly(heif_img, heif_channel_interleaved, &img_stride_RGB);
-						TView* pView_RGB = new TView(img_width, img_height, img_stride_RGB, TView::Rgb24, NULL);
-
-						AD_PERFORMANCE_TEST_SET_SIZE(img_height * img_stride_RGB)
-
-						if (pView_RGB)
-						{
-							memcpy(pView_RGB->data, pData_RGB, img_height * img_stride_RGB);
-							pHeif = new THeif();
-							pHeif->m_pView = pView_RGB;
-							pHeif->m_format = TImage::Heif;
-						}
-						else
-						{
-							delete pView_RGB;
-						}
-						heif_image_release(heif_img);
-					}
-				}
-				heif_image_handle_release(heif_handle);
-			}
-
-			if (heif_error.code != heif_error_Ok)
-			{ 
-#ifdef AD_LOGGER_ENABLE
-				AD_LOG(heif_error.message);
-#endif//AD_LOGGER_ENABLE
-				heif_deinit();
-				return NULL;
-			}
-
-			heif_context_free(heif_ctx);
-			heif_deinit();
-			return pHeif;
+            return NULL;
         }
-		return NULL;
-	}
+        THeifLibraryGuard libraryGuard(true);
+
+        std::unique_ptr<heif_context, decltype(&heif_context_free)> context(
+            heif_context_alloc(), &heif_context_free);
+        if (!context)
+            return NULL;
+
+        error = heif_context_read_from_memory_without_copy(
+            context.get(), data, dataSize, nullptr);
+        if (error.code != heif_error_Ok)
+        {
+#ifdef AD_LOGGER_ENABLE
+            if (error.message)
+                AD_LOG(error.message);
+#endif//AD_LOGGER_ENABLE
+            return NULL;
+        }
+
+        // The application already runs image-collection workers. Keep libheif
+        // single-threaded per image to prevent nested oversubscription.
+        heif_context_set_max_decoding_threads(context.get(), 1);
+
+        heif_image_handle* rawHandle = NULL;
+        error = heif_context_get_primary_image_handle(context.get(), &rawHandle);
+        if (error.code != heif_error_Ok || !rawHandle)
+        {
+#ifdef AD_LOGGER_ENABLE
+            if (error.message)
+                AD_LOG(error.message);
+#endif//AD_LOGGER_ENABLE
+            return NULL;
+        }
+        std::unique_ptr<heif_image_handle, decltype(&heif_image_handle_release)> handle(
+            rawHandle, &heif_image_handle_release);
+
+        const int imageWidth = heif_image_handle_get_width(handle.get());
+        const int imageHeight = heif_image_handle_get_height(handle.get());
+        const bool hasAlpha = heif_image_handle_has_alpha_channel(handle.get()) != 0;
+        const size_t bytesPerPixel = hasAlpha ? 4 : 3;
+        const size_t maxBytes = static_cast<size_t>(std::numeric_limits<int>::max());
+        if (imageWidth <= 0 || imageHeight <= 0 ||
+            static_cast<size_t>(imageWidth) > maxBytes / bytesPerPixel ||
+            static_cast<size_t>(imageHeight) >
+                maxBytes / (static_cast<size_t>(imageWidth) * bytesPerPixel))
+        {
+#ifdef AD_LOGGER_ENABLE
+            AD_LOG("HEIF image dimensions exceed the supported output size.");
+#endif//AD_LOGGER_ENABLE
+            return NULL;
+        }
+
+        std::unique_ptr<heif_decoding_options, decltype(&heif_decoding_options_free)> options(
+            heif_decoding_options_alloc(), &heif_decoding_options_free);
+        if (!options)
+            return NULL;
+        options->ignore_transformations = 0;
+
+        heif_image* rawImage = NULL;
+        error = heif_decode_image(
+            handle.get(), &rawImage, heif_colorspace_RGB,
+            hasAlpha ? heif_chroma_interleaved_RGBA : heif_chroma_interleaved_RGB,
+            options.get());
+        if (error.code != heif_error_Ok || !rawImage)
+        {
+#ifdef AD_LOGGER_ENABLE
+            if (error.message)
+                AD_LOG(error.message);
+#endif//AD_LOGGER_ENABLE
+            return NULL;
+        }
+        std::unique_ptr<heif_image, decltype(&heif_image_release)> image(
+            rawImage, &heif_image_release);
+
+        int imageStride = 0;
+        const uint8_t* imageData = heif_image_get_plane_readonly(
+            image.get(), heif_channel_interleaved, &imageStride);
+        const size_t minimumStride = static_cast<size_t>(imageWidth) * bytesPerPixel;
+        if (!imageData || imageStride <= 0 ||
+            static_cast<size_t>(imageStride) < minimumStride ||
+            static_cast<size_t>(imageHeight) > maxBytes / static_cast<size_t>(imageStride))
+        {
+#ifdef AD_LOGGER_ENABLE
+            AD_LOG("HEIF decoder returned an invalid image plane or stride.");
+#endif//AD_LOGGER_ENABLE
+            return NULL;
+        }
+
+        const auto viewFormat = hasAlpha ? TView::Rgba32 : TView::Rgb24;
+        TView* pView = new (std::nothrow) TView(
+            static_cast<size_t>(imageWidth), static_cast<size_t>(imageHeight),
+            static_cast<size_t>(imageStride), viewFormat, NULL);
+        if (!pView || !pView->data)
+        {
+            delete pView;
+            return NULL;
+        }
+
+        const size_t copySize = static_cast<size_t>(imageHeight) *
+            static_cast<size_t>(imageStride);
+        memcpy(pView->data, imageData, copySize);
+        AD_PERFORMANCE_TEST_SET_SIZE(copySize)
+
+        THeif* pHeif = new (std::nothrow) THeif();
+        if (!pHeif)
+        {
+            delete pView;
+            return NULL;
+        }
+
+        pHeif->m_pView = pView;
+        pHeif->m_format = TImage::Heif;
+        return pHeif;
+    }
 }

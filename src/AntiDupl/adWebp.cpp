@@ -25,51 +25,115 @@
 #include "adWebp.h"
 #include "adPerformance.h"
 
-#include "webp\decode.h"
+#include "webp/decode.h"
+
+#include <limits>
+#include <new>
 
 namespace ad
 {
-	bool TWebp::Supported(HGLOBAL hGlobal)
+    namespace
     {
-        if(hGlobal)
+        class TGlobalUnlockGuard
         {
-		  	uint8_t *data = (uint8_t *)::GlobalLock(hGlobal);
-			size_t data_size = ::GlobalSize(hGlobal);
-			WebPBitstreamFeatures features;
-			VP8StatusCode code = WebPGetFeatures(data, data_size, &features);
-            ::GlobalUnlock(hGlobal);
-			int64_t unpacked_size = int64_t(features.height) * int64_t(features.width) * 4;
-			return code == VP8_STATUS_OK && unpacked_size > 0 && unpacked_size < INT_MAX;
-		}
-        return false;
+        public:
+            explicit TGlobalUnlockGuard(HGLOBAL handle) : m_handle(handle) {}
+            ~TGlobalUnlockGuard()
+            {
+                if (m_handle)
+                    ::GlobalUnlock(m_handle);
+            }
+
+        private:
+            HGLOBAL m_handle;
+            TGlobalUnlockGuard(const TGlobalUnlockGuard&) = delete;
+            TGlobalUnlockGuard& operator=(const TGlobalUnlockGuard&) = delete;
+        };
+
+        bool IsSupportedWebpOutputSize(const WebPBitstreamFeatures& features)
+        {
+            if (features.width <= 0 || features.height <= 0)
+                return false;
+
+            const size_t maxBytes = static_cast<size_t>(std::numeric_limits<int>::max());
+            const size_t width = static_cast<size_t>(features.width);
+            const size_t height = static_cast<size_t>(features.height);
+            return width <= maxBytes / 4 && height <= maxBytes / (width * 4);
+        }
     }
 
-	TWebp* TWebp::Load(HGLOBAL hGlobal)
-	{
-		TWebp* pWebp = NULL;
-		if(hGlobal)
-        {	
-			uint8_t *data = (uint8_t *)::GlobalLock(hGlobal);
-			size_t data_size = ::GlobalSize(hGlobal);
-			WebPBitstreamFeatures features;
-			if (WebPGetFeatures(data, data_size, &features) == VP8_STATUS_OK)
-			{
-				TView * pView = new TView(features.width, features.height, TView::Bgra32);
-				if (pView)
-				{
-					pView->Recreate(features.width, features.height, TView::Bgra32);
-					if (WebPDecodeBGRAInto(data, data_size, pView->data, pView->DataSize(), (int)pView->stride))
-					{
-						pWebp = new TWebp();
-						pWebp->m_pView = pView;
-						pWebp->m_format = TImage::Webp;
-					}
-					else
-						delete pView;
-				}
-			}
-			::GlobalUnlock(hGlobal);
+    bool TWebp::Supported(HGLOBAL hGlobal)
+    {
+        if (!hGlobal)
+            return false;
+
+        uint8_t* data = static_cast<uint8_t*>(::GlobalLock(hGlobal));
+        if (!data)
+            return false;
+
+        TGlobalUnlockGuard unlockGuard(hGlobal);
+        const size_t dataSize = static_cast<size_t>(::GlobalSize(hGlobal));
+        if (dataSize == 0)
+            return false;
+
+        WebPBitstreamFeatures features = {};
+        const VP8StatusCode code = WebPGetFeatures(data, dataSize, &features);
+        return code == VP8_STATUS_OK && IsSupportedWebpOutputSize(features);
+    }
+
+    TWebp* TWebp::Load(HGLOBAL hGlobal)
+    {
+        if (!hGlobal)
+            return NULL;
+
+        uint8_t* data = static_cast<uint8_t*>(::GlobalLock(hGlobal));
+        if (!data)
+            return NULL;
+
+        TGlobalUnlockGuard unlockGuard(hGlobal);
+        const size_t dataSize = static_cast<size_t>(::GlobalSize(hGlobal));
+        if (dataSize == 0)
+            return NULL;
+
+        WebPBitstreamFeatures features = {};
+        if (WebPGetFeatures(data, dataSize, &features) != VP8_STATUS_OK ||
+            !IsSupportedWebpOutputSize(features))
+            return NULL;
+
+        const size_t width = static_cast<size_t>(features.width);
+        const size_t height = static_cast<size_t>(features.height);
+        TView* pView = new (std::nothrow) TView(width, height, TView::Bgra32);
+        if (!pView || !pView->data)
+        {
+            delete pView;
+            return NULL;
         }
+
+        pView->Recreate(width, height, TView::Bgra32);
+        if (!pView->data || pView->stride == 0 ||
+            pView->stride > static_cast<size_t>(std::numeric_limits<int>::max()) ||
+            pView->DataSize() > static_cast<size_t>(std::numeric_limits<int>::max()))
+        {
+            delete pView;
+            return NULL;
+        }
+
+        if (!WebPDecodeBGRAInto(
+            data, dataSize, pView->data, pView->DataSize(), static_cast<int>(pView->stride)))
+        {
+            delete pView;
+            return NULL;
+        }
+
+        TWebp* pWebp = new (std::nothrow) TWebp();
+        if (!pWebp)
+        {
+            delete pView;
+            return NULL;
+        }
+
+        pWebp->m_pView = pView;
+        pWebp->m_format = TImage::Webp;
         return pWebp;
-	}
+    }
 }

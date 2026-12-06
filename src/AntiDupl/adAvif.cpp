@@ -28,111 +28,168 @@
 #include "adLogger.h"
 
 #include <avif/avif.h>
+#include <limits>
+#include <memory>
+#include <new>
 
 namespace ad
 {
-	bool TAvif::Supported(HGLOBAL hGlobal)
-	{
-		if (hGlobal)
-		{
-			uint8_t* data = (uint8_t*)::GlobalLock(hGlobal);
-			size_t data_size = ::GlobalSize(hGlobal);
+    namespace
+    {
+        class TGlobalUnlockGuard
+        {
+        public:
+            explicit TGlobalUnlockGuard(HGLOBAL handle) : m_handle(handle) {}
+            ~TGlobalUnlockGuard()
+            {
+                if (m_handle)
+                    ::GlobalUnlock(m_handle);
+            }
 
-			const auto avif_data = avifROData{ data, data_size };
-			bool filetype_supported = avifPeekCompatibleFileType(&avif_data);
+        private:
+            HGLOBAL m_handle;
+            TGlobalUnlockGuard(const TGlobalUnlockGuard&) = delete;
+            TGlobalUnlockGuard& operator=(const TGlobalUnlockGuard&) = delete;
+        };
 
-			::GlobalUnlock(hGlobal);
+        struct TAvifRgbImageGuard
+        {
+            explicit TAvifRgbImageGuard(avifRGBImage& image) : m_image(image) {}
+            ~TAvifRgbImageGuard() { avifRGBImageFreePixels(&m_image); }
+            avifRGBImage& m_image;
+        };
+    }
 
-			return filetype_supported;
-		}
-		return false;
-	}
+    bool TAvif::Supported(HGLOBAL hGlobal)
+    {
+        if (!hGlobal)
+            return false;
 
-	TAvif* TAvif::Load(HGLOBAL hGlobal)
-	{
-		AD_FUNCTION_PERFORMANCE_TEST
+        uint8_t* data = static_cast<uint8_t*>(::GlobalLock(hGlobal));
+        if (!data)
+            return false;
 
-		TAvif* pAvif = NULL;
-		if (hGlobal)
-		{
-			uint8_t* data = (uint8_t*)::GlobalLock(hGlobal);
-			size_t data_size = ::GlobalSize(hGlobal);
+        TGlobalUnlockGuard unlockGuard(hGlobal);
+        const size_t dataSize = static_cast<size_t>(::GlobalSize(hGlobal));
+        if (dataSize == 0)
+            return false;
 
-			avifDecoder* decoder = avifDecoderCreate();
+        const avifROData avifData = { data, dataSize };
+        return avifPeekCompatibleFileType(&avifData);
+    }
 
-			avifResult result = avifDecoderSetIOMemory(decoder, data, data_size);
-			if (result != AVIF_RESULT_OK)
-			{
-				avifDecoderDestroy(decoder);
+    TAvif* TAvif::Load(HGLOBAL hGlobal)
+    {
+        AD_FUNCTION_PERFORMANCE_TEST
+
+        if (!hGlobal)
+            return NULL;
+
+        uint8_t* data = static_cast<uint8_t*>(::GlobalLock(hGlobal));
+        if (!data)
+            return NULL;
+
+        TGlobalUnlockGuard unlockGuard(hGlobal);
+        const size_t dataSize = static_cast<size_t>(::GlobalSize(hGlobal));
+        if (dataSize == 0)
+            return NULL;
+
+        std::unique_ptr<avifDecoder, decltype(&avifDecoderDestroy)> decoder(
+            avifDecoderCreate(), &avifDecoderDestroy);
+        if (!decoder)
+            return NULL;
+
+        avifResult result = avifDecoderSetIOMemory(decoder.get(), data, dataSize);
+        if (result != AVIF_RESULT_OK)
+        {
 #ifdef AD_LOGGER_ENABLE
-				AD_LOG(avifResultToString(result));
+            AD_LOG(avifResultToString(result));
 #endif//AD_LOGGER_ENABLE
-				return NULL;
-			}
+            return NULL;
+        }
 
-			result = avifDecoderParse(decoder);
-			if (result != AVIF_RESULT_OK)
-			{
-				avifDecoderDestroy(decoder);
+        result = avifDecoderParse(decoder.get());
+        if (result != AVIF_RESULT_OK)
+        {
 #ifdef AD_LOGGER_ENABLE
-				AD_LOG(avifResultToString(result));
+            AD_LOG(avifResultToString(result));
 #endif//AD_LOGGER_ENABLE
-				return NULL;
-			}
+            return NULL;
+        }
 
-			result = avifDecoderNextImage(decoder);
-			if (result != AVIF_RESULT_OK)
-			{
-				avifDecoderDestroy(decoder);
+        result = avifDecoderNextImage(decoder.get());
+        if (result != AVIF_RESULT_OK || !decoder->image)
+        {
 #ifdef AD_LOGGER_ENABLE
-				AD_LOG(avifResultToString(result));
+            if (result != AVIF_RESULT_OK)
+                AD_LOG(avifResultToString(result));
+            else
+                AD_LOG("AVIF decoder returned an empty image.");
 #endif//AD_LOGGER_ENABLE
-				return NULL;
-			}
+            return NULL;
+        }
 
-
-			avifRGBImage bgra_image;
-			memset(&bgra_image, 0, sizeof(bgra_image));
-
-			avifRGBImageSetDefaults(&bgra_image, decoder->image);
-			bgra_image.format = AVIF_RGB_FORMAT_BGRA;
-			bgra_image.depth = 8;
-
-			avifRGBImageAllocatePixels(&bgra_image);
-
-			result = avifImageYUVToRGB(decoder->image, &bgra_image);
-			if (result != AVIF_RESULT_OK)
-			{
-				avifRGBImageFreePixels(&bgra_image);
-				avifDecoderDestroy(decoder);
+        const size_t width = static_cast<size_t>(decoder->image->width);
+        const size_t height = static_cast<size_t>(decoder->image->height);
+        const size_t maxBytes = static_cast<size_t>(std::numeric_limits<int>::max());
+        if (width == 0 || height == 0 || width > maxBytes / 4 ||
+            height > maxBytes / (width * 4))
+        {
 #ifdef AD_LOGGER_ENABLE
-				AD_LOG(avifResultToString(result));
+            AD_LOG("AVIF image dimensions exceed the supported output size.");
 #endif//AD_LOGGER_ENABLE
-				return NULL;
+            return NULL;
+        }
 
-			}
-			::GlobalUnlock(hGlobal);
+        avifRGBImage bgraImage;
+        memset(&bgraImage, 0, sizeof(bgraImage));
+        TAvifRgbImageGuard rgbImageGuard(bgraImage);
 
-			TView* pView_BGRA = new TView(bgra_image.width, bgra_image.height, bgra_image.rowBytes, TView::Bgra32, NULL);
+        avifRGBImageSetDefaults(&bgraImage, decoder->image);
+        bgraImage.format = AVIF_RGB_FORMAT_BGRA;
+        bgraImage.depth = 8;
+        avifRGBImageAllocatePixels(&bgraImage);
 
-			AD_PERFORMANCE_TEST_SET_SIZE(bgra_image.width * bgra_image.height)
+        if (!bgraImage.pixels || bgraImage.width != width ||
+            bgraImage.height != height || bgraImage.rowBytes < width * 4 ||
+            bgraImage.rowBytes == 0 || height > maxBytes / bgraImage.rowBytes)
+        {
+#ifdef AD_LOGGER_ENABLE
+            AD_LOG("AVIF output buffer allocation failed or returned an invalid stride.");
+#endif//AD_LOGGER_ENABLE
+            return NULL;
+        }
 
-			if (pView_BGRA)
-			{
-				memcpy(pView_BGRA->data, bgra_image.pixels, bgra_image.height * bgra_image.rowBytes);
-				pAvif = new TAvif();
-				pAvif->m_pView = pView_BGRA;
-				pAvif->m_format = TImage::Avif;
-			}
-			else
-			{
-				delete pView_BGRA;
-			}
+        result = avifImageYUVToRGB(decoder->image, &bgraImage);
+        if (result != AVIF_RESULT_OK)
+        {
+#ifdef AD_LOGGER_ENABLE
+            AD_LOG(avifResultToString(result));
+#endif//AD_LOGGER_ENABLE
+            return NULL;
+        }
 
-			avifRGBImageFreePixels(&bgra_image);
-			avifDecoderDestroy(decoder);
-			return pAvif;
-		}
-		return NULL;
-	}
+        TView* pViewBgra = new (std::nothrow) TView(
+            width, height, bgraImage.rowBytes, TView::Bgra32, NULL);
+        if (!pViewBgra || !pViewBgra->data)
+        {
+            delete pViewBgra;
+            return NULL;
+        }
+
+        const size_t copySize = height * bgraImage.rowBytes;
+        memcpy(pViewBgra->data, bgraImage.pixels, copySize);
+        AD_PERFORMANCE_TEST_SET_SIZE(width * height)
+
+        TAvif* pAvif = new (std::nothrow) TAvif();
+        if (!pAvif)
+        {
+            delete pViewBgra;
+            return NULL;
+        }
+
+        pAvif->m_pView = pViewBgra;
+        pAvif->m_format = TImage::Avif;
+        return pAvif;
+    }
 }

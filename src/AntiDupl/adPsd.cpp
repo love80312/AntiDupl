@@ -3,20 +3,20 @@
 *
 * Copyright (c) 2002-2018 Yermalayeu Ihar.
 *
-* Permission is hereby granted, free of charge, to any person obtaining a copy 
+* Permission is hereby granted, free of charge, to any person obtaining a copy
 * of this software and associated documentation files (the "Software"), to deal
 * in the Software without restriction, including without limitation the rights
-* to use, copy, modify, merge, publish, distribute, sublicense, and/or sell 
-* copies of the Software, and to permit persons to whom the Software is 
+* to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
+* copies of the Software, and to permit persons to whom the Software is
 * furnished to do so, subject to the following conditions:
 *
-* The above copyright notice and this permission notice shall be included in 
+* The above copyright notice and this permission notice shall be included in
 * all copies or substantial portions of the Software.
 *
-* THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR 
-* IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY, 
-* FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE 
-* AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER 
+* THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
+* IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
+* FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
+* AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
 * LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
 * OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 * SOFTWARE.
@@ -25,12 +25,36 @@
 #include "adIO.h"
 #include "adPsd.h"
 
+#include <limits>
+#include <new>
+
 namespace ad
 {
+    namespace
+    {
+        class TGlobalUnlockGuard
+        {
+        public:
+            explicit TGlobalUnlockGuard(HGLOBAL handle) : m_handle(handle) {}
+            ~TGlobalUnlockGuard()
+            {
+                if (m_handle)
+                    ::GlobalUnlock(m_handle);
+            }
+
+        private:
+            HGLOBAL m_handle;
+            TGlobalUnlockGuard(const TGlobalUnlockGuard&) = delete;
+            TGlobalUnlockGuard& operator=(const TGlobalUnlockGuard&) = delete;
+        };
+    }
+
     namespace Psd
     {
         const int CHANNEL_COUNT_MAX = 56;
         const int CHANNEL_MAX = 255;
+        const size_t MAX_PSD_OUTPUT_BYTES = 512u * 1024u * 1024u;
+        const size_t MAX_PSD_OFFSET_ENTRIES = 8u * 1024u * 1024u;
 
         enum TMode
         {
@@ -57,97 +81,137 @@ namespace ad
             RGBColorspace,
             GRAYColorspace,
             LabColorspace,
-            CMYKColorspace,
-        };        
+            CMYKColorspace
+        };
 
-        template <class T> __forceinline T ReadValue(const unsigned char * & pixels)
+        template <class T> __forceinline T ReadValue(const unsigned char*& pixels)
         {
-            return InvertByteOrder(((T*)(pixels += sizeof(T)))[-1]);
+            T value;
+            memcpy(&value, pixels, sizeof(T));
+            pixels += sizeof(T);
+            return InvertByteOrder(value);
         }
 
-        __forceinline unsigned short ReadShort(const unsigned char * & pixels)
+        __forceinline unsigned short ReadShort(const unsigned char*& pixels)
         {
             return ReadValue<unsigned short>(pixels);
         }
 
-        __forceinline unsigned long ReadLong(const unsigned char * & pixels)
+        __forceinline unsigned long ReadLong(const unsigned char*& pixels)
         {
             return ReadValue<unsigned long>(pixels);
         }
 
         __forceinline unsigned char ScaleShortToChar(unsigned short value)
         {
-            return (unsigned char)((value + 128)/257);
+            return static_cast<unsigned char>((value + 128) / 257);
         }
 
-        __forceinline void UpdatePixelsAndCount(size_t depth, unsigned char compactPixel, unsigned char *& pixels, size_t &count)
+        __forceinline size_t OutputBytesPerSample(size_t depth)
         {
             switch (depth)
             {
-            case 1:
-                *pixels ++= (compactPixel >> 7) & 0x01 ? 0U : 255U;
-                *pixels ++= (compactPixel >> 6) & 0x01 ? 0U : 255U;
-                *pixels ++= (compactPixel >> 5) & 0x01 ? 0U : 255U;
-                *pixels ++= (compactPixel >> 4) & 0x01 ? 0U : 255U;
-                *pixels ++= (compactPixel >> 3) & 0x01 ? 0U : 255U;
-                *pixels ++= (compactPixel >> 2) & 0x01 ? 0U : 255U;
-                *pixels ++= (compactPixel >> 1) & 0x01 ? 0U : 255U;
-                *pixels ++= (compactPixel >> 0) & 0x01 ? 0U : 255U;
-                count += 8;
-                break;
-            case 2:
-                *pixels ++= (compactPixel >> 6) & 0x03;
-                *pixels ++= (compactPixel >> 4) & 0x03;
-                *pixels ++= (compactPixel >> 2) & 0x03;
-                *pixels ++= (compactPixel & 0x03) & 0x03;
-                count += 4;
-                break;
-            case 4:
-                *pixels ++= (compactPixel >> 4) & 0xff;
-                *pixels ++= (compactPixel & 0x0f) & 0xff;
-                count += 2;
-                break;
-            default:
-                *pixels ++= compactPixel;
-                count++;
-                break;
+            case 1: return 8;
+            case 2: return 4;
+            case 4: return 2;
+            default: return 1;
             }
         }
 
-        size_t DecodePixels(const unsigned char *compactPixels, size_t compactPixelsCount, size_t depth, unsigned char *pixels, size_t pixelsCount)
+        __forceinline bool UpdatePixelsAndCount(
+            size_t depth,
+            unsigned char compactPixel,
+            unsigned char*& pixels,
+            size_t& count,
+            size_t capacity)
         {
-            size_t packets = compactPixelsCount;
-            size_t count = 0;
-            for (; packets > 1 && count < pixelsCount;)
+            const size_t outputBytes = OutputBytesPerSample(depth);
+            if (count > capacity || outputBytes > capacity - count)
+                return false;
+
+            switch (depth)
             {
-                size_t length = (*compactPixels++);
-                packets--;
-                if (length == 128)
+            case 1:
+                *pixels++ = (compactPixel >> 7) & 0x01 ? 0U : 255U;
+                *pixels++ = (compactPixel >> 6) & 0x01 ? 0U : 255U;
+                *pixels++ = (compactPixel >> 5) & 0x01 ? 0U : 255U;
+                *pixels++ = (compactPixel >> 4) & 0x01 ? 0U : 255U;
+                *pixels++ = (compactPixel >> 3) & 0x01 ? 0U : 255U;
+                *pixels++ = (compactPixel >> 2) & 0x01 ? 0U : 255U;
+                *pixels++ = (compactPixel >> 1) & 0x01 ? 0U : 255U;
+                *pixels++ = (compactPixel >> 0) & 0x01 ? 0U : 255U;
+                break;
+            case 2:
+                *pixels++ = (compactPixel >> 6) & 0x03;
+                *pixels++ = (compactPixel >> 4) & 0x03;
+                *pixels++ = (compactPixel >> 2) & 0x03;
+                *pixels++ = compactPixel & 0x03;
+                break;
+            case 4:
+                *pixels++ = (compactPixel >> 4) & 0x0f;
+                *pixels++ = compactPixel & 0x0f;
+                break;
+            default:
+                *pixels++ = compactPixel;
+                break;
+            }
+            count += outputBytes;
+            return true;
+        }
+
+        size_t DecodePixels(
+            const unsigned char* compactPixels,
+            size_t compactPixelsCount,
+            size_t depth,
+            unsigned char* pixels,
+            size_t pixelsCount)
+        {
+            if (!compactPixels || !pixels)
+                return 0;
+
+            size_t sourcePosition = 0;
+            size_t outputCount = 0;
+            while (sourcePosition < compactPixelsCount && outputCount < pixelsCount)
+            {
+                const unsigned char packet = compactPixels[sourcePosition++];
+                if (packet == 128)
                     continue;
-                if (length > 128)
+
+                if (packet > 128)
                 {
-                    length = 256 - length + 1;
-                    unsigned char compactPixel = (*compactPixels++);
-                    packets--;
-                    for (size_t j = 0; j < length; j++)
-                        UpdatePixelsAndCount(depth, compactPixel, pixels, count);
-                    continue;
+                    const size_t runLength = 257u - packet;
+                    if (sourcePosition >= compactPixelsCount)
+                        return outputCount;
+
+                    const unsigned char value = compactPixels[sourcePosition++];
+                    for (size_t i = 0; i < runLength; ++i)
+                    {
+                        if (!UpdatePixelsAndCount(depth, value, pixels, outputCount, pixelsCount))
+                            return outputCount;
+                    }
                 }
-                length++;
-                for (size_t j = 0; j < length; j++)
+                else
                 {
-                    UpdatePixelsAndCount(depth, *compactPixels, pixels, count);
-                    compactPixels++;
+                    const size_t runLength = static_cast<size_t>(packet) + 1;
+                    if (runLength > compactPixelsCount - sourcePosition)
+                        return outputCount;
+
+                    for (size_t i = 0; i < runLength; ++i)
+                    {
+                        const unsigned char value = compactPixels[sourcePosition++];
+                        if (!UpdatePixelsAndCount(depth, value, pixels, outputCount, pixelsCount))
+                            return outputCount;
+                    }
                 }
             }
-            return count;
+            return outputCount;
         }
 
         struct TInfo
         {
-            unsigned short channels; 
+            unsigned short channels;
             unsigned short version;
-            size_t height;             
+            size_t height;
             size_t width;
             unsigned short depth;
             TMode mode;
@@ -180,9 +244,8 @@ namespace ad
         private:
             size_t ReadOffset(IStream* pStream);
             size_t ReadSize(IStream* pStream);
-
             bool LoadInfo(IStream* pStream);
-            bool LoadData(size_t type, const size_t *offsets, IStream *pStream);
+            bool LoadData(size_t type, const size_t* offsets, IStream* pStream);
         };
 
         __forceinline size_t TImage::ReadOffset(IStream* pStream)
@@ -196,38 +259,58 @@ namespace ad
         {
             if (info.version == 1)
                 return ReadBigEndianLong(pStream);
-            return (size_t)ReadBigEndianLongLong(pStream);
+
+            const TUInt64 value = ReadBigEndianLongLong(pStream);
+            if (value > static_cast<TUInt64>(std::numeric_limits<size_t>::max()))
+                return std::numeric_limits<size_t>::max();
+            return static_cast<size_t>(value);
         }
 
         bool TImage::LoadInfo(IStream* pStream)
         {
-            unsigned char signature[4];
+            if (!pStream)
+                return false;
+
+            unsigned char signature[4] = {};
             ReadBuffer(pStream, signature, 4);
             info.version = ReadBigEndianShort(pStream);
-            if (memcmp(signature,"8BPS", 4) != 0 || ((info.version != 1) && (info.version != 2)))
+            if (memcmp(signature, "8BPS", 4) != 0 ||
+                (info.version != 1 && info.version != 2))
                 return false;
+
             ReadStubBuffer(pStream, 6);
             info.channels = ReadBigEndianShort(pStream);
-            if (info.channels > CHANNEL_COUNT_MAX)
+            if (info.channels == 0 || info.channels > CHANNEL_COUNT_MAX)
                 return false;
+
             info.height = ReadBigEndianLong(pStream);
             info.width = ReadBigEndianLong(pStream);
-            if ((info.version == 1) && ((info.height > 30000) || (info.width > 30000)))
+            if ((info.version == 1) && (info.height > 30000 || info.width > 30000))
                 return false;
+
+            if (info.width == 0 || info.height == 0 ||
+                info.width > MAX_PSD_OUTPUT_BYTES / 4 ||
+                info.height > MAX_PSD_OUTPUT_BYTES / (info.width * 4))
+                return false;
+
             info.depth = ReadBigEndianShort(pStream);
-            if ((info.depth != 1) && (info.depth != 8) && (info.depth != 16))
+            if (info.depth != 1 && info.depth != 8 && info.depth != 16)
                 return false;
-            info.mode = (TMode)ReadBigEndianShort(pStream);
-            switch(info.mode)
+
+            info.mode = static_cast<TMode>(ReadBigEndianShort(pStream));
+            switch (info.mode)
             {
             case LabMode:
                 info.colorspace = LabColorspace;
+                if (info.channels < 3) return false;
                 break;
             case CMYKMode:
                 info.colorspace = CMYKColorspace;
+                if (info.channels < 4) return false;
                 break;
             case RGBMode:
                 info.colorspace = RGBColorspace;
+                if (info.channels < 3) return false;
                 break;
             case BitmapMode:
             case GrayscaleMode:
@@ -236,75 +319,94 @@ namespace ad
                 break;
             default:
                 info.colorspace = UndefinedColorspace;
-                break;
+                return false;
             }
+
             info.compression = NoCompression;
             return true;
         }
 
-        bool TImage::LoadData(size_t type, const size_t *offsets, IStream *pStream)
+        bool TImage::LoadData(size_t type, const size_t* offsets, IStream* pStream)
         {
             AD_FUNCTION_PERFORMANCE_TEST
-            size_t packet_size = 1;
-            if (info.depth > 8)
-                packet_size++;
-            std::vector<unsigned char> pixels((info.width + 256)*packet_size, 0);
+            if (!pStream || type >= info.channels)
+                return false;
 
-            std::vector<unsigned char> compact_pixels;
+            const size_t packetSize = info.depth > 8 ? 2 : 1;
+            const size_t rowLength = info.depth == 1 ? (info.width + 7) / 8 : info.width * packetSize;
+            if (rowLength == 0 || rowLength > MAX_PSD_OUTPUT_BYTES || rowLength > ULONG_MAX)
+                return false;
+
+            std::vector<unsigned char> pixels(rowLength, 0);
+            std::vector<unsigned char> compactPixels;
+
             if (info.compression == RLECompression)
             {
-                size_t length = 0;
-                for (size_t y = 0; y < info.height; y++)
-                {
-                    if(length < offsets[y])
-                        length = offsets[y];
-                }
-                compact_pixels.resize(length, 0);
-            }
-            for(size_t y = 0; y < info.height; y++)
-            {        
-                ULONG count = 0;  
-                if (info.depth == 1)
-                {
+                size_t maxEncodedLength = rowLength;
+                if (rowLength > std::numeric_limits<size_t>::max() - (rowLength + 127) / 128)
+                    return false;
+                maxEncodedLength += (rowLength + 127) / 128;
 
-                    size_t length = (info.width + 7)/8;
-                    if (info.compression != RLECompression)
-                        pStream->Read(&pixels[0], (ULONG)length, &count);
-                    else
-                    {
-                        pStream->Read(&compact_pixels[0], (ULONG)offsets[y], &count);
-                        if ((size_t)count != offsets[y])
-                            break;
-                        count = (ULONG)DecodePixels(&compact_pixels[0], offsets[y], (size_t)123456, &pixels[0], length);
-                    }
-                    if ((size_t)count < length)
-                        break;
+                size_t maxRowLength = 0;
+                for (size_t y = 0; y < info.height; ++y)
+                {
+                    if (offsets[y] > maxEncodedLength)
+                        return false;
+                    maxRowLength = std::max(maxRowLength, offsets[y]);
+                }
+                compactPixels.resize(maxRowLength);
+            }
+
+            for (size_t y = 0; y < info.height; ++y)
+            {
+                ULONG bytesRead = 0;
+                size_t decodedCount = 0;
+                if (info.compression != RLECompression)
+                {
+                    pStream->Read(pixels.data(), static_cast<ULONG>(rowLength), &bytesRead);
+                    if (bytesRead != rowLength)
+                        return false;
                 }
                 else
                 {
-                    size_t length = packet_size*info.width;
-                    if (info.compression != RLECompression)
-                        pStream->Read(&pixels[0], (ULONG)length, &count);
-                    else
-                    {
-                        pStream->Read(&compact_pixels[0], (ULONG)offsets[y], &count);
-                        if ((size_t)count != offsets[y])
-                            break;
-                        count = (ULONG)DecodePixels(&compact_pixels[0], offsets[y], info.depth, &pixels[0], length);
-                    }
-                    if ((size_t)count < length)
-                        break;
+                    const size_t encodedLength = offsets[y];
+                    if (encodedLength == 0 || encodedLength > compactPixels.size() ||
+                        encodedLength > ULONG_MAX)
+                        return false;
+
+                    pStream->Read(compactPixels.data(), static_cast<ULONG>(encodedLength), &bytesRead);
+                    if (bytesRead != encodedLength)
+                        return false;
+
+                    // Depth 1 rows are packed bitmaps. Keep each PackBits byte intact
+                    // here and unpack its bits while mapping the output pixels.
+                    const size_t decodeDepth = info.depth == 1 ? 123456u : info.depth;
+                    decodedCount = DecodePixels(
+                        compactPixels.data(), encodedLength, decodeDepth,
+                        pixels.data(), rowLength);
+                    if (decodedCount != rowLength)
+                        return false;
                 }
 
-                TPixel *q = &data[y*info.width];
-                const unsigned char *p = &pixels[0];
-                for (size_t x = 0; x < info.width; x++)
+                TPixel* q = &data[y * info.width];
+                const unsigned char* p = pixels.data();
+                for (size_t x = 0; x < info.width; ++x)
                 {
-                    unsigned char pixel;
-                    if (packet_size == 1)
+                    unsigned char pixel = 0;
+                    if (info.depth == 1)
+                    {
+                        const unsigned char packed = pixels[x / 8];
+                        pixel = ((packed >> (7 - (x % 8))) & 0x01) ? 0U : 255U;
+                    }
+                    else if (packetSize == 1)
+                    {
                         pixel = *p++;
+                    }
                     else
+                    {
                         pixel = ScaleShortToChar(ReadShort(p));
+                    }
+
                     switch (type)
                     {
                     case 0:
@@ -325,15 +427,13 @@ namespace ad
                             q->alpha = CHANNEL_MAX;
                         break;
                     case 3:
-                        q->alpha = pixel;
-                        break;
                     case 4:
                         q->alpha = pixel;
                         break;
                     default:
                         break;
                     }
-                    q++;
+                    ++q;
                 }
             }
             return true;
@@ -342,41 +442,68 @@ namespace ad
         bool TImage::Load(IStream* pStream)
         {
             AD_FUNCTION_PERFORMANCE_TEST
-            if(!LoadInfo(pStream))
+            if (!LoadInfo(pStream))
                 return false;
+
             size_t length = ReadBigEndianLong(pStream);
+            if (length > MAX_PSD_OUTPUT_BYTES)
+                return false;
             if (length)
                 ReadStubBuffer(pStream, length);
+
             length = ReadBigEndianLong(pStream);
+            if (length > MAX_PSD_OUTPUT_BYTES)
+                return false;
             if (length)
                 ReadStubBuffer(pStream, length);
+
             length = ReadSize(pStream);
-            if(length == 8)
+            if (length > MAX_PSD_OUTPUT_BYTES)
+                return false;
+            if (length == 8)
             {
                 length = ReadBigEndianLong(pStream);
                 length = ReadBigEndianLong(pStream);
+                if (length > MAX_PSD_OUTPUT_BYTES)
+                    return false;
             }
-            if(length)
+            if (length)
                 ReadStubBuffer(pStream, length);
-            std::vector<size_t> offsets(1);
-            unsigned short compression = ReadBigEndianShort(pStream);
+
+            std::vector<size_t> offsets(1, 0);
+            const unsigned short compression = ReadBigEndianShort(pStream);
             if (compression == 1)
             {
                 info.compression = RLECompression;
-                offsets.resize(info.height*info.channels);
-                for (size_t i = 0; i < (size_t)(info.height*info.channels); i++)
+                if (info.height > MAX_PSD_OFFSET_ENTRIES / info.channels)
+                    return false;
+                const size_t offsetCount = info.height * info.channels;
+                offsets.resize(offsetCount);
+                for (size_t i = 0; i < offsetCount; ++i)
                     offsets[i] = ReadOffset(pStream);
             }
-            data.resize(info.width*info.height);
-            AD_PERFORMANCE_TEST_SET_SIZE(info.width*info.height)
-            for (size_t i = 0; i < (size_t)info.channels; i++)
+            else if (compression != 0)
             {
-                if(!LoadData(i, &offsets[0] + i*info.height, pStream))
+                return false;
+            }
+
+            const size_t pixelCount = info.width * info.height;
+            if (pixelCount > MAX_PSD_OUTPUT_BYTES / sizeof(TPixel))
+                return false;
+            data.resize(pixelCount);
+            AD_PERFORMANCE_TEST_SET_SIZE(pixelCount)
+
+            for (size_t i = 0; i < static_cast<size_t>(info.channels); ++i)
+            {
+                const size_t* channelOffsets = info.compression == RLECompression
+                    ? offsets.data() + i * info.height : offsets.data();
+                if (!LoadData(i, channelOffsets, pStream))
                     return false;
             }
+
             if (info.colorspace == CMYKColorspace)
             {
-                for(size_t i = 0; i < data.size(); ++i)
+                for (size_t i = 0; i < data.size(); ++i)
                     data[i].Negate();
             }
             return true;
@@ -386,52 +513,68 @@ namespace ad
     TPsd* TPsd::Load(HGLOBAL hGlobal)
     {
         AD_FUNCTION_PERFORMANCE_TEST
-        TPsd* pPsd = NULL;
-        if(hGlobal)
+        if (!hGlobal)
+            return NULL;
+
+        IStream* pStream = NULL;
+        if (::CreateStreamOnHGlobal(hGlobal, FALSE, &pStream) != S_OK || !pStream)
+            return NULL;
+
+        Psd::TImage image;
+        bool result = false;
+        try
         {
-            IStream* pStream = NULL;
-            if(::CreateStreamOnHGlobal(hGlobal, FALSE, &pStream) == S_OK)
-            {
-                Psd::TImage image;
-                bool result = false;
-                try
-                {
-                    result = image.Load(pStream);
-                }
-                catch (...)
-                {
-                }
-                if(result)
-                {
-                    size_t width = image.info.width;
-                    size_t height = image.info.height;
-					TView *pView = new TView(width, height, width*TView::PixelSize(TView::Bgra32), TView::Bgra32, NULL); 
-                    if(pView)
-                    {
-                        for(size_t row = 0; row < height; ++row)
-                            memcpy(pView->data + row*pView->stride, &image.data[0] + row*width, 4*width);
-                        pPsd = new TPsd();
-                        pPsd->m_pView = pView;
-                        pPsd->m_format = TImage::Psd;
-                        AD_PERFORMANCE_TEST_SET_SIZE(height*width)
-                    }
-                }
-                pStream->Release();
-            }
+            result = image.Load(pStream);
         }
+        catch (...)
+        {
+            result = false;
+        }
+        pStream->Release();
+
+        if (!result || image.data.empty())
+            return NULL;
+
+        const size_t width = image.info.width;
+        const size_t height = image.info.height;
+        const size_t stride = width * TView::PixelSize(TView::Bgra32);
+        TView* pView = new (std::nothrow) TView(
+            width, height, stride, TView::Bgra32, NULL);
+        if (!pView || !pView->data || pView->stride <= 0 ||
+            static_cast<size_t>(pView->stride) < stride)
+        {
+            delete pView;
+            return NULL;
+        }
+
+        for (size_t row = 0; row < height; ++row)
+            memcpy(pView->data + row * pView->stride,
+                image.data.data() + row * width, 4 * width);
+
+        TPsd* pPsd = new (std::nothrow) TPsd();
+        if (!pPsd)
+        {
+            delete pView;
+            return NULL;
+        }
+
+        pPsd->m_pView = pView;
+        pPsd->m_format = TImage::Psd;
+        AD_PERFORMANCE_TEST_SET_SIZE(height * width)
         return pPsd;
     }
 
     bool TPsd::Supported(HGLOBAL hGlobal)
     {
-        if(hGlobal)
-        {
-            unsigned char *data = (unsigned char*)::GlobalLock(hGlobal);
-            size_t size = ::GlobalSize(hGlobal);
-            bool supported = (size >= 4 && memcmp(data, "8BPS", 4) == 0);
-            ::GlobalUnlock(hGlobal);
-            return supported;
-        }
-        return false;
+        if (!hGlobal)
+            return false;
+
+        unsigned char* data = static_cast<unsigned char*>(::GlobalLock(hGlobal));
+        if (!data)
+            return false;
+
+        TGlobalUnlockGuard unlockGuard(hGlobal);
+        const size_t size = static_cast<size_t>(::GlobalSize(hGlobal));
+        return size >= 4 && memcmp(data, "8BPS", 4) == 0;
     }
 }

@@ -29,6 +29,9 @@
 #ifdef AD_TURBO_JPEG_ENABLE
 #include "turbojpeg.h"
 
+#include <limits>
+#include <new>
+
 FILE _iob[] = { *stdin, *stdout, *stderr };
 extern "C" FILE * __cdecl __iob_func(void)
 {
@@ -37,33 +40,87 @@ extern "C" FILE * __cdecl __iob_func(void)
 
 namespace ad
 {
+    namespace
+    {
+        class TGlobalUnlockGuard
+        {
+        public:
+            explicit TGlobalUnlockGuard(HGLOBAL handle) : m_handle(handle) {}
+            ~TGlobalUnlockGuard()
+            {
+                if (m_handle)
+                    ::GlobalUnlock(m_handle);
+            }
+
+        private:
+            HGLOBAL m_handle;
+            TGlobalUnlockGuard(const TGlobalUnlockGuard&) = delete;
+            TGlobalUnlockGuard& operator=(const TGlobalUnlockGuard&) = delete;
+        };
+    }
+
     struct TurboJpeg
     {
         TurboJpeg()
+            : _handle(::tjInitDecompress())
         {
-            _handle = ::tjInitDecompress();
         }
 
         ~TurboJpeg()
         {
-            ::tjDestroy(_handle);
+            if (_handle)
+                ::tjDestroy(_handle);
         }
 
-        TView * Decompress(const unsigned char * data, size_t size)
+        TView* Decompress(const unsigned char* data, size_t size)
         {
-            int subsamp, colorspace, width, height, flags = 0;
-            if(::tjDecompressHeader3(_handle, data, (unsigned long)size, &width, &height, &subsamp, &colorspace) != 0)
+            if (!_handle || !data || size == 0 ||
+                size > static_cast<size_t>(std::numeric_limits<unsigned long>::max()))
                 return NULL;
-            if (width == 0 || height == 0)
+
+            int subsamp = 0;
+            int colorspace = 0;
+            int width = 0;
+            int height = 0;
+            const int flags = 0;
+
+            if (::tjDecompressHeader3(
+                _handle, data, static_cast<unsigned long>(size),
+                &width, &height, &subsamp, &colorspace) != 0)
                 return NULL;
-            TView * pView = new TView(width, height, TView::Bgra32, NULL, 4);
-            if (::tjDecompress2(_handle, data, size, pView->data, width, 0, height, ::TJPF_BGRA, flags) != 0 && ::tjGetErrorCode(_handle) != ::TJERR_WARNING)
+
+            const size_t maxBytes = static_cast<size_t>(std::numeric_limits<int>::max());
+            if (width <= 0 || height <= 0 ||
+                static_cast<size_t>(width) > maxBytes / 4 ||
+                static_cast<size_t>(height) >
+                    maxBytes / (static_cast<size_t>(width) * 4))
+                return NULL;
+
+            TView* pView = new (std::nothrow) TView(
+                static_cast<size_t>(width), static_cast<size_t>(height), TView::Bgra32, NULL, 4);
+            if (!pView || !pView->data)
             {
-                //int code = ::tjGetErrorCode(_handle);
-                //const char * str = ::tjGetErrorStr2(_handle);
                 delete pView;
-                pView = NULL;
+                return NULL;
             }
+
+            if (pView->stride == 0 ||
+                pView->stride > static_cast<size_t>(std::numeric_limits<int>::max()) ||
+                pView->DataSize() > maxBytes)
+            {
+                delete pView;
+                return NULL;
+            }
+
+            const int decodeResult = ::tjDecompress2(
+                _handle, data, static_cast<unsigned long>(size), pView->data,
+                width, 0, height, ::TJPF_BGRA, flags);
+            if (decodeResult != 0 && ::tjGetErrorCode(_handle) != ::TJERR_WARNING)
+            {
+                delete pView;
+                return NULL;
+            }
+
             return pView;
         }
 
@@ -73,41 +130,46 @@ namespace ad
 
     thread_local TurboJpeg turboJpeg;
 
-    TTurboJpeg * TTurboJpeg::Load(HGLOBAL hGlobal)
+    TTurboJpeg* TTurboJpeg::Load(HGLOBAL hGlobal)
     {
-        if (hGlobal)
+        if (!hGlobal)
+            return NULL;
+
+        const unsigned char* data = static_cast<const unsigned char*>(::GlobalLock(hGlobal));
+        if (!data)
+            return NULL;
+
+        TGlobalUnlockGuard unlockGuard(hGlobal);
+        const size_t size = static_cast<size_t>(::GlobalSize(hGlobal));
+        TView* pView = turboJpeg.Decompress(data, size);
+        if (!pView)
+            return NULL;
+
+        TTurboJpeg* pTurboJpeg = new (std::nothrow) TTurboJpeg();
+        if (!pTurboJpeg)
         {
-            const unsigned char * data = (unsigned char*)::GlobalLock(hGlobal);
-            size_t size = ::GlobalSize(hGlobal);
-            TTurboJpeg * pTurboJpeg = NULL;
-            TView * pView = turboJpeg.Decompress(data, size);
-            if (pView)
-            {
-                pTurboJpeg = new TTurboJpeg();
-                pTurboJpeg->m_format = TImage::Jpeg;
-                pTurboJpeg->m_pView = pView;
-            }
-            ::GlobalUnlock(hGlobal);
-            if (pTurboJpeg)
-                TGdiplus::LoadExif(hGlobal, pTurboJpeg->m_exifInfo);
-            return pTurboJpeg;
+            delete pView;
+            return NULL;
         }
-        return NULL;
+
+        pTurboJpeg->m_format = TImage::Jpeg;
+        pTurboJpeg->m_pView = pView;
+        TGdiplus::LoadExif(hGlobal, pTurboJpeg->m_exifInfo);
+        return pTurboJpeg;
     }
 
     bool TTurboJpeg::Supported(HGLOBAL hGlobal)
     {
-        if (hGlobal)
-        {
-            const unsigned char * data = (unsigned char*)::GlobalLock(hGlobal);
-            size_t size = ::GlobalSize(hGlobal);
-            // Start of image followed by any marker: JFIF (APP0), EXIF (APP1),
-            // Adobe (APP14), Photoshop (APP13) or a bare table segment.
-            bool supported = (size >= 3 && data[0] == 0xFF && data[1] == 0xD8 && data[2] == 0xFF);
-            ::GlobalUnlock(hGlobal);
-            return supported;
-        }
-        return false;
+        if (!hGlobal)
+            return false;
+
+        const unsigned char* data = static_cast<const unsigned char*>(::GlobalLock(hGlobal));
+        if (!data)
+            return false;
+
+        TGlobalUnlockGuard unlockGuard(hGlobal);
+        const size_t size = static_cast<size_t>(::GlobalSize(hGlobal));
+        return size >= 3 && data[0] == 0xFF && data[1] == 0xD8 && data[2] == 0xFF;
     }
 }
 #endif//AD_TURBO_JPEG_ENABLE
