@@ -22,13 +22,11 @@
 * SOFTWARE.
 */
 using System;
-using System.Collections.Generic;
-using System.Text;
-using System.Windows.Forms;
-using System.Net;
 using System.Drawing;
 using System.IO;
-using System.Threading;
+using System.Net.Http;
+using System.Threading.Tasks;
+using System.Windows.Forms;
 
 using Version = AntiDupl.NET.Core.Version;
 
@@ -36,20 +34,22 @@ namespace AntiDupl.NET.WinForms
 {
     public class NewVersionMenuItem : ToolStripMenuItem
     {
-        bool m_downloadingFinished = false;
+        private static readonly HttpClient s_httpClient = new HttpClient
+        {
+            Timeout = TimeSpan.FromSeconds(15)
+        };
 
+        private bool m_downloadingFinished = false;
         private Version m_localVersion;
         private Version m_onlineVersion;
-
         private Options m_options;
-
         private System.Windows.Forms.Timer m_timer;
 
         public NewVersionMenuItem(Options options)
         {
             m_options = options;
             InitializeComponents();
-            if(m_options.checkingForUpdates)
+            if (m_options.checkingForUpdates)
             {
                 InitializeVersions();
             }
@@ -107,25 +107,40 @@ namespace AntiDupl.NET.WinForms
         private void InitializeVersions()
         {
             m_localVersion = new Version();
-            //m_localVersion.Save("version.xml");
-
-            Thread thread = new Thread(OnlineVersionDownloadThreadTask);
-            thread.Start();
+            _ = DownloadOnlineVersionAsync();
         }
 
-        private void OnlineVersionDownloadThreadTask()
+        private async Task DownloadOnlineVersionAsync()
         {
             try
             {
-                WebClient webClient = new WebClient();
-                byte[] buffer = webClient.DownloadData(Resources.WebLinks.Version);
-                m_onlineVersion = Version.LoadXml(new MemoryStream(buffer));
+                using (HttpResponseMessage response = await s_httpClient.GetAsync(
+                    Resources.WebLinks.Version, HttpCompletionOption.ResponseHeadersRead))
+                {
+                    response.EnsureSuccessStatusCode();
+                    using (Stream stream = await response.Content.ReadAsStreamAsync())
+                    {
+                        m_onlineVersion = Version.LoadXml(stream);
+                    }
+                }
             }
-            catch
+            catch (HttpRequestException)
             {
                 m_onlineVersion = null;
             }
-            m_downloadingFinished = true;
+            catch (TaskCanceledException)
+            {
+                // HttpClient timeout or cancellation; update checking is optional.
+                m_onlineVersion = null;
+            }
+            catch (IOException)
+            {
+                m_onlineVersion = null;
+            }
+            finally
+            {
+                m_downloadingFinished = true;
+            }
         }
     }
 }

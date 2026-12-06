@@ -24,6 +24,7 @@
 using System;
 using System.Collections.Generic;
 using System.Text;
+using System.Drawing;
 using System.Windows.Forms;
 using System.IO;
 using System.Collections.Specialized;
@@ -35,8 +36,8 @@ namespace AntiDupl.NET.WinForms
 {
     public class CorePathsForm : Form
     {
-        static public int FORM_WIDTH = 450;
-        static public int FORM_HEIGHT = 350;
+        static public int FORM_WIDTH = 720;
+        static public int FORM_HEIGHT = 520;
 
         private CoreLib m_core;
         private Options m_options;
@@ -75,10 +76,13 @@ namespace AntiDupl.NET.WinForms
             UpdatePath();
             m_ignoreFilterTextBox.Text = m_newCoreOptions.ignoreFilenameFilter ?? "";
             UpdateButtonEnabling();
+            AdjustWidthToPaths();
+            FitToWorkingArea();
         }
 
         void InitializeComponent()
         {
+            AutoScaleMode = AutoScaleMode.Dpi;
             ClientSize = new System.Drawing.Size(FORM_WIDTH, FORM_HEIGHT);
             FormBorderStyle = FormBorderStyle.Sizable;
             Icon = Resources.Icons.Get(Icon.Size);
@@ -87,6 +91,11 @@ namespace AntiDupl.NET.WinForms
             MaximizeBox = false;
             MinimizeBox = false;
             KeyPreview = true;
+
+            Rectangle workArea = Screen.FromControl(this).WorkingArea;
+            MinimumSize = new Size(
+                Math.Max(320, Math.Min(620, workArea.Width - 32)),
+                Math.Max(240, Math.Min(460, workArea.Height - 32)));
 
             Resources.Help.Bind(this, Resources.Help.Paths);
 
@@ -114,6 +123,9 @@ namespace AntiDupl.NET.WinForms
 
             m_toolTip = new ToolTip();
             m_toolTip.ShowAlways = true;
+            m_toolTip.AutoPopDelay = 15000;
+            m_toolTip.InitialDelay = 450;
+            m_toolTip.ReshowDelay = 100;
 
             m_searchCheckedList = InitFactory.CheckedListBox.Create(OnSelectedIndexChanged, OnListBoxDoubleClick, OnItemCheck);
             m_searchCheckedList.HorizontalScrollbar = true;
@@ -235,6 +247,21 @@ namespace AntiDupl.NET.WinForms
             KeyDown += new KeyEventHandler(OnKeyDown);
         }
 
+        private void FitToWorkingArea()
+        {
+            Rectangle workingArea = Screen.FromControl(this).WorkingArea;
+            int maxWidth = Math.Max(320, workingArea.Width - 32);
+            int maxHeight = Math.Max(240, workingArea.Height - 32);
+            int width = Math.Min(ClientSize.Width, maxWidth);
+            int height = Math.Min(ClientSize.Height, maxHeight);
+            ClientSize = new Size(width, height);
+
+            int maxLeft = workingArea.Right - Width - 8;
+            int maxTop = workingArea.Bottom - Height - 8;
+            Left = Math.Min(Math.Max(Left, workingArea.Left + 8), Math.Max(workingArea.Left + 8, maxLeft));
+            Top = Math.Min(Math.Max(Top, workingArea.Top + 8), Math.Max(workingArea.Top + 8, maxTop));
+        }
+
         private void UpdateStrings()
         {
             Strings s = Resources.Strings.Current;
@@ -256,6 +283,8 @@ namespace AntiDupl.NET.WinForms
             m_removeButton.Text = s.CorePathsForm_RemoveButton_Text;
             m_ignoreFilterLabel.Text = s.CorePathsForm_IgnoreFilenameFilter_Text;
             m_toolTip.SetToolTip(m_ignoreFilterLabel, s.CorePathsForm_IgnoreFilenameFilter_ToolTip_Text);
+            m_toolTip.SetToolTip(m_ignoreFilterTextBox,
+                "以 C++ ECMAScript 正規表示式比對完整檔名（含副檔名，不含資料夾路徑）；符合的檔案會略過，且區分大小寫。例：^thumb_.*\\.(jpg|png)$。無效的表示式會停用篩選。");
             PerformLayout();
             AdjustWidthToPaths();
         }
@@ -359,6 +388,10 @@ namespace AntiDupl.NET.WinForms
                 builder.Append("EMF; ");
             if (m_newCoreOptions.searchOptions.WMF)
                 builder.Append("WMF; ");
+            if (m_newCoreOptions.searchOptions.WEBP)
+                builder.Append("WEBP; ");
+            if (m_newCoreOptions.searchOptions.TGA)
+                builder.Append("TGA; ");
             if (m_newCoreOptions.searchOptions.EXIF)
                 builder.Append("EXIF; ");
             if (m_newCoreOptions.searchOptions.ICON)
@@ -389,7 +422,7 @@ namespace AntiDupl.NET.WinForms
             if (m_newCoreOptions.searchOptions.EMF)
                 builder.Append("*.emf;*.emz;");
             if (m_newCoreOptions.searchOptions.WMF)
-                builder.Append("*.wmf");
+                builder.Append("*.wmf;");
             if (m_newCoreOptions.searchOptions.EXIF)
                 builder.Append("*.exif;");
             if (m_newCoreOptions.searchOptions.ICON)
@@ -457,32 +490,11 @@ namespace AntiDupl.NET.WinForms
 
         private void AdjustWidthToPaths()
         {
-            int longestPathWidth = 0;
-            CorePathWithSubFolder[][] pathGroups =
-            {
-                m_newCoreOptions.searchPath,
-                m_newCoreOptions.ignorePath,
-                m_newCoreOptions.validPath,
-                m_newCoreOptions.deletePath
-            };
-
-            foreach (CorePathWithSubFolder[] paths in pathGroups)
-            {
-                if (paths == null)
-                    continue;
-
-                foreach (CorePathWithSubFolder item in paths)
-                {
-                    if (item == null || string.IsNullOrEmpty(item.path))
-                        continue;
-
-                    int width = TextRenderer.MeasureText(item.path, Font).Width;
-                    longestPathWidth = Math.Max(longestPathWidth, width);
-                }
-            }
-
-            var workingArea = Screen.FromControl(this).WorkingArea;
-            int maxClientWidth = Math.Max(FORM_WIDTH, workingArea.Width - 80);
+            // Lists already have horizontal scroll bars; an exceptionally long
+            // path should not force a wider dialog or push the buttons off-screen.
+            Rectangle workingArea = Screen.FromControl(this).WorkingArea;
+            int maxClientWidth = Math.Max(320, workingArea.Width - 32);
+            int minClientWidth = Math.Min(FORM_WIDTH, maxClientWidth);
             int pathButtonWidth =
                 m_addFilesButton.PreferredSize.Width +
                 m_addFolderButton.PreferredSize.Width +
@@ -491,26 +503,11 @@ namespace AntiDupl.NET.WinForms
             int dialogButtonWidth =
                 m_okButton.PreferredSize.Width +
                 m_cancelButton.PreferredSize.Width + 120;
-            int requiredWidth = Math.Max(
-                longestPathWidth + 100,
-                Math.Max(pathButtonWidth, dialogButtonWidth));
-            int targetWidth = Math.Min(
-                Math.Max(FORM_WIDTH, requiredWidth),
-                maxClientWidth);
+            int requiredWidth = Math.Max(pathButtonWidth, dialogButtonWidth);
+            int targetWidth = Math.Min(Math.Max(minClientWidth, requiredWidth), maxClientWidth);
 
-            if (ClientSize.Width == targetWidth)
-                return;
-
-            ClientSize = new System.Drawing.Size(targetWidth, ClientSize.Height);
-
-            if (Visible)
-            {
-                int maxLeft = workingArea.Right - Width;
-                if (Left > maxLeft)
-                    Left = maxLeft;
-                if (Left < workingArea.Left)
-                    Left = workingArea.Left;
-            }
+            if (ClientSize.Width != targetWidth)
+                ClientSize = new Size(targetWidth, ClientSize.Height);
         }
 
         private void OnOkButtonClick(object sender, EventArgs e)
@@ -533,10 +530,12 @@ namespace AntiDupl.NET.WinForms
             var dialog = new FolderPicker
             {
                 Multiselect = true,
-                InputPath = GetInitialPath(path)
+                ForceFileSystem = true,
+                InputPath = GetInitialPath(path),
+                Title = Text
             };
 
-            if (dialog.ShowDialog(IntPtr.Zero) != true)
+            if (dialog.ShowDialog(Handle) != true)
                 return;
 
             string[] folders = dialog.ResultPaths;
@@ -581,11 +580,13 @@ namespace AntiDupl.NET.WinForms
             {
                 Multiselect = true,
                 RestoreDirectory = true,
+                CheckFileExists = true,
+                AutoUpgradeEnabled = true,
                 InitialDirectory = GetInitialPath(path),
                 Filter = GetFilter()
             };
 
-            if (dialog.ShowDialog() != DialogResult.OK)
+            if (dialog.ShowDialog(this) != DialogResult.OK)
                 return;
 
             string[] files = dialog.FileNames;
@@ -664,15 +665,17 @@ namespace AntiDupl.NET.WinForms
             int selectedIndex = listBox.SelectedIndex;
             if (Directory.Exists(path[selectedIndex].path))
             {
-                FolderBrowserDialog dialog = new FolderBrowserDialog
+                var dialog = new FolderPicker
                 {
-                    ShowNewFolderButton = false,
-                    SelectedPath = path[selectedIndex].path
+                    Multiselect = false,
+                    ForceFileSystem = true,
+                    InputPath = path[selectedIndex].path,
+                    Title = Text
                 };
 
-                if (dialog.ShowDialog() == DialogResult.OK)
+                if (dialog.ShowDialog(Handle) == true && !string.IsNullOrWhiteSpace(dialog.ResultPath))
                 {
-                    path[selectedIndex].path = Path.TrimEndingDirectorySeparator(dialog.SelectedPath);
+                    path[selectedIndex].path = Path.TrimEndingDirectorySeparator(dialog.ResultPath);
                     SetCurrentPath(path);
                     m_newCoreOptions.Validate(m_core, m_options.onePath);
                     UpdatePath();
@@ -681,14 +684,18 @@ namespace AntiDupl.NET.WinForms
             }
             else
             {
+                string initialDirectory = Path.GetDirectoryName(path[selectedIndex].path);
                 OpenFileDialog dialog = new OpenFileDialog
                 {
                     RestoreDirectory = true,
-                    FileName = path[selectedIndex].path,
+                    CheckFileExists = true,
+                    AutoUpgradeEnabled = true,
+                    InitialDirectory = Directory.Exists(initialDirectory) ? initialDirectory : GetInitialPath(path),
+                    FileName = Path.GetFileName(path[selectedIndex].path),
                     Filter = GetFilter()
                 };
 
-                if (dialog.ShowDialog() == DialogResult.OK)
+                if (dialog.ShowDialog(this) == DialogResult.OK)
                 {
                     path[selectedIndex].path = dialog.FileName;
                     SetCurrentPath(path);

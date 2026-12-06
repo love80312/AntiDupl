@@ -32,6 +32,7 @@ using AntiDupl.NET.Core.Enums;
 using AntiDupl.NET.Core.Original;
 
 
+using System.Diagnostics.CodeAnalysis;
 namespace AntiDupl.NET.Core
 {
     /// <summary>
@@ -43,7 +44,7 @@ namespace AntiDupl.NET.Core
         private const uint PAGE_SIZE = 16;
 
         private IntPtr m_handle = IntPtr.Zero;
-        private CoreDll m_dll = null;
+        private CoreDll m_dll;
 
         //-----------Public functions----------------------------------------------
 
@@ -57,9 +58,10 @@ namespace AntiDupl.NET.Core
             {
                 m_dll = new CoreDll();
             }
-            catch
+            catch (Exception ex) when (ex is DllNotFoundException || ex is BadImageFormatException ||
+                ex is System.ComponentModel.Win32Exception || ex is InvalidOperationException)
             {
-                throw new Exception("Can't load core library!");
+                throw new InvalidOperationException("Can't load the AntiDupl core library.", ex);
             }
 
             if (Version.Compatible(GetVersion(CoreDll.VersionType.AntiDupl)))
@@ -70,7 +72,7 @@ namespace AntiDupl.NET.Core
                 Debug.Assert(m_handle != IntPtr.Zero, "adCreateW returned an invalid engine handle");
             }
             else
-                throw new Exception("Incompatible core library version!");
+                throw new InvalidOperationException("Incompatible core library version!");
         }
 
         /// <summary>
@@ -78,7 +80,7 @@ namespace AntiDupl.NET.Core
         /// </summary>
         ~CoreLib()
         {
-            Dispose();
+            Dispose(false);
         }
 
         /// <summary>
@@ -86,34 +88,49 @@ namespace AntiDupl.NET.Core
         /// </summary>
         public void Release()
         {
-            if (m_dll != null && m_handle != IntPtr.Zero)
-            {
-                if (m_dll.adRelease(m_handle) == Error.AccessDenied)
-                {
-                    Stop();
-                    Thread.Sleep(10);
-                    m_dll.adRelease(m_handle);
-                }
-            }
+            ReleaseEngine();
         }
 
-        /// <summary>
-        /// Releases the native resources owned by this instance.
-        /// </summary>
+        /// <summary>Releases managed and native resources owned by this instance.</summary>
         public void Dispose()
         {
-            Release();
-            if (m_dll != null)
+            Dispose(true);
+            GC.SuppressFinalize(this);
+        }
+
+        /// <summary>Releases the native engine and, when requested, the managed DLL wrapper.</summary>
+        /// <param name="disposing">True for explicit disposal; false for finalization.</param>
+        protected virtual void Dispose(bool disposing)
+        {
+            ReleaseEngine();
+            if (disposing && m_dll != null)
             {
                 m_dll.Dispose();
                 m_dll = null;
             }
-            GC.SuppressFinalize(this);
+        }
+
+        private void ReleaseEngine()
+        {
+            if (m_dll == null || m_handle == IntPtr.Zero)
+                return;
+
+            IntPtr handle = m_handle;
+            Error result = m_dll.adRelease(handle);
+            if (result == Error.AccessDenied)
+            {
+                Stop();
+                Thread.Sleep(10);
+                _ = m_dll.adRelease(handle);
+            }
+            // Never release the same native handle twice, even if the engine reports an error.
+            m_handle = IntPtr.Zero;
         }
 
         /// <summary>
         /// Returns the version.
         /// </summary>
+        [global::System.Diagnostics.CodeAnalysis.SuppressMessage("Design", "CA1031:DoNotCatchGeneralExceptionTypes", Justification = "Native version queries can fail through several marshaling and engine error paths; this API deliberately returns null to represent an unavailable version.")]
         public CoreVersion GetVersion(CoreDll.VersionType versionType)
         {
             try
@@ -200,9 +217,10 @@ namespace AntiDupl.NET.Core
         /// <summary>
         /// Scans the configured paths and returns candidate file metadata without loading image data.
         /// </summary>
+        [global::System.Diagnostics.CodeAnalysis.SuppressMessage("Design", "CA1031:DoNotCatchGeneralExceptionTypes", Justification = "The native scan API is optional and can report several interop failures; the established API deliberately returns an empty candidate list on failure.")]
         public CoreCandidate[] ScanCandidates()
         {
-            CoreCandidate[] candidates = new CoreCandidate[0];
+            CoreCandidate[] candidates = Array.Empty<CoreCandidate>();
             try
             {
                 if (m_dll.adScanCandidatesW == null)
@@ -225,7 +243,8 @@ namespace AntiDupl.NET.Core
                         int count = size[0].ToInt32();
                         if (count > 0)
                         {
-                            char[] buffer = new char[count * entryChars];
+                            int totalCharacters = checked(count * entryChars);
+                            char[] buffer = new char[totalCharacters];
                             GCHandle bufferH = GCHandle.Alloc(buffer, GCHandleType.Pinned);
                             try
                             {
@@ -233,15 +252,19 @@ namespace AntiDupl.NET.Core
                                     sizeH.AddrOfPinnedObject()) == Error.Ok)
                                 {
                                     count = size[0].ToInt32();
+                                    if (count < 0 || count > totalCharacters / entryChars)
+                                        return candidates;
+
                                     candidates = new CoreCandidate[count];
                                     IntPtr basePtr = bufferH.AddrOfPinnedObject();
                                     for (int i = 0; i < count; ++i)
                                     {
-                                        IntPtr entry = basePtr + i * entryChars * 2;
+                                        int entryOffset = checked(i * entryChars * sizeof(char));
+                                        IntPtr entry = IntPtr.Add(basePtr, entryOffset);
                                         CoreCandidate candidate = new CoreCandidate();
                                         candidate.path = Marshal.PtrToStringUni(entry);
-                                        candidate.size = (ulong)Marshal.ReadInt64(entry + CoreDll.MAX_PATH_EX * 2);
-                                        candidate.time = (ulong)Marshal.ReadInt64(entry + (CoreDll.MAX_PATH_EX + 4) * 2);
+                                        candidate.size = (ulong)Marshal.ReadInt64(entry, CoreDll.MAX_PATH_EX * sizeof(char));
+                                        candidate.time = (ulong)Marshal.ReadInt64(entry, (CoreDll.MAX_PATH_EX + 4) * sizeof(char));
                                         candidates[i] = candidate;
                                     }
                                 }
@@ -299,6 +322,7 @@ namespace AntiDupl.NET.Core
         /// <summary>
         /// Returns the statistic.
         /// </summary>
+        [global::System.Diagnostics.CodeAnalysis.SuppressMessage("Design", "CA1031:DoNotCatchGeneralExceptionTypes", Justification = "Native statistics queries are best-effort and the established API reports failures by returning null.")]
         public CoreStatistic GetStatistic()
         {
             try
@@ -329,6 +353,7 @@ namespace AntiDupl.NET.Core
         /// <summary>
         /// Performs the status get operation exposed by this type.
         /// </summary>
+        [global::System.Diagnostics.CodeAnalysis.SuppressMessage("Design", "CA1031:DoNotCatchGeneralExceptionTypes", Justification = "Native status queries are best-effort and the established API reports failures by returning null.")]
         public CoreStatus StatusGet(CoreDll.ThreadType threadType, int threadId)
         {
             try
@@ -383,6 +408,7 @@ namespace AntiDupl.NET.Core
         /// <summary>
         /// Determines whether the requested action is currently available.
         /// </summary>
+        [global::System.Diagnostics.CodeAnalysis.SuppressMessage("Design", "CA1031:DoNotCatchGeneralExceptionTypes", Justification = "The native availability query is best-effort and the established API reports interop failures as false.")]
         public bool CanApply(CoreDll.ActionEnableType actionEnableType)
         {
             try 
@@ -475,6 +501,7 @@ namespace AntiDupl.NET.Core
         /// <summary>
         /// Returns the result size.
         /// </summary>
+        [global::System.Diagnostics.CodeAnalysis.SuppressMessage("Design", "CA1031:DoNotCatchGeneralExceptionTypes", Justification = "The native result-size query uses a sentinel buffer protocol and reports interop failures as zero.")]
         public uint GetResultSize()
         {
             try 
@@ -732,6 +759,7 @@ namespace AntiDupl.NET.Core
         public bool SupportsLoadBitmapLetterbox => m_dll.adLoadBitmapLetterboxW != null;
 
         /// <summary>True if the core provides the adLoadBitmapExW export (native dimensions reporting).</summary>
+        [global::System.Diagnostics.CodeAnalysis.SuppressMessage("Naming", "CA1711:IdentifiersShouldNotHaveIncorrectSuffix", Justification = "The Ex suffix mirrors the established native adLoadBitmapExW export and public managed API; renaming it would break existing callers.")]
         public bool SupportsLoadBitmapEx => m_dll.adLoadBitmapExW != null;
 
         /// <summary>True if the core provides the adLoadBitmapLetterboxMetricsW export (native metrics: blurring/blockiness).</summary>
@@ -766,6 +794,7 @@ namespace AntiDupl.NET.Core
         /// после TImage::Load, повторного чтения файла нет. Массивы pBitmap/pNative* пинятся
         /// на время P/Invoke (иначе GC может переместить сегменты во время native-вызова — AV).
         /// </summary>
+        [global::System.Diagnostics.CodeAnalysis.SuppressMessage("Naming", "CA1711:IdentifiersShouldNotHaveIncorrectSuffix", Justification = "The Ex suffix mirrors the established native adLoadBitmapExW export and public managed API; renaming it would break existing callers.")]
         public Error LoadBitmapEx(string path, AdBitmap[] pBitmap, out int nativeWidth, out int nativeHeight)
         {
             nativeWidth = 0;
@@ -855,6 +884,7 @@ namespace AntiDupl.NET.Core
             }
             set
             {
+                ArgumentNullException.ThrowIfNull(value);
                 CoreDll.adSearchOptions[] options = new CoreDll.adSearchOptions[1];
                 value.ConvertTo(ref options[0]);
                 m_dll.adOptionsSet(m_handle, CoreDll.OptionsType.Search, Marshal.UnsafeAddrOfPinnedArrayElement(options, 0));
@@ -874,6 +904,7 @@ namespace AntiDupl.NET.Core
             }
             set
             {
+                ArgumentNullException.ThrowIfNull(value);
                 CoreDll.adCompareOptions[] options = new CoreDll.adCompareOptions[1];
                 value.ConvertTo(ref options[0]);
                 m_dll.adOptionsSet(m_handle, CoreDll.OptionsType.Compare, Marshal.UnsafeAddrOfPinnedArrayElement(options, 0));
@@ -893,6 +924,7 @@ namespace AntiDupl.NET.Core
             }
             set
             {
+                ArgumentNullException.ThrowIfNull(value);
                 CoreDll.adDefectOptions[] options = new CoreDll.adDefectOptions[1];
                 value.ConvertTo(ref options[0]);
                 m_dll.adOptionsSet(m_handle, CoreDll.OptionsType.Defect, Marshal.UnsafeAddrOfPinnedArrayElement(options, 0));
@@ -912,6 +944,7 @@ namespace AntiDupl.NET.Core
             }
             set
             {
+                ArgumentNullException.ThrowIfNull(value);
                 CoreDll.adAdvancedOptions[] options = new CoreDll.adAdvancedOptions[1]; //создаем массив из одного значения
                 value.ConvertTo(ref options[0]); //конвертируем переданный класс
                 m_dll.adOptionsSet(m_handle, CoreDll.OptionsType.Advanced, Marshal.UnsafeAddrOfPinnedArrayElement(options, 0));
@@ -921,6 +954,7 @@ namespace AntiDupl.NET.Core
         /// <summary>
         /// Stores the search path value.
         /// </summary>
+        [global::System.Diagnostics.CodeAnalysis.SuppressMessage("Performance", "CA1819:PropertiesShouldNotReturnArrays", Justification = "This mutable array property is part of the established public CoreLib API; changing it would break existing consumers.")]
         public CorePathWithSubFolder[] searchPath
         {
             get
@@ -929,6 +963,7 @@ namespace AntiDupl.NET.Core
             }
             set
             {
+                ArgumentNullException.ThrowIfNull(value);
                 SetPath(CoreDll.PathType.Search, value);
             }
         }
@@ -936,6 +971,7 @@ namespace AntiDupl.NET.Core
         /// <summary>
         /// Stores the ignore path value.
         /// </summary>
+        [global::System.Diagnostics.CodeAnalysis.SuppressMessage("Performance", "CA1819:PropertiesShouldNotReturnArrays", Justification = "This mutable array property is part of the established public CoreLib API; changing it would break existing consumers.")]
         public CorePathWithSubFolder[] ignorePath
         {
             get
@@ -944,6 +980,7 @@ namespace AntiDupl.NET.Core
             }
             set
             {
+                ArgumentNullException.ThrowIfNull(value);
                 SetPath(CoreDll.PathType.Ignore, value);
             }
         }
@@ -951,6 +988,7 @@ namespace AntiDupl.NET.Core
         /// <summary>
         /// Stores the valid path value.
         /// </summary>
+        [global::System.Diagnostics.CodeAnalysis.SuppressMessage("Performance", "CA1819:PropertiesShouldNotReturnArrays", Justification = "This mutable array property is part of the established public CoreLib API; changing it would break existing consumers.")]
         public CorePathWithSubFolder[] validPath
         {
             get
@@ -959,6 +997,7 @@ namespace AntiDupl.NET.Core
             }
             set
             {
+                ArgumentNullException.ThrowIfNull(value);
                 SetPath(CoreDll.PathType.Valid, value);
             }
         }
@@ -966,6 +1005,7 @@ namespace AntiDupl.NET.Core
         /// <summary>
         /// Stores the delete path value.
         /// </summary>
+        [global::System.Diagnostics.CodeAnalysis.SuppressMessage("Performance", "CA1819:PropertiesShouldNotReturnArrays", Justification = "This mutable array property is part of the established public CoreLib API; changing it would break existing consumers.")]
         public CorePathWithSubFolder[] deletePath
         {
             get
@@ -974,6 +1014,7 @@ namespace AntiDupl.NET.Core
             }
             set
             {
+                ArgumentNullException.ThrowIfNull(value);
                 SetPath(CoreDll.PathType.Delete, value);
             }
         }
@@ -983,6 +1024,7 @@ namespace AntiDupl.NET.Core
         /// </summary>
         public string ignoreFilenameFilter
         {
+            [global::System.Diagnostics.CodeAnalysis.SuppressMessage("Design", "CA1031:DoNotCatchGeneralExceptionTypes", Justification = "The native filter getter is best-effort and returns an empty filter when the native API cannot provide a value.")]
             get
             {
                 try
@@ -1042,9 +1084,9 @@ namespace AntiDupl.NET.Core
 
         private CorePathWithSubFolder[] GetPath(CoreDll.PathType pathType)
         {
-            CorePathWithSubFolder[] pathWSF = new CorePathWithSubFolder[0];
+            CorePathWithSubFolder[] pathWSF = Array.Empty<CorePathWithSubFolder>();
             IntPtr[] size = new IntPtr[1];
-            string[] path = new string[0];
+            
             if (m_dll.adPathGetW(m_handle, pathType, new IntPtr(1), Marshal.UnsafeAddrOfPinnedArrayElement(size, 0)) ==
                             Error.OutputBufferIsTooSmall)
             {

@@ -1,4 +1,4 @@
-﻿/*
+﻿﻿/*
 * AntiDupl.NET Program (http://ermig1979.github.io/AntiDupl).
 *
 * Copyright (c) 2002-2018 Yermalayeu Ihar.
@@ -25,6 +25,7 @@ using System;
 using System.Collections.Generic;
 using System.Text;
 using System.Windows.Forms;
+using System.ComponentModel;
 
 namespace AntiDupl.NET.WinForms
 {
@@ -43,6 +44,7 @@ namespace AntiDupl.NET.WinForms
 
         public override String Text { get { return m_label.Text; } set { m_label.Text = value; } }
 
+        [DesignerSerializationVisibility(DesignerSerializationVisibility.Hidden)]
         public float Value
         {
             get { return Decimal.ToSingle(m_numericUpDown.Value); }
@@ -60,6 +62,7 @@ namespace AntiDupl.NET.WinForms
             }
         }
 
+        [DesignerSerializationVisibility(DesignerSerializationVisibility.Hidden)]
         public float Min
         {
             get { return m_min; }
@@ -73,6 +76,7 @@ namespace AntiDupl.NET.WinForms
             }
         }
 
+        [DesignerSerializationVisibility(DesignerSerializationVisibility.Hidden)]
         public float Max
         {
             get { return m_max; }
@@ -86,6 +90,7 @@ namespace AntiDupl.NET.WinForms
             }
         }
 
+        [DesignerSerializationVisibility(DesignerSerializationVisibility.Hidden)]
         public float Default
         {
             get { return m_default; }
@@ -98,7 +103,7 @@ namespace AntiDupl.NET.WinForms
         }
 
         public LabeledNumericUpDown(int decimalPlaces,
-                                    decimal increment, 
+                                    decimal increment,
                                     decimal minimum,
                                     decimal value,
                                     EventHandler valueChangedHandler)
@@ -116,7 +121,7 @@ namespace AntiDupl.NET.WinForms
             m_numericUpDown.Increment = increment;
             m_numericUpDown.Minimum = minimum;
             m_numericUpDown.Value = value;
-            m_numericUpDown.ValueChanged += new System.EventHandler(OnValueChanged); //вызов сначала внутренней функции
+            m_numericUpDown.ValueChanged += new System.EventHandler(OnValueChanged);
             Controls.Add(ThemeColors.Framed(m_numericUpDown), 0, 0);
 
             m_label = new System.Windows.Forms.Label();
@@ -127,7 +132,7 @@ namespace AntiDupl.NET.WinForms
 
         private void OnValueChanged(object sender, EventArgs e)
         {
-           float old = m_value;
+            float old = m_value;
 
             try
             {

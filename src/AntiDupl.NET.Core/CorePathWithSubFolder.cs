@@ -36,10 +36,12 @@ namespace AntiDupl.NET.Core
         /// <summary>
         /// Indicates whether the path includes its subdirectories.
         /// </summary>
+        [global::System.Diagnostics.CodeAnalysis.SuppressMessage("Design", "CA1051:DoNotDeclareVisibleInstanceFields", Justification = "Retained as public mutable fields for source and binary compatibility with the established managed API.")]
         public bool enableSubFolder;
         /// <summary>
         /// Stores the directory path.
         /// </summary>
+        [global::System.Diagnostics.CodeAnalysis.SuppressMessage("Design", "CA1051:DoNotDeclareVisibleInstanceFields", Justification = "Retained as public mutable fields for source and binary compatibility with the established managed API.")]
         public string path;
          
         /// <summary>
@@ -63,7 +65,8 @@ namespace AntiDupl.NET.Core
         /// </summary>
         public CorePathWithSubFolder(CorePathWithSubFolder pathWithSubFolder)
         {
-            enableSubFolder = pathWithSubFolder.enableSubFolder;
+            ArgumentNullException.ThrowIfNull(pathWithSubFolder);
+enableSubFolder = pathWithSubFolder.enableSubFolder;
             path = pathWithSubFolder.path;
         }
 
@@ -98,6 +101,7 @@ namespace AntiDupl.NET.Core
         /// </summary>
         public bool Equals(CorePathWithSubFolder pathWithSubFolder)
         {
+            ArgumentNullException.ThrowIfNull(pathWithSubFolder);
             return
                 enableSubFolder == pathWithSubFolder.enableSubFolder &&
                 path == pathWithSubFolder.path;

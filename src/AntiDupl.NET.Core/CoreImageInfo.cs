@@ -26,6 +26,7 @@ using System.Collections.Generic;
 using System.Text;
 using AntiDupl.NET.Core.Original;
 
+using System.Globalization;
 namespace AntiDupl.NET.Core
 {
     /// <summary>
@@ -36,51 +37,63 @@ namespace AntiDupl.NET.Core
         /// <summary>
         /// Stores the unique identifier assigned to the image by the core.
         /// </summary>
+        [global::System.Diagnostics.CodeAnalysis.SuppressMessage("Design", "CA1051:DoNotDeclareVisibleInstanceFields", Justification = "Retained as public mutable fields for source and binary compatibility with the established managed API.")]
         public ulong id;
         /// <summary>
         /// Stores the full path of the image file.
         /// </summary>
+        [global::System.Diagnostics.CodeAnalysis.SuppressMessage("Design", "CA1051:DoNotDeclareVisibleInstanceFields", Justification = "Retained as public mutable fields for source and binary compatibility with the established managed API.")]
         public string path;
         /// <summary>
         /// Stores the image file size in bytes.
         /// </summary>
+        [global::System.Diagnostics.CodeAnalysis.SuppressMessage("Design", "CA1051:DoNotDeclareVisibleInstanceFields", Justification = "Retained as public mutable fields for source and binary compatibility with the established managed API.")]
         public ulong size;
         /// <summary>
         /// Stores the file timestamp as a Windows FILETIME value.
         /// </summary>
+        [global::System.Diagnostics.CodeAnalysis.SuppressMessage("Design", "CA1051:DoNotDeclareVisibleInstanceFields", Justification = "Retained as public mutable fields for source and binary compatibility with the established managed API.")]
         public ulong time;
         /// <summary>
         /// Stores the image hash calculated by the core.
         /// </summary>
+        [global::System.Diagnostics.CodeAnalysis.SuppressMessage("Design", "CA1051:DoNotDeclareVisibleInstanceFields", Justification = "Retained as public mutable fields for source and binary compatibility with the established managed API.")]
         public uint hash;
         /// <summary>
         /// Stores the detected image format.
         /// </summary>
+        [global::System.Diagnostics.CodeAnalysis.SuppressMessage("Design", "CA1051:DoNotDeclareVisibleInstanceFields", Justification = "Retained as public mutable fields for source and binary compatibility with the established managed API.")]
         public CoreDll.ImageType type;
         /// <summary>
         /// Stores the image width in pixels.
         /// </summary>
+        [global::System.Diagnostics.CodeAnalysis.SuppressMessage("Design", "CA1051:DoNotDeclareVisibleInstanceFields", Justification = "Retained as public mutable fields for source and binary compatibility with the established managed API.")]
         public uint width;
         /// <summary>
         /// Stores the image height in pixels.
         /// </summary>
+        [global::System.Diagnostics.CodeAnalysis.SuppressMessage("Design", "CA1051:DoNotDeclareVisibleInstanceFields", Justification = "Retained as public mutable fields for source and binary compatibility with the established managed API.")]
         public uint height;
         /// <summary>
         /// Stores the blockiness measurement calculated by the core.
         /// </summary>
+        [global::System.Diagnostics.CodeAnalysis.SuppressMessage("Design", "CA1051:DoNotDeclareVisibleInstanceFields", Justification = "Retained as public mutable fields for source and binary compatibility with the established managed API.")]
         public double blockiness;
         /// <summary>
         /// Stores the blurring measurement calculated by the core.
         /// </summary>
+        [global::System.Diagnostics.CodeAnalysis.SuppressMessage("Design", "CA1051:DoNotDeclareVisibleInstanceFields", Justification = "Retained as public mutable fields for source and binary compatibility with the established managed API.")]
         public double blurring;
         /// <summary>
         /// Stores the image EXIF metadata supplied by the core.
         /// </summary>
+        [global::System.Diagnostics.CodeAnalysis.SuppressMessage("Design", "CA1051:DoNotDeclareVisibleInstanceFields", Justification = "Retained as public mutable fields for source and binary compatibility with the established managed API.")]
         public CoreDll.adImageExifW exifInfo;
         //TODO: jpegPeaks -> New feature for Net.Core from WPF branch, not jet fully implemented
         /// <summary>
         /// Stores the JPEG peak information returned by the core.
         /// </summary>
+        [global::System.Diagnostics.CodeAnalysis.SuppressMessage("Design", "CA1051:DoNotDeclareVisibleInstanceFields", Justification = "Retained as public mutable fields for source and binary compatibility with the established managed API.")]
         public uint jpegPeaks;
         /// <summary>
         /// Represents metadata and display information for an image processed by the core.
@@ -180,7 +193,7 @@ namespace AntiDupl.NET.Core
         /// </summary>
         public string GetBlockinessString()
         {
-            return blockiness.ToString("F2");
+            return blockiness.ToString("F2", CultureInfo.CurrentCulture);
         }
         
         /// <summary>
@@ -188,7 +201,7 @@ namespace AntiDupl.NET.Core
         /// </summary>
         public string GetBlurringString()
         {
-            return blurring.ToString("F2");
+            return blurring.ToString("F2", CultureInfo.CurrentCulture);
         }
 
         /// <summary>
@@ -196,7 +209,7 @@ namespace AntiDupl.NET.Core
         /// </summary>
         public string GetFileTimeString()
         {
-            return DateTime.FromFileTime((long)time).ToString();
+            return DateTime.FromFileTime((long)time).ToString(CultureInfo.CurrentCulture);
         }
 
         /// <summary>
@@ -205,7 +218,7 @@ namespace AntiDupl.NET.Core
         public string GetFileSizeString()
         {
             StringBuilder builder = new StringBuilder();
-            string str = (Math.Ceiling(size / 1024.0)).ToString();
+            string str = (Math.Ceiling(size / 1024.0)).ToString(CultureInfo.InvariantCulture);
             int start = str.Length % 3;
             switch (start)
             {
@@ -213,12 +226,12 @@ namespace AntiDupl.NET.Core
                     break;
                 case 1:
                     builder.Append(str[0]);
-                    builder.Append(" ");
+                    builder.Append(' ');
                     break;
                 case 2:
                     builder.Append(str[0]);
                     builder.Append(str[1]);
-                    builder.Append(" ");
+                    builder.Append(' ');
                     break;
             }
             for (int i = start; i < str.Length; i += 3)
@@ -226,7 +239,7 @@ namespace AntiDupl.NET.Core
                 builder.Append(str[i + 0]);
                 builder.Append(str[i + 1]);
                 builder.Append(str[i + 2]);
-                builder.Append(" ");
+                builder.Append(' ');
             }
             builder.Append("KB");
             return builder.ToString();

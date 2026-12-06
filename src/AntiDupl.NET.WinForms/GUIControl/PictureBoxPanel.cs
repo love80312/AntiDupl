@@ -28,6 +28,7 @@ using System.Windows.Forms;
 using System.Drawing;
 using System.Diagnostics;
 using System.IO;
+using System.ComponentModel;
 
 using AntiDupl.NET.Core;
 using AntiDupl.NET.Core.Original;
@@ -47,6 +48,7 @@ namespace AntiDupl.NET.WinForms
         private ImageZoomPreviewForm m_hoverZoomForm;
         private Point m_hoverPoint;
 
+        [DesignerSerializationVisibility(DesignerSerializationVisibility.Hidden)]
         public bool EnableHoverZoom
         {
             get { return m_enableHoverZoom; }
@@ -80,6 +82,7 @@ namespace AntiDupl.NET.WinForms
         private Pen penForDifferences = new Pen(new SolidBrush(Color.Red), 4);
 
         private ImagePreviewPanel.Position m_position;
+        [DesignerSerializationVisibility(DesignerSerializationVisibility.Hidden)]
         public ImagePreviewPanel.Position Position
         {
             get { return m_position; }
@@ -178,28 +181,42 @@ namespace AntiDupl.NET.WinForms
         {
             if (memoryStream != null)
             {
-                memoryStream.Close();
                 memoryStream.Dispose();
                 memoryStream = null;
             }
+
             FileInfo fileInfo = new FileInfo(path);
-            if (fileInfo.Exists)
+            if (!fileInfo.Exists)
+                return false;
+
+            try
             {
-                try
+                using (FileStream fileStream = new FileStream(
+                    fileInfo.FullName, FileMode.Open, FileAccess.Read, FileShare.Read))
                 {
-                    FileStream fileStream = new FileStream(fileInfo.FullName, FileMode.Open, FileAccess.Read);
-                    byte[] buffer = new byte[fileStream.Length];
-                    fileStream.Read(buffer, 0, buffer.Length);
-                    fileStream.Close();
-                    memoryStream = new MemoryStream(buffer);
-                    return true;
+                    if (fileStream.Length > int.MaxValue)
+                        return false;
+
+                    byte[] buffer = new byte[checked((int)fileStream.Length)];
+                    // Read() is allowed to return fewer bytes than requested.
+                    // ReadExactly prevents decoding a partially read image file.
+                    fileStream.ReadExactly(buffer);
+                    memoryStream = new MemoryStream(buffer, writable: false);
                 }
-                catch
-                {
-                    return false;
-                }
+                return true;
             }
-            return false;
+            catch (IOException)
+            {
+                return false;
+            }
+            catch (UnauthorizedAccessException)
+            {
+                return false;
+            }
+            catch (ArgumentException)
+            {
+                return false;
+            }
         }
 
 

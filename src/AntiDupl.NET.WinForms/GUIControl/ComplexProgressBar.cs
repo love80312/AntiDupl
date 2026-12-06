@@ -1,4 +1,4 @@
-﻿/*
+﻿﻿/*
 * AntiDupl.NET Program (http://ermig1979.github.io/AntiDupl).
 *
 * Copyright (c) 2002-2018 Yermalayeu Ihar.
@@ -34,6 +34,7 @@ namespace AntiDupl.NET.WinForms
     public class ComplexProgressBar : ProgressBar
     {
         private int m_firstValue = 0;
+        [DesignerSerializationVisibility(DesignerSerializationVisibility.Hidden)]
         public int FirstValue
         {
             get { return m_firstValue; }
@@ -48,6 +49,7 @@ namespace AntiDupl.NET.WinForms
         }
 
         private int m_secondValue = 0;
+        [DesignerSerializationVisibility(DesignerSerializationVisibility.Hidden)]
         public int SecondValue
         {
             get { return m_secondValue; }
@@ -61,6 +63,7 @@ namespace AntiDupl.NET.WinForms
             }
         }
 
+        [DesignerSerializationVisibility(DesignerSerializationVisibility.Hidden)]
         public Color FirstForeColor
         {
             get { return ForeColor; }
@@ -68,6 +71,7 @@ namespace AntiDupl.NET.WinForms
         }
 
         private Color m_secondForeColor = new Color();
+        [DesignerSerializationVisibility(DesignerSerializationVisibility.Hidden)]
         public Color SecondForeColor
         {
             get { return m_secondForeColor; }

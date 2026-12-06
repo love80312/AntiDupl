@@ -1,4 +1,4 @@
-/*
+﻿/*
 * AntiDupl.NET Program (http://ermig1979.github.io/AntiDupl).
 *
 * Copyright (c) 2002-2018 Yermalayeu Ihar, 2014 Borisov Dmitry.
@@ -426,19 +426,36 @@ namespace AntiDupl.NET.WinForms
         {
             if (m_options.onePath)
             {
-                FolderBrowserDialog dialog = new FolderBrowserDialog();
-                dialog.ShowNewFolderButton = false;
-                if (Directory.Exists(m_coreOptions.searchPath[0].path))
-                    dialog.SelectedPath = m_coreOptions.searchPath[0].path;
-                else
-                    dialog.SelectedPath = Application.StartupPath;
-                dialog.ShowDialog();
-                m_coreOptions.searchPath[0].path = dialog.SelectedPath;
+                CorePathWithSubFolder[] searchPath = m_coreOptions.searchPath;
+                string currentPath = searchPath != null && searchPath.Length > 0 && searchPath[0] != null &&
+                    Directory.Exists(searchPath[0].path)
+                    ? searchPath[0].path
+                    : Application.StartupPath;
+
+                FolderPicker dialog = new FolderPicker
+                {
+                    Multiselect = false,
+                    ForceFileSystem = true,
+                    InputPath = currentPath,
+                    Title = Resources.Strings.Current.CorePathsForm_Text
+                };
+
+                if (dialog.ShowDialog(m_mainForm.Handle) == true && !string.IsNullOrWhiteSpace(dialog.ResultPath))
+                {
+                    if (searchPath == null || searchPath.Length == 0)
+                        searchPath = new[] { new CorePathWithSubFolder() };
+                    searchPath[0].path = Path.TrimEndingDirectorySeparator(dialog.ResultPath);
+                    searchPath[0].enableSubFolder = true;
+                    m_coreOptions.searchPath = searchPath;
+                    m_coreOptions.Validate(m_core, m_options.onePath);
+                    m_mainForm.UpdateCaption();
+                    m_options.Change();
+                }
             }
             else
             {
                 CorePathsForm form = new CorePathsForm(m_core, m_options, m_coreOptions);
-                form.ShowDialog();
+                form.ShowDialog(m_mainForm);
             }
         }
 

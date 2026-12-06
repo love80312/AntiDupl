@@ -1,4 +1,4 @@
-﻿/*
+﻿﻿/*
 * AntiDupl.NET Program (http://ermig1979.github.io/AntiDupl).
 *
 * Copyright (c) 2002-2023 Yermalayeu Ihar.
@@ -25,6 +25,7 @@ using System;
 using System.Collections.Generic;
 using System.Text;
 using System.Windows.Forms;
+using System.ComponentModel;
 using static AntiDupl.NET.WinForms.LabeledComboBox;
 
 namespace AntiDupl.NET.WinForms
@@ -39,6 +40,7 @@ namespace AntiDupl.NET.WinForms
 
         public override String Text { get { return m_label.Text; } set { m_label.Text = value; } }
 
+        [DesignerSerializationVisibility(DesignerSerializationVisibility.Hidden)]
         public string Value
         {
             get { return m_text; }
@@ -49,6 +51,7 @@ namespace AntiDupl.NET.WinForms
             }
         }
 
+        [DesignerSerializationVisibility(DesignerSerializationVisibility.Hidden)]
         public string Default
         {
             get { return m_default; }

@@ -36,50 +36,62 @@ namespace AntiDupl.NET.Core
         /// <summary>
         /// Stores the number of folders scanned by the engine.
         /// </summary>
+        [global::System.Diagnostics.CodeAnalysis.SuppressMessage("Design", "CA1051:DoNotDeclareVisibleInstanceFields", Justification = "Retained as public mutable fields for source and binary compatibility with the established managed API.")]
         public uint scanedFolderNumber;
         /// <summary>
         /// Stores the number of image files found during the search.
         /// </summary>
+        [global::System.Diagnostics.CodeAnalysis.SuppressMessage("Design", "CA1051:DoNotDeclareVisibleInstanceFields", Justification = "Retained as public mutable fields for source and binary compatibility with the established managed API.")]
         public uint searchedImageNumber;
         /// <summary>
         /// Stores the total size of image files found during the search, in bytes.
         /// </summary>
+        [global::System.Diagnostics.CodeAnalysis.SuppressMessage("Design", "CA1051:DoNotDeclareVisibleInstanceFields", Justification = "Retained as public mutable fields for source and binary compatibility with the established managed API.")]
         public UInt64 searchedImageSize;
         /// <summary>
         /// Stores the number of images loaded for comparison.
         /// </summary>
+        [global::System.Diagnostics.CodeAnalysis.SuppressMessage("Design", "CA1051:DoNotDeclareVisibleInstanceFields", Justification = "Retained as public mutable fields for source and binary compatibility with the established managed API.")]
         public uint collectedImageNumber;
         /// <summary>
         /// Stores the number of images processed by comparison.
         /// </summary>
+        [global::System.Diagnostics.CodeAnalysis.SuppressMessage("Design", "CA1051:DoNotDeclareVisibleInstanceFields", Justification = "Retained as public mutable fields for source and binary compatibility with the established managed API.")]
         public uint comparedImageNumber;
         /// <summary>
         /// Stores the number of collection threads reported by the engine.
         /// </summary>
+        [global::System.Diagnostics.CodeAnalysis.SuppressMessage("Design", "CA1051:DoNotDeclareVisibleInstanceFields", Justification = "Retained as public mutable fields for source and binary compatibility with the established managed API.")]
         public uint collectThreadCount;
         /// <summary>
         /// Stores the number of comparison threads reported by the engine.
         /// </summary>
+        [global::System.Diagnostics.CodeAnalysis.SuppressMessage("Design", "CA1051:DoNotDeclareVisibleInstanceFields", Justification = "Retained as public mutable fields for source and binary compatibility with the established managed API.")]
         public uint compareThreadCount;
         /// <summary>
         /// Stores the number of defective images found.
         /// </summary>
+        [global::System.Diagnostics.CodeAnalysis.SuppressMessage("Design", "CA1051:DoNotDeclareVisibleInstanceFields", Justification = "Retained as public mutable fields for source and binary compatibility with the established managed API.")]
         public uint defectImageNumber;
         /// <summary>
         /// Stores the number of duplicate image pairs found.
         /// </summary>
+        [global::System.Diagnostics.CodeAnalysis.SuppressMessage("Design", "CA1051:DoNotDeclareVisibleInstanceFields", Justification = "Retained as public mutable fields for source and binary compatibility with the established managed API.")]
         public uint duplImagePairNumber;
         /// <summary>
         /// Stores the number of images renamed by an operation.
         /// </summary>
+        [global::System.Diagnostics.CodeAnalysis.SuppressMessage("Design", "CA1051:DoNotDeclareVisibleInstanceFields", Justification = "Retained as public mutable fields for source and binary compatibility with the established managed API.")]
         public uint renamedImageNumber;
         /// <summary>
         /// Stores the number of images deleted by an operation.
         /// </summary>
+        [global::System.Diagnostics.CodeAnalysis.SuppressMessage("Design", "CA1051:DoNotDeclareVisibleInstanceFields", Justification = "Retained as public mutable fields for source and binary compatibility with the established managed API.")]
         public uint deletedImageNumber;
         /// <summary>
         /// Stores the total size of deleted images, in bytes.
         /// </summary>
+        [global::System.Diagnostics.CodeAnalysis.SuppressMessage("Design", "CA1051:DoNotDeclareVisibleInstanceFields", Justification = "Retained as public mutable fields for source and binary compatibility with the established managed API.")]
         public UInt64 deletedImageSize;
         
         /// <summary>

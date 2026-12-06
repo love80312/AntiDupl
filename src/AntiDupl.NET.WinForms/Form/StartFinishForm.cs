@@ -75,7 +75,10 @@ namespace AntiDupl.NET.WinForms
 
         private void InitializeComponent()
         {
-            ClientSize = new System.Drawing.Size(360, 420);
+            // Keep the content in a scrollable viewport. An AutoSize row can
+            // be measured larger than the window after DPI scaling or locale
+            // changes, and then gets clipped when FitToWorkingArea reduces it.
+            ClientSize = new Size(500, 620);
             FormBorderStyle = FormBorderStyle.FixedDialog;
             StartPosition = FormStartPosition.CenterScreen;
             ShowInTaskbar = false;
@@ -83,31 +86,28 @@ namespace AntiDupl.NET.WinForms
             MaximizeBox = false;
             MinimizeBox = false;
             AutoScaleMode = AutoScaleMode.Dpi;
-            // Without a title or a close button the window has no title bar
-            // and an old-style light frame, until the timer sets the title.
             Text = Resources.ProductName;
 
             TableLayoutPanel mainTableLayoutPanel = InitFactory.Layout.Create(1, 2, 5);
-            mainTableLayoutPanel.RowStyles.Add(new RowStyle(SizeType.AutoSize));
+            mainTableLayoutPanel.Dock = DockStyle.Fill;
+            mainTableLayoutPanel.RowStyles.Add(new RowStyle(SizeType.Percent, 100F));
             mainTableLayoutPanel.RowStyles.Add(new RowStyle(SizeType.AutoSize));
             Controls.Add(mainTableLayoutPanel);
 
             m_aboutProgramPanel = new AboutProgramPanel(m_core);
-            m_aboutProgramPanel.Location = new Point(0, 0);
+            m_aboutProgramPanel.AutoSize = false;
+            m_aboutProgramPanel.AutoScroll = true;
             m_aboutProgramPanel.Dock = DockStyle.Fill;
+            m_aboutProgramPanel.Margin = new Padding(0);
             mainTableLayoutPanel.Controls.Add(m_aboutProgramPanel, 0, 0);
 
             m_progressBar = new ProgressBar();
-            m_progressBar.Location = new Point(0, 0);
             m_progressBar.Dock = DockStyle.Bottom;
             m_progressBar.Style = ProgressBarStyle.Continuous;
             m_progressBar.Margin = new Padding(0);
-            m_progressBar.MinimumSize = new Size(0, 18);
+            m_progressBar.MinimumSize = new Size(0, 22);
             mainTableLayoutPanel.Controls.Add(m_progressBar, 0, 1);
 
-            // The About panel contains localized copyright and component names.
-            // Measure the complete layout instead of forcing it into 330x380.
-            InitFactory.Layout.GrowToFit(this, mainTableLayoutPanel);
             FitToWorkingArea();
 
             m_timer = new System.Windows.Forms.Timer();
@@ -120,15 +120,29 @@ namespace AntiDupl.NET.WinForms
 
         private void FitToWorkingArea()
         {
-            System.Drawing.Rectangle workingArea = Screen.FromControl(this).WorkingArea;
+            Rectangle workingArea = Screen.FromControl(this).WorkingArea;
+            const int WORK_AREA_MARGIN = 16;
             int nonClientWidth = Math.Max(0, Width - ClientSize.Width);
             int nonClientHeight = Math.Max(0, Height - ClientSize.Height);
-            int maxClientWidth = Math.Max(1, workingArea.Width - nonClientWidth - 24);
-            int maxClientHeight = Math.Max(1, workingArea.Height - nonClientHeight - 24);
+            int maxClientWidth = Math.Max(320, workingArea.Width - nonClientWidth - WORK_AREA_MARGIN * 2);
+            int maxClientHeight = Math.Max(240, workingArea.Height - nonClientHeight - WORK_AREA_MARGIN * 2);
 
             ClientSize = new Size(
                 Math.Min(ClientSize.Width, maxClientWidth),
                 Math.Min(ClientSize.Height, maxClientHeight));
+
+            PerformLayout();
+            m_aboutProgramPanel.PerformLayout();
+            int contentRight = 0;
+            int contentBottom = 0;
+            foreach (Control child in m_aboutProgramPanel.Controls)
+            {
+                contentRight = Math.Max(contentRight, child.Right);
+                contentBottom = Math.Max(contentBottom, child.Bottom);
+            }
+            m_aboutProgramPanel.AutoScrollMinSize = new Size(
+                contentRight + m_aboutProgramPanel.Padding.Horizontal + 4,
+                contentBottom + m_aboutProgramPanel.Padding.Vertical + 4);
         }
 
         private void CoreStartThreadTask()
@@ -255,6 +269,7 @@ namespace AntiDupl.NET.WinForms
         private void OnFormClosed(object sender, FormClosedEventArgs e)
         {
             m_timer.Stop();
+            m_timer.Dispose();
         }
     }
 }

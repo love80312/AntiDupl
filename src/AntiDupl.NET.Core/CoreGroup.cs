@@ -37,15 +37,18 @@ namespace AntiDupl.NET.Core
         /// <summary>
         /// Stores the native identifier of this image group.
         /// </summary>
+        [global::System.Diagnostics.CodeAnalysis.SuppressMessage("Design", "CA1051:DoNotDeclareVisibleInstanceFields", Justification = "Retained as public mutable fields for source and binary compatibility with the established managed API.")]
         public int id;
         /// <summary>
         /// Contains the image records belonging to this group.
         /// </summary>
+        [global::System.Diagnostics.CodeAnalysis.SuppressMessage("Design", "CA1051:DoNotDeclareVisibleInstanceFields", Justification = "Retained as public mutable fields for source and binary compatibility with the established managed API.")]
         public CoreImageInfo[] images;
 
         /// <summary>
         /// Performs the size operation exposed by this type.
         /// </summary>
+        [global::System.Diagnostics.CodeAnalysis.SuppressMessage("Design", "CA1051:DoNotDeclareVisibleInstanceFields", Justification = "Retained as public mutable fields for source and binary compatibility with the established managed API.")]
         public Size sizeMax = new Size(0, 0);
 
         /// <summary>
@@ -53,6 +56,7 @@ namespace AntiDupl.NET.Core
         /// </summary>
         public CoreGroup(ref CoreDll.adGroup group, CoreLib core)
         {
+            ArgumentNullException.ThrowIfNull(core);
             id = group.id.ToInt32();
             images = core.GetImageInfo(id, 0, (uint)group.size);
             for (int i = 0; i < images.Length; ++i)

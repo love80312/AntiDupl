@@ -1,4 +1,4 @@
-/*
+﻿/*
 * AntiDupl.NET Program (http://ermig1979.github.io/AntiDupl).
 *
 * Copyright (c) 2002-2018 Yermalayeu Ihar.
@@ -42,61 +42,76 @@ namespace AntiDupl.NET.Core
         "Naming",
         "CA1708:IdentifiersShouldDifferByMoreThanCase",
         Justification = "The lower-camel-case option field follows the native options model; the PascalCase property is its notifying accessor.")]
+    [global::System.Diagnostics.CodeAnalysis.SuppressMessage("Naming", "CA1708:IdentifiersShouldDifferByMoreThanCase", Justification = "Lower-camel-case fields mirror native option structures; PascalCase properties are existing notifying accessors.")]
     public class CoreCompareOptions : INotifyPropertyChanged
     {
         /// <summary>
         /// Stores the check on equality value.
         /// </summary>
+        [global::System.Diagnostics.CodeAnalysis.SuppressMessage("Design", "CA1051:DoNotDeclareVisibleInstanceFields", Justification = "Retained as public mutable fields for source and binary compatibility with the established managed API.")]
         public bool checkOnEquality;
         /// <summary>
         /// Stores the transformed image value.
         /// </summary>
+        [global::System.Diagnostics.CodeAnalysis.SuppressMessage("Design", "CA1051:DoNotDeclareVisibleInstanceFields", Justification = "Retained as public mutable fields for source and binary compatibility with the established managed API.")]
         public bool transformedImage;
         /// <summary>
         /// Stores the shifted image value.
         /// </summary>
+        [global::System.Diagnostics.CodeAnalysis.SuppressMessage("Design", "CA1051:DoNotDeclareVisibleInstanceFields", Justification = "Retained as public mutable fields for source and binary compatibility with the established managed API.")]
         public bool shiftedImage;
         /// <summary>
         /// Stores the size control value.
         /// </summary>
+        [global::System.Diagnostics.CodeAnalysis.SuppressMessage("Design", "CA1051:DoNotDeclareVisibleInstanceFields", Justification = "Retained as public mutable fields for source and binary compatibility with the established managed API.")]
         public bool sizeControl;
         /// <summary>
         /// Stores the type control value.
         /// </summary>
+        [global::System.Diagnostics.CodeAnalysis.SuppressMessage("Design", "CA1051:DoNotDeclareVisibleInstanceFields", Justification = "Retained as public mutable fields for source and binary compatibility with the established managed API.")]
         public bool typeControl;
         /// <summary>
         /// Stores the ratio control value.
         /// </summary>
+        [global::System.Diagnostics.CodeAnalysis.SuppressMessage("Design", "CA1051:DoNotDeclareVisibleInstanceFields", Justification = "Retained as public mutable fields for source and binary compatibility with the established managed API.")]
         public bool ratioControl;
         /// <summary>Percent; fractions allowed. Whole numbers in settings files saved before load as they are.</summary>
+        [global::System.Diagnostics.CodeAnalysis.SuppressMessage("Design", "CA1051:DoNotDeclareVisibleInstanceFields", Justification = "Retained as public mutable fields for source and binary compatibility with the established managed API.")]
         public double thresholdDifference;
         /// <summary>
         /// Stores the minimal image size value.
         /// </summary>
+        [global::System.Diagnostics.CodeAnalysis.SuppressMessage("Design", "CA1051:DoNotDeclareVisibleInstanceFields", Justification = "Retained as public mutable fields for source and binary compatibility with the established managed API.")]
         public int minimalImageSize;
         /// <summary>
         /// Stores the maximal image size value.
         /// </summary>
+        [global::System.Diagnostics.CodeAnalysis.SuppressMessage("Design", "CA1051:DoNotDeclareVisibleInstanceFields", Justification = "Retained as public mutable fields for source and binary compatibility with the established managed API.")]
         public int maximalImageSize;
         /// <summary>
         /// Stores the compare inside one folder value.
         /// </summary>
+        [global::System.Diagnostics.CodeAnalysis.SuppressMessage("Design", "CA1051:DoNotDeclareVisibleInstanceFields", Justification = "Retained as public mutable fields for source and binary compatibility with the established managed API.")]
         public bool compareInsideOneFolder;
         /// <summary>
         /// Stores the compare inside one search path value.
         /// </summary>
+        [global::System.Diagnostics.CodeAnalysis.SuppressMessage("Design", "CA1051:DoNotDeclareVisibleInstanceFields", Justification = "Retained as public mutable fields for source and binary compatibility with the established managed API.")]
         public bool compareInsideOneSearchPath;
         /// <summary>
         /// Stores the algorithm comparing value.
         /// </summary>
+        [global::System.Diagnostics.CodeAnalysis.SuppressMessage("Design", "CA1051:DoNotDeclareVisibleInstanceFields", Justification = "Retained as public mutable fields for source and binary compatibility with the established managed API.")]
         public AlgorithmComparing algorithmComparing;
         /// <summary>On in a profile saved before the option existed.</summary>
+        [global::System.Diagnostics.CodeAnalysis.SuppressMessage("Design", "CA1051:DoNotDeclareVisibleInstanceFields", Justification = "Retained as public mutable fields for source and binary compatibility with the established managed API.")]
         public bool skipHardlinks = true;
 
         /// <summary>
         /// When enabled, only compare images whose complete filenames match,
         /// including extensions. Directory paths are ignored.
         /// </summary>
+        [global::System.Diagnostics.CodeAnalysis.SuppressMessage("Design", "CA1051:DoNotDeclareVisibleInstanceFields", Justification = "Retained as public mutable fields for source and binary compatibility with the established managed API.")]
         public bool compareSameFileName;
 
         /// <summary>
@@ -111,7 +126,8 @@ namespace AntiDupl.NET.Core
         /// </summary>
         public CoreCompareOptions(CoreCompareOptions compareOptions)
         {
-            checkOnEquality = compareOptions.checkOnEquality;
+            ArgumentNullException.ThrowIfNull(compareOptions);
+checkOnEquality = compareOptions.checkOnEquality;
             transformedImage = compareOptions.transformedImage;
             shiftedImage = compareOptions.shiftedImage;
             sizeControl = compareOptions.sizeControl;
@@ -204,6 +220,7 @@ namespace AntiDupl.NET.Core
         /// </summary>
         public bool Equals(CoreCompareOptions compareOptions)
         {
+            ArgumentNullException.ThrowIfNull(compareOptions);
             return
                 checkOnEquality == compareOptions.checkOnEquality &&
                 transformedImage == compareOptions.transformedImage &&
@@ -230,7 +247,7 @@ namespace AntiDupl.NET.Core
             set
             {
                 checkOnEquality = value;
-                NotifyPropertyChanged("CheckOnEquality");
+                NotifyPropertyChanged(nameof(CheckOnEquality));
             }
         }
 
@@ -243,7 +260,7 @@ namespace AntiDupl.NET.Core
             set
             {
                 transformedImage = value;
-                NotifyPropertyChanged("TransformedImage");
+                NotifyPropertyChanged(nameof(TransformedImage));
             }
         }
 
@@ -256,7 +273,7 @@ namespace AntiDupl.NET.Core
             set
             {
                 shiftedImage = value;
-                NotifyPropertyChanged("ShiftedImage");
+                NotifyPropertyChanged(nameof(ShiftedImage));
             }
         }
 
@@ -269,7 +286,7 @@ namespace AntiDupl.NET.Core
             set
             {
                 sizeControl = value;
-                NotifyPropertyChanged("SizeControl");
+                NotifyPropertyChanged(nameof(SizeControl));
             }
         }
 
@@ -282,7 +299,7 @@ namespace AntiDupl.NET.Core
             set
             {
                 typeControl = value;
-                NotifyPropertyChanged("TypeControl");
+                NotifyPropertyChanged(nameof(TypeControl));
             }
         }
 
@@ -295,7 +312,7 @@ namespace AntiDupl.NET.Core
             set
             {
                 ratioControl = value;
-                NotifyPropertyChanged("RatioControl");
+                NotifyPropertyChanged(nameof(RatioControl));
             }
         }
 
@@ -308,7 +325,7 @@ namespace AntiDupl.NET.Core
             set
             {
                 thresholdDifference = value;
-                NotifyPropertyChanged("ThresholdDifference");
+                NotifyPropertyChanged(nameof(ThresholdDifference));
             }
         }
 
@@ -321,7 +338,7 @@ namespace AntiDupl.NET.Core
             set
             {
                 minimalImageSize = value;
-                NotifyPropertyChanged("MinimalImageSize");
+                NotifyPropertyChanged(nameof(MinimalImageSize));
             }
         }
 
@@ -334,7 +351,7 @@ namespace AntiDupl.NET.Core
             set
             {
                 maximalImageSize = value;
-                NotifyPropertyChanged("MaximalImageSize");
+                NotifyPropertyChanged(nameof(MaximalImageSize));
             }
         }
 
@@ -347,7 +364,7 @@ namespace AntiDupl.NET.Core
             set
             {
                 compareInsideOneFolder = value;
-                NotifyPropertyChanged("CompareInsideOneFolder");
+                NotifyPropertyChanged(nameof(CompareInsideOneFolder));
             }
         }
 
@@ -360,7 +377,7 @@ namespace AntiDupl.NET.Core
             set
             {
                 compareInsideOneSearchPath = value;
-                NotifyPropertyChanged("CompareInsideOneSearchPath");
+                NotifyPropertyChanged(nameof(CompareInsideOneSearchPath));
             }
         }
 
@@ -373,7 +390,7 @@ namespace AntiDupl.NET.Core
             set
             {
                 skipHardlinks = value;
-                NotifyPropertyChanged("SkipHardlinks");
+                NotifyPropertyChanged(nameof(SkipHardlinks));
             }
         }
 
@@ -387,7 +404,7 @@ namespace AntiDupl.NET.Core
             set
             {
                 compareSameFileName = value;
-                NotifyPropertyChanged("CompareSameFileName");
+                NotifyPropertyChanged(nameof(CompareSameFileName));
             }
         }
 
@@ -400,7 +417,7 @@ namespace AntiDupl.NET.Core
             set
             {
                 algorithmComparing = value;
-                NotifyPropertyChanged("AlgorithmComparing");
+                NotifyPropertyChanged(nameof(AlgorithmComparing));
             }
         }
 

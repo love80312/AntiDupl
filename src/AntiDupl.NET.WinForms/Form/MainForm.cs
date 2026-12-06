@@ -138,6 +138,9 @@ namespace AntiDupl.NET.WinForms
             m_mainSplitContainer.Location = new System.Drawing.Point(0, 0);
 
             m_mainMenu = new MainMenu(m_core, m_options, m_coreOptions, this, m_mainSplitContainer);
+            // MenuStrip uses SystemFonts.MenuFont unless its font is set
+            // explicitly. Keep the File/Edit/View row at the larger UI size.
+            m_mainMenu.Font = InitFactory.Font.Create(12F);
 
             m_mainToolStrip = new MainToolStrip(m_core, m_options, m_coreOptions, m_mainMenu, this, m_mainSplitContainer);
 

@@ -36,38 +36,47 @@ namespace AntiDupl.NET.Core
         /// <summary>
         /// Stores the kind of result, such as an image defect or a duplicate pair.
         /// </summary>
+        [global::System.Diagnostics.CodeAnalysis.SuppressMessage("Design", "CA1051:DoNotDeclareVisibleInstanceFields", Justification = "Retained as public mutable fields for source and binary compatibility with the established managed API.")]
         public CoreDll.ResultType type;
         /// <summary>
         /// Stores the first image record associated with the result.
         /// </summary>
+        [global::System.Diagnostics.CodeAnalysis.SuppressMessage("Design", "CA1051:DoNotDeclareVisibleInstanceFields", Justification = "Retained as public mutable fields for source and binary compatibility with the established managed API.")]
         public CoreImageInfo first;
         /// <summary>
         /// Stores the second image record associated with the result.
         /// </summary>
+        [global::System.Diagnostics.CodeAnalysis.SuppressMessage("Design", "CA1051:DoNotDeclareVisibleInstanceFields", Justification = "Retained as public mutable fields for source and binary compatibility with the established managed API.")]
         public CoreImageInfo second;
         /// <summary>
         /// Stores the defect classification reported by the core.
         /// </summary>
+        [global::System.Diagnostics.CodeAnalysis.SuppressMessage("Design", "CA1051:DoNotDeclareVisibleInstanceFields", Justification = "Retained as public mutable fields for source and binary compatibility with the established managed API.")]
         public CoreDll.DefectType defect;
         /// <summary>
         /// Stores the image difference value reported by the comparison engine.
         /// </summary>
+        [global::System.Diagnostics.CodeAnalysis.SuppressMessage("Design", "CA1051:DoNotDeclareVisibleInstanceFields", Justification = "Retained as public mutable fields for source and binary compatibility with the established managed API.")]
         public double difference;
         /// <summary>
         /// Stores the transformation relating the compared images.
         /// </summary>
+        [global::System.Diagnostics.CodeAnalysis.SuppressMessage("Design", "CA1051:DoNotDeclareVisibleInstanceFields", Justification = "Retained as public mutable fields for source and binary compatibility with the established managed API.")]
         public CoreDll.TransformType transform;
         /// <summary>
         /// Stores the identifier of the result group.
         /// </summary>
+        [global::System.Diagnostics.CodeAnalysis.SuppressMessage("Design", "CA1051:DoNotDeclareVisibleInstanceFields", Justification = "Retained as public mutable fields for source and binary compatibility with the established managed API.")]
         public int group;
         /// <summary>
         /// Stores the number of images in the result group.
         /// </summary>
+        [global::System.Diagnostics.CodeAnalysis.SuppressMessage("Design", "CA1051:DoNotDeclareVisibleInstanceFields", Justification = "Retained as public mutable fields for source and binary compatibility with the established managed API.")]
         public int groupSize;
         /// <summary>
         /// Stores the suggested action associated with the result.
         /// </summary>
+        [global::System.Diagnostics.CodeAnalysis.SuppressMessage("Design", "CA1051:DoNotDeclareVisibleInstanceFields", Justification = "Retained as public mutable fields for source and binary compatibility with the established managed API.")]
         public CoreDll.HintType hint;
 
         /// <summary>
@@ -75,6 +84,7 @@ namespace AntiDupl.NET.Core
         /// </summary>
         public CoreResult(ref CoreDll.adResultW result)
         {
+            ArgumentNullException.ThrowIfNull(result);
             type = result.type;
             first = new CoreImageInfo(ref result.first);
             second = new CoreImageInfo(ref result.second);

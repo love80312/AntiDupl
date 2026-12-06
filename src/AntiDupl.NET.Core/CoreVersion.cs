@@ -25,6 +25,7 @@ using System;
 using System.Collections.Generic;
 using System.Text;
 
+using System.Globalization;
 namespace AntiDupl.NET.Core
 {
     /// <summary>
@@ -35,18 +36,22 @@ namespace AntiDupl.NET.Core
         /// <summary>
         /// Stores the major version number.
         /// </summary>
+        [global::System.Diagnostics.CodeAnalysis.SuppressMessage("Design", "CA1051:DoNotDeclareVisibleInstanceFields", Justification = "Retained as public mutable fields for source and binary compatibility with the established managed API.")]
         public Int32 major;
         /// <summary>
         /// Stores the minor version number.
         /// </summary>
+        [global::System.Diagnostics.CodeAnalysis.SuppressMessage("Design", "CA1051:DoNotDeclareVisibleInstanceFields", Justification = "Retained as public mutable fields for source and binary compatibility with the established managed API.")]
         public Int32 minor;
         /// <summary>
         /// Stores the release version number.
         /// </summary>
+        [global::System.Diagnostics.CodeAnalysis.SuppressMessage("Design", "CA1051:DoNotDeclareVisibleInstanceFields", Justification = "Retained as public mutable fields for source and binary compatibility with the established managed API.")]
         public Int32 release;
         /// <summary>
         /// Stores the revision version number.
         /// </summary>
+        [global::System.Diagnostics.CodeAnalysis.SuppressMessage("Design", "CA1051:DoNotDeclareVisibleInstanceFields", Justification = "Retained as public mutable fields for source and binary compatibility with the established managed API.")]
         public Int32 revision;
 
         /// <summary>
@@ -54,11 +59,12 @@ namespace AntiDupl.NET.Core
         /// </summary>
         public CoreVersion(sbyte[] buffer)
         {
+            ArgumentNullException.ThrowIfNull(buffer);
             string[] versions = Parse(buffer).Split('.');
-            major = versions.Length > 0 ? Convert.ToInt32(versions[0]) : -1;
-            minor = versions.Length > 1 ? Convert.ToInt32(versions[1]) : -1;
-            release = versions.Length > 2 ? Convert.ToInt32(versions[2]) : -1;
-            revision = versions.Length > 3 ? Convert.ToInt32(versions[3]) : -1;
+            major = versions.Length > 0 ? Convert.ToInt32(versions[0], CultureInfo.InvariantCulture) : -1;
+            minor = versions.Length > 1 ? Convert.ToInt32(versions[1], CultureInfo.InvariantCulture) : -1;
+            release = versions.Length > 2 ? Convert.ToInt32(versions[2], CultureInfo.InvariantCulture) : -1;
+            revision = versions.Length > 3 ? Convert.ToInt32(versions[3], CultureInfo.InvariantCulture) : -1;
         }
         
         /// <summary>
@@ -70,33 +76,33 @@ namespace AntiDupl.NET.Core
             bool already = false;
             if (major >= 0)
             {
-                builder.Append(major.ToString());
+                builder.Append(major);
                 already = true;
             }
             if (minor >= 0)
             {
                 if(already)
-                    builder.Append(".");
-                builder.Append(minor.ToString());
+                    builder.Append('.');
+                builder.Append(minor);
                 already = true;
             }
             if (release >= 0)
             {
                 if (already)
-                    builder.Append(".");
-                builder.Append(release.ToString());
+                    builder.Append('.');
+                builder.Append(release);
                 already = true;
             }
             if(revision >= 0)
             {
                 if (already)
-                    builder.Append(".");
-                builder.Append(revision.ToString());
+                    builder.Append('.');
+                builder.Append(revision);
             }
             return builder.ToString();
         }
 
-        private string Parse(sbyte[] buffer)
+        private static string Parse(sbyte[] buffer)
         {
             StringBuilder builder = new StringBuilder();
             for (int i = 0; i < buffer.Length; ++i)

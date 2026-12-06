@@ -3,6 +3,7 @@
     /// <summary>
     /// Specifies the error values used by the native API.
     /// </summary>
+    [global::System.Diagnostics.CodeAnalysis.SuppressMessage("Naming", "CA1716:IdentifiersShouldNotMatchKeywords", Justification = "Error is the established public API name; renaming the enum would break existing consumers.")]
     public enum Error
     {
         /// <summary>

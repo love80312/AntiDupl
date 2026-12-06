@@ -32,31 +32,38 @@ namespace AntiDupl.NET.Core
     /// <summary>
     /// Represents the core defect options type.
     /// </summary>
+    [global::System.Diagnostics.CodeAnalysis.SuppressMessage("Naming", "CA1708:IdentifiersShouldDifferByMoreThanCase", Justification = "Lower-camel-case fields mirror native option structures; PascalCase properties are existing notifying accessors.")]
     public class CoreDefectOptions : INotifyPropertyChanged
     {
         /// <summary>
         /// Stores the check on defect value.
         /// </summary>
+        [global::System.Diagnostics.CodeAnalysis.SuppressMessage("Design", "CA1051:DoNotDeclareVisibleInstanceFields", Justification = "Retained as public mutable fields for source and binary compatibility with the established managed API.")]
         public bool checkOnDefect;
         /// <summary>
         /// Stores the check on blockiness value.
         /// </summary>
+        [global::System.Diagnostics.CodeAnalysis.SuppressMessage("Design", "CA1051:DoNotDeclareVisibleInstanceFields", Justification = "Retained as public mutable fields for source and binary compatibility with the established managed API.")]
         public bool checkOnBlockiness;
         /// <summary>
         /// Stores the blockiness threshold value.
         /// </summary>
+        [global::System.Diagnostics.CodeAnalysis.SuppressMessage("Design", "CA1051:DoNotDeclareVisibleInstanceFields", Justification = "Retained as public mutable fields for source and binary compatibility with the established managed API.")]
         public int blockinessThreshold;
         /// <summary>
         /// Stores the check on blockiness only not jpeg value.
         /// </summary>
+        [global::System.Diagnostics.CodeAnalysis.SuppressMessage("Design", "CA1051:DoNotDeclareVisibleInstanceFields", Justification = "Retained as public mutable fields for source and binary compatibility with the established managed API.")]
         public bool checkOnBlockinessOnlyNotJpeg;
         /// <summary>
         /// Stores the check on blurring value.
         /// </summary>
+        [global::System.Diagnostics.CodeAnalysis.SuppressMessage("Design", "CA1051:DoNotDeclareVisibleInstanceFields", Justification = "Retained as public mutable fields for source and binary compatibility with the established managed API.")]
         public bool checkOnBlurring;
         /// <summary>
         /// Stores the blurring threshold value.
         /// </summary>
+        [global::System.Diagnostics.CodeAnalysis.SuppressMessage("Design", "CA1051:DoNotDeclareVisibleInstanceFields", Justification = "Retained as public mutable fields for source and binary compatibility with the established managed API.")]
         public int blurringThreshold;
 
         /// <summary>
@@ -71,7 +78,8 @@ namespace AntiDupl.NET.Core
         /// </summary>
         public CoreDefectOptions(CoreDefectOptions defectOptions)
         {
-            checkOnDefect = defectOptions.checkOnDefect;
+            ArgumentNullException.ThrowIfNull(defectOptions);
+checkOnDefect = defectOptions.checkOnDefect;
             checkOnBlockiness = defectOptions.checkOnBlockiness;
             blockinessThreshold = defectOptions.blockinessThreshold;
 			checkOnBlockinessOnlyNotJpeg = defectOptions.checkOnBlockinessOnlyNotJpeg;
@@ -118,6 +126,7 @@ namespace AntiDupl.NET.Core
         /// </summary>
         public bool Equals(CoreDefectOptions defectOptions)
         {
+            ArgumentNullException.ThrowIfNull(defectOptions);
             return
                 checkOnDefect == defectOptions.checkOnDefect &&
                 checkOnBlockiness == defectOptions.checkOnBlockiness &&
@@ -136,7 +145,7 @@ namespace AntiDupl.NET.Core
             set
             {
                 checkOnDefect = value;
-                NotifyPropertyChanged("CheckOnDefect");
+                NotifyPropertyChanged(nameof(CheckOnDefect));
             }
         }
 
@@ -149,7 +158,7 @@ namespace AntiDupl.NET.Core
             set
             {
                 checkOnBlockiness = value;
-                NotifyPropertyChanged("CheckOnBlockiness");
+                NotifyPropertyChanged(nameof(CheckOnBlockiness));
             }
         }
 
@@ -162,7 +171,7 @@ namespace AntiDupl.NET.Core
             set
             {
                 blockinessThreshold = value;
-                NotifyPropertyChanged("BlockinessThreshold");
+                NotifyPropertyChanged(nameof(BlockinessThreshold));
             }
         }
 
@@ -175,7 +184,7 @@ namespace AntiDupl.NET.Core
             set
             {
                 checkOnBlockinessOnlyNotJpeg = value;
-                NotifyPropertyChanged("CheckOnBlockinessOnlyNotJpeg");
+                NotifyPropertyChanged(nameof(CheckOnBlockinessOnlyNotJpeg));
             }
         }
 
@@ -188,7 +197,7 @@ namespace AntiDupl.NET.Core
             set
             {
                 checkOnBlurring = value;
-                NotifyPropertyChanged("CheckOnBlurring");
+                NotifyPropertyChanged(nameof(CheckOnBlurring));
             }
         }
 
@@ -201,7 +210,7 @@ namespace AntiDupl.NET.Core
             set
             {
                 blurringThreshold = value;
-                NotifyPropertyChanged("BlurringThreshold");
+                NotifyPropertyChanged(nameof(BlurringThreshold));
             }
         }
 

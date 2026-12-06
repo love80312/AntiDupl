@@ -8,6 +8,7 @@ namespace AntiDupl.NET.Core.Original
     /// Represents the native ad bitmap data structure for interoperation with AntiDupl.dll.
     /// </summary>
     [StructLayout(LayoutKind.Sequential)]
+    [global::System.Diagnostics.CodeAnalysis.SuppressMessage("Performance", "CA1815:OverrideEqualsAndOperatorEqualsOnValueTypes", Justification = "AdBitmap is a raw native pixel-buffer descriptor; equality is not part of its interop contract.")]
     public struct AdBitmap
     {
         /// <summary>

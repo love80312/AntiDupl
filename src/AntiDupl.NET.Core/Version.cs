@@ -28,6 +28,7 @@ using System.IO;
 using System.Xml;
 using System.Xml.Serialization;
 
+using System.Globalization;
 namespace AntiDupl.NET.Core
 {
     /// <summary>
@@ -38,14 +39,17 @@ namespace AntiDupl.NET.Core
         /// <summary>
         /// Stores the major value.
         /// </summary>
+        [global::System.Diagnostics.CodeAnalysis.SuppressMessage("Design", "CA1051:DoNotDeclareVisibleInstanceFields", Justification = "Retained as public mutable fields for source and binary compatibility with the established managed API.")]
         public int major;
         /// <summary>
         /// Stores the minor value.
         /// </summary>
+        [global::System.Diagnostics.CodeAnalysis.SuppressMessage("Design", "CA1051:DoNotDeclareVisibleInstanceFields", Justification = "Retained as public mutable fields for source and binary compatibility with the established managed API.")]
         public int minor;
         /// <summary>
         /// Stores the release value.
         /// </summary>
+        [global::System.Diagnostics.CodeAnalysis.SuppressMessage("Design", "CA1051:DoNotDeclareVisibleInstanceFields", Justification = "Retained as public mutable fields for source and binary compatibility with the established managed API.")]
         public int release;
 
         /// <summary>
@@ -54,9 +58,9 @@ namespace AntiDupl.NET.Core
         public Version()
         {
             string[] versions = External.Version.Split('.');
-            major = Convert.ToInt32(versions[0]);
-            minor = Convert.ToInt32(versions[1]);
-            release = Convert.ToInt32(versions[2]);
+            major = Convert.ToInt32(versions[0], CultureInfo.InvariantCulture);
+            minor = Convert.ToInt32(versions[1], CultureInfo.InvariantCulture);
+            release = Convert.ToInt32(versions[2], CultureInfo.InvariantCulture);
         }
 
         /// <summary>
@@ -66,11 +70,19 @@ namespace AntiDupl.NET.Core
         {
             try
             {
+                ArgumentNullException.ThrowIfNull(stream);
                 XmlSerializer xmlSerializer = new XmlSerializer(typeof(Version));
-                Version version = (Version)xmlSerializer.Deserialize(stream);
-                return version;
+                XmlReaderSettings settings = new XmlReaderSettings
+                {
+                    DtdProcessing = DtdProcessing.Prohibit,
+                    XmlResolver = null,
+                    CloseInput = false
+                };
+                using XmlReader reader = XmlReader.Create(stream, settings);
+                return xmlSerializer.Deserialize(reader) as Version;
             }
-            catch
+            catch (Exception ex) when (ex is InvalidOperationException || ex is XmlException ||
+                ex is IOException || ex is ArgumentException || ex is NotSupportedException)
             {
                 return null;
             }
@@ -83,12 +95,14 @@ namespace AntiDupl.NET.Core
         {
             try
             {
-                TextWriter writer = new StreamWriter(fileName);
+                using TextWriter writer = new StreamWriter(fileName);
                 XmlSerializer xmlSerializer = new XmlSerializer(typeof(Version));
                 xmlSerializer.Serialize(writer, this);
             }
-            catch
+            catch (Exception ex) when (ex is IOException || ex is UnauthorizedAccessException ||
+                ex is ArgumentException || ex is InvalidOperationException || ex is NotSupportedException)
             {
+                // Saving a profile version is best-effort; the caller retains the in-memory value.
             }
         }
 
@@ -98,11 +112,11 @@ namespace AntiDupl.NET.Core
         public override string ToString()
         {
             StringBuilder builder = new StringBuilder();
-            builder.Append(major.ToString());
-            builder.Append(".");
-            builder.Append(minor.ToString());
-            builder.Append(".");
-            builder.Append(release.ToString());
+            builder.Append(major);
+            builder.Append('.');
+            builder.Append(minor);
+            builder.Append('.');
+            builder.Append(release);
             return builder.ToString();
         }
 
@@ -111,6 +125,8 @@ namespace AntiDupl.NET.Core
         /// </summary>
         static public int Compare(Version v1, Version v2)
         {
+            ArgumentNullException.ThrowIfNull(v1);
+            ArgumentNullException.ThrowIfNull(v2);
             if (v1.major == v2.major)
             {
                 if (v1.minor == v2.minor)
@@ -129,6 +145,7 @@ namespace AntiDupl.NET.Core
         /// </summary>
         static public bool Compatible(CoreVersion coreVersion)
         {
+            ArgumentNullException.ThrowIfNull(coreVersion);
             Version version = new Version();
             return
                 version.major == coreVersion.major &&

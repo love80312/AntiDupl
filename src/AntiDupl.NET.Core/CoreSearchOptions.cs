@@ -33,6 +33,7 @@ namespace AntiDupl.NET.Core
     /// <summary>
     /// Represents the core search options type.
     /// </summary>
+    [global::System.Diagnostics.CodeAnalysis.SuppressMessage("Naming", "CA1708:IdentifiersShouldDifferByMoreThanCase", Justification = "Lower-camel-case fields mirror native option structures; PascalCase properties are existing notifying accessors.")]
     public class CoreSearchOptions : INotifyPropertyChanged
     {
         private static string[] s_jpegExtensions = {"JPEG", "JFIF", "JPG", "JPE", "JIFF", "JIF", "J", "JNG", "JFF"};
@@ -56,82 +57,102 @@ namespace AntiDupl.NET.Core
         /// <summary>
         /// Stores the sub folders value.
         /// </summary>
+        [global::System.Diagnostics.CodeAnalysis.SuppressMessage("Design", "CA1051:DoNotDeclareVisibleInstanceFields", Justification = "Retained as public mutable fields for source and binary compatibility with the established managed API.")]
         public bool subFolders;
         /// <summary>
         /// Stores the system value.
         /// </summary>
+        [global::System.Diagnostics.CodeAnalysis.SuppressMessage("Design", "CA1051:DoNotDeclareVisibleInstanceFields", Justification = "Retained as public mutable fields for source and binary compatibility with the established managed API.")]
         public bool system;
         /// <summary>
         /// Stores the hidden value.
         /// </summary>
+        [global::System.Diagnostics.CodeAnalysis.SuppressMessage("Design", "CA1051:DoNotDeclareVisibleInstanceFields", Justification = "Retained as public mutable fields for source and binary compatibility with the established managed API.")]
         public bool hidden;
         /// <summary>
         /// Stores the jpeg value.
         /// </summary>
+        [global::System.Diagnostics.CodeAnalysis.SuppressMessage("Design", "CA1051:DoNotDeclareVisibleInstanceFields", Justification = "Retained as public mutable fields for source and binary compatibility with the established managed API.")]
         public bool JPEG;
         /// <summary>
         /// Stores the bmp value.
         /// </summary>
+        [global::System.Diagnostics.CodeAnalysis.SuppressMessage("Design", "CA1051:DoNotDeclareVisibleInstanceFields", Justification = "Retained as public mutable fields for source and binary compatibility with the established managed API.")]
         public bool BMP;
         /// <summary>
         /// Stores the gif value.
         /// </summary>
+        [global::System.Diagnostics.CodeAnalysis.SuppressMessage("Design", "CA1051:DoNotDeclareVisibleInstanceFields", Justification = "Retained as public mutable fields for source and binary compatibility with the established managed API.")]
         public bool GIF;
         /// <summary>
         /// Stores the png value.
         /// </summary>
+        [global::System.Diagnostics.CodeAnalysis.SuppressMessage("Design", "CA1051:DoNotDeclareVisibleInstanceFields", Justification = "Retained as public mutable fields for source and binary compatibility with the established managed API.")]
         public bool PNG;
         /// <summary>
         /// Stores the tiff value.
         /// </summary>
+        [global::System.Diagnostics.CodeAnalysis.SuppressMessage("Design", "CA1051:DoNotDeclareVisibleInstanceFields", Justification = "Retained as public mutable fields for source and binary compatibility with the established managed API.")]
         public bool TIFF;
         /// <summary>
         /// Stores the emf value.
         /// </summary>
+        [global::System.Diagnostics.CodeAnalysis.SuppressMessage("Design", "CA1051:DoNotDeclareVisibleInstanceFields", Justification = "Retained as public mutable fields for source and binary compatibility with the established managed API.")]
         public bool EMF;
         /// <summary>
         /// Stores the wmf value.
         /// </summary>
+        [global::System.Diagnostics.CodeAnalysis.SuppressMessage("Design", "CA1051:DoNotDeclareVisibleInstanceFields", Justification = "Retained as public mutable fields for source and binary compatibility with the established managed API.")]
         public bool WMF;
         /// <summary>
         /// Stores the exif value.
         /// </summary>
+        [global::System.Diagnostics.CodeAnalysis.SuppressMessage("Design", "CA1051:DoNotDeclareVisibleInstanceFields", Justification = "Retained as public mutable fields for source and binary compatibility with the established managed API.")]
         public bool EXIF;
         /// <summary>
         /// Stores the icon value.
         /// </summary>
+        [global::System.Diagnostics.CodeAnalysis.SuppressMessage("Design", "CA1051:DoNotDeclareVisibleInstanceFields", Justification = "Retained as public mutable fields for source and binary compatibility with the established managed API.")]
         public bool ICON;
         /// <summary>
         /// Stores the jp2 value.
         /// </summary>
+        [global::System.Diagnostics.CodeAnalysis.SuppressMessage("Design", "CA1051:DoNotDeclareVisibleInstanceFields", Justification = "Retained as public mutable fields for source and binary compatibility with the established managed API.")]
         public bool JP2;
         /// <summary>
         /// Stores the psd value.
         /// </summary>
+        [global::System.Diagnostics.CodeAnalysis.SuppressMessage("Design", "CA1051:DoNotDeclareVisibleInstanceFields", Justification = "Retained as public mutable fields for source and binary compatibility with the established managed API.")]
         public bool PSD;
         /// <summary>
         /// Stores the dds value.
         /// </summary>
+        [global::System.Diagnostics.CodeAnalysis.SuppressMessage("Design", "CA1051:DoNotDeclareVisibleInstanceFields", Justification = "Retained as public mutable fields for source and binary compatibility with the established managed API.")]
         public bool DDS;
         /// <summary>
         /// Stores the tga value.
         /// </summary>
+        [global::System.Diagnostics.CodeAnalysis.SuppressMessage("Design", "CA1051:DoNotDeclareVisibleInstanceFields", Justification = "Retained as public mutable fields for source and binary compatibility with the established managed API.")]
         public bool TGA;
         /// <summary>
         /// Stores the webp value.
         /// </summary>
+        [global::System.Diagnostics.CodeAnalysis.SuppressMessage("Design", "CA1051:DoNotDeclareVisibleInstanceFields", Justification = "Retained as public mutable fields for source and binary compatibility with the established managed API.")]
         public bool WEBP;
         /// <summary>
         /// Stores the heif value.
         /// </summary>
+        [global::System.Diagnostics.CodeAnalysis.SuppressMessage("Design", "CA1051:DoNotDeclareVisibleInstanceFields", Justification = "Retained as public mutable fields for source and binary compatibility with the established managed API.")]
         public bool HEIF;
         /// <summary>
         /// Stores the avif value.
         /// </summary>
+        [global::System.Diagnostics.CodeAnalysis.SuppressMessage("Design", "CA1051:DoNotDeclareVisibleInstanceFields", Justification = "Retained as public mutable fields for source and binary compatibility with the established managed API.")]
         public bool AVIF;
         /// <summary>
         /// Stores the jxl value.
         /// </summary>
+        [global::System.Diagnostics.CodeAnalysis.SuppressMessage("Design", "CA1051:DoNotDeclareVisibleInstanceFields", Justification = "Retained as public mutable fields for source and binary compatibility with the established managed API.")]
         public bool JXL;
 
         /// <summary>
@@ -146,7 +167,8 @@ namespace AntiDupl.NET.Core
         /// </summary>
         public CoreSearchOptions(CoreSearchOptions searchOptions)
         {
-            system = searchOptions.system;
+            ArgumentNullException.ThrowIfNull(searchOptions);
+system = searchOptions.system;
             hidden = searchOptions.hidden;
             JPEG = searchOptions.JPEG;
             BMP = searchOptions.BMP;
@@ -232,6 +254,7 @@ namespace AntiDupl.NET.Core
         /// </summary>
         public bool Equals(CoreSearchOptions searchOptions)
         {
+            ArgumentNullException.ThrowIfNull(searchOptions);
             return
                 system == searchOptions.system &&
                 hidden == searchOptions.hidden &&
@@ -274,7 +297,9 @@ namespace AntiDupl.NET.Core
                 extensions.AddRange(s_emfExtensions);
             if(WMF)
                 extensions.AddRange(s_wmfExtensions);
-            if(ICON)
+            if (EXIF)
+                extensions.AddRange(s_exifExtensions);
+            if (ICON)
                 extensions.AddRange(s_iconExtensions);
             if(JP2)
                 extensions.AddRange(s_jp2Extensions);
@@ -304,7 +329,7 @@ namespace AntiDupl.NET.Core
             set
             {
                 system = value;
-                NotifyPropertyChanged("System");
+                NotifyPropertyChanged(nameof(System));
             }
         }
 
@@ -317,7 +342,7 @@ namespace AntiDupl.NET.Core
             set
             {
                 hidden = value;
-                NotifyPropertyChanged("Hidden");
+                NotifyPropertyChanged(nameof(Hidden));
             }
         }
 
