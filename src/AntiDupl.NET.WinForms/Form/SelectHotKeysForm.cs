@@ -3,20 +3,20 @@
 *
 * Copyright (c) 2002-2018 Yermalayeu Ihar.
 *
-* Permission is hereby granted, free of charge, to any person obtaining a copy 
+* Permission is hereby granted, free of charge, to any person obtaining a copy
 * of this software and associated documentation files (the "Software"), to deal
 * in the Software without restriction, including without limitation the rights
-* to use, copy, modify, merge, publish, distribute, sublicense, and/or sell 
-* copies of the Software, and to permit persons to whom the Software is 
+* to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
+* copies of the Software, and to permit persons to whom the Software is
 * furnished to do so, subject to the following conditions:
 *
-* The above copyright notice and this permission notice shall be included in 
+* The above copyright notice and this permission notice shall be included in
 * all copies or substantial portions of the Software.
 *
-* THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR 
-* IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY, 
-* FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE 
-* AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER 
+* THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
+* IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
+* FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
+* AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
 * LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
 * OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 * SOFTWARE.
@@ -64,12 +64,14 @@ namespace AntiDupl.NET.WinForms
 
         private void InitializeComponents()
         {
-            ClientSize = new System.Drawing.Size(450, 372);
-            FormBorderStyle = FormBorderStyle.FixedDialog;
+            ClientSize = new System.Drawing.Size(720, 500);
+            FormBorderStyle = FormBorderStyle.Sizable;
             StartPosition = FormStartPosition.CenterScreen;
             ShowInTaskbar = false;
             MaximizeBox = false;
             MinimizeBox = false;
+            AutoScaleMode = AutoScaleMode.Dpi;
+            MinimumSize = new Size(560, 420);
 
             Resources.Help.Bind(this, Resources.Help.HotKeys);
 
@@ -77,49 +79,55 @@ namespace AntiDupl.NET.WinForms
             m_toolTip.ShowAlways = true;
 
             TableLayoutPanel mainTableLayoutPanel = InitFactory.Layout.Create(1, 2, 5);
-            mainTableLayoutPanel.RowStyles.Add(new RowStyle(SizeType.Percent, 80F));
-            mainTableLayoutPanel.RowStyles.Add(new RowStyle(SizeType.Percent, 20F));
+            mainTableLayoutPanel.RowStyles.Add(new RowStyle(SizeType.Percent, 100F));
+            mainTableLayoutPanel.RowStyles.Add(new RowStyle(SizeType.AutoSize));
             Controls.Add(mainTableLayoutPanel);
 
+            // Keep the action list scrollable on short displays. Its rows size
+            // to the actual font and localized caption instead of 24 fixed px.
+            Panel hotKeysPanel = new Panel();
+            hotKeysPanel.Dock = DockStyle.Fill;
+            hotKeysPanel.AutoScroll = true;
+            hotKeysPanel.Margin = new Padding(0);
+            mainTableLayoutPanel.Controls.Add(hotKeysPanel, 0, 0);
+
             TableLayoutPanel hotKeysTableLayoutPanel = InitFactory.Layout.Create(4, m_newHotKeyOptions.keys.Length, 5);
+            hotKeysTableLayoutPanel.AutoSize = true;
+            hotKeysTableLayoutPanel.AutoSizeMode = AutoSizeMode.GrowAndShrink;
+            hotKeysTableLayoutPanel.Dock = DockStyle.Top;
             hotKeysTableLayoutPanel.CellBorderStyle = TableLayoutPanelCellBorderStyle.Inset;
             hotKeysTableLayoutPanel.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 8F));
             hotKeysTableLayoutPanel.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 66F));
             hotKeysTableLayoutPanel.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 6F));
             hotKeysTableLayoutPanel.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 20F));
-            // Ensure consistent per-row height to avoid taller rows
             for (int r = 0; r < m_newHotKeyOptions.keys.Length; r++)
-            {
-                if (hotKeysTableLayoutPanel.RowStyles.Count <= r)
-                    hotKeysTableLayoutPanel.RowStyles.Add(new RowStyle(SizeType.Absolute, 24F));
-                else
-                {
-                    hotKeysTableLayoutPanel.RowStyles[r].SizeType = SizeType.Absolute;
-                    hotKeysTableLayoutPanel.RowStyles[r].Height = 24F;
-                }
-            }
-            mainTableLayoutPanel.Controls.Add(hotKeysTableLayoutPanel, 0, 0);
-            
+                hotKeysTableLayoutPanel.RowStyles.Add(new RowStyle(SizeType.AutoSize));
+            hotKeysPanel.Controls.Add(hotKeysTableLayoutPanel);
+
             m_hotKeyItems = new HotKeyItem[m_newHotKeyOptions.keys.Length];
-            for(int i = 0; i < m_hotKeyItems.Length; i++)
+            for (int i = 0; i < m_hotKeyItems.Length; i++)
             {
                 HotKeyItem item = new HotKeyItem();
                 item.icon = new PictureBox();
                 item.icon.Location = new System.Drawing.Point(0, 0);
-                item.icon.Size = new System.Drawing.Size(20, 20);
+                item.icon.Size = new System.Drawing.Size(24, 24);
                 item.icon.SizeMode = PictureBoxSizeMode.Zoom;
+                item.icon.Margin = new Padding(3);
                 hotKeysTableLayoutPanel.Controls.Add(item.icon, 0, i);
 
                 item.text = new Label();
                 item.text.Location = new System.Drawing.Point(0, 0);
                 item.text.Dock = DockStyle.Fill;
-                item.text.TextAlign = System.Drawing.ContentAlignment.MiddleCenter;
+                item.text.AutoSize = true;
+                item.text.TextAlign = System.Drawing.ContentAlignment.MiddleLeft;
+                item.text.Padding = new Padding(5, 2, 5, 2);
                 hotKeysTableLayoutPanel.Controls.Add(item.text, 1, i);
-                
+
                 item.ckeck = new ThemedCheckBox();
                 item.ckeck.Location = new System.Drawing.Point(0, 0);
-                item.ckeck.Size = new System.Drawing.Size(20, 20);
+                item.ckeck.Size = new System.Drawing.Size(22, 22);
                 item.ckeck.Dock = DockStyle.Fill;
+                item.ckeck.Margin = new Padding(3);
                 item.ckeck.Tag = i;
                 item.ckeck.Click += new EventHandler(OnCheckBoxClick);
                 hotKeysTableLayoutPanel.Controls.Add(item.ckeck, 2, i);
@@ -129,38 +137,47 @@ namespace AntiDupl.NET.WinForms
                 item.edit.Dock = DockStyle.Fill;
                 item.edit.ReadOnly = true;
                 item.edit.Multiline = false;
+                item.edit.Margin = new Padding(3);
                 item.edit.KeyDown += new KeyEventHandler(OnTextBoxKeyDown);
                 item.edit.Tag = i;
                 hotKeysTableLayoutPanel.Controls.Add(ThemeColors.Framed(item.edit), 3, i);
-                
+
                 m_hotKeyItems[i] = item;
             }
 
             InitializeIcons();
 
             TableLayoutPanel buttonsTableLayoutPanel = InitFactory.Layout.Create(4, 1);
-            buttonsTableLayoutPanel.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 30F));
-            buttonsTableLayoutPanel.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 20F));
-            buttonsTableLayoutPanel.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 20F));
-            buttonsTableLayoutPanel.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 30F));
+            buttonsTableLayoutPanel.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 100F));
+            buttonsTableLayoutPanel.ColumnStyles.Add(new ColumnStyle(SizeType.AutoSize));
+            buttonsTableLayoutPanel.ColumnStyles.Add(new ColumnStyle(SizeType.AutoSize));
+            buttonsTableLayoutPanel.ColumnStyles.Add(new ColumnStyle(SizeType.AutoSize));
             mainTableLayoutPanel.Controls.Add(buttonsTableLayoutPanel, 0, 1);
 
             m_okButton = new Button();
+            m_okButton.AutoSize = true;
+            m_okButton.AutoSizeMode = AutoSizeMode.GrowAndShrink;
+            m_okButton.Margin = new Padding(6, 4, 6, 4);
             m_okButton.Click += new System.EventHandler(OnButtonClick);
             buttonsTableLayoutPanel.Controls.Add(m_okButton, 1, 0);
 
             m_cancelButton = new Button();
+            m_cancelButton.AutoSize = true;
+            m_cancelButton.AutoSizeMode = AutoSizeMode.GrowAndShrink;
+            m_cancelButton.Margin = new Padding(6, 4, 6, 4);
             m_cancelButton.Click += new System.EventHandler(OnButtonClick);
             buttonsTableLayoutPanel.Controls.Add(m_cancelButton, 2, 0);
             // Esc closes the window, so it can't be given to an action here.
             CancelButton = m_cancelButton;
-            
+
             m_setDefaultButton = new Button();
             m_setDefaultButton.AutoSize = true;
+            m_setDefaultButton.AutoSizeMode = AutoSizeMode.GrowAndShrink;
+            m_setDefaultButton.Margin = new Padding(6, 4, 6, 4);
             m_setDefaultButton.Click += new System.EventHandler(OnButtonClick);
             buttonsTableLayoutPanel.Controls.Add(m_setDefaultButton, 3, 0);
         }
-        
+
         private void InitializeIcons()
         {
             if (m_options.resultsOptions.viewMode == ResultsOptions.ViewMode.VerticalPairTable)
@@ -211,13 +228,47 @@ namespace AntiDupl.NET.WinForms
             m_hotKeyItems[(int)HotKeyOptions.Action.ShowNeighbours].text.Text = s.MainMenu_View_ShowNeighbourImageMenuItem_Text;
             m_hotKeyItems[(int)HotKeyOptions.Action.OpenImageDiff].text.Text = s.ResultsPreviewDuplPair_ExternDiffImagesButton_ToolTip_Text;
             m_hotKeyItems[(int)HotKeyOptions.Action.OpenImageDiff2].text.Text = s.ResultsPreviewDuplPair_ExternDiffImages2Button_ToolTip_Text;
+
+            // Keep the full localized action text available even on a narrow display.
+            foreach (HotKeyItem item in m_hotKeyItems)
+                m_toolTip.SetToolTip(item.text, item.text.Text);
+
+            AdjustLayoutToContent();
+        }
+
+        private void AdjustLayoutToContent()
+        {
+            int longestLabelWidth = 0;
+            foreach (HotKeyItem item in m_hotKeyItems)
+            {
+                if (!string.IsNullOrEmpty(item.text.Text))
+                {
+                    int width = TextRenderer.MeasureText(
+                        item.text.Text,
+                        item.text.Font,
+                        new Size(2000, 100),
+                        TextFormatFlags.SingleLine | TextFormatFlags.NoPadding).Width;
+                    longestLabelWidth = Math.Max(longestLabelWidth, width);
+                }
+            }
+
+            Rectangle workArea = Screen.FromControl(this).WorkingArea;
+            int desiredWidth = Math.Max(720, longestLabelWidth + 270);
+            int desiredHeight = Math.Max(500, ClientSize.Height);
+            int maxWidth = Math.Max(560, workArea.Width - 40);
+            int maxHeight = Math.Max(420, workArea.Height - 60);
+
+            ClientSize = new Size(
+                Math.Min(desiredWidth, maxWidth),
+                Math.Min(desiredHeight, maxHeight));
+            PerformLayout();
         }
 
         private void OnButtonClick(object sender, EventArgs e)
         {
             Button button = (Button)sender;
-            
-            if(button == m_setDefaultButton)
+
+            if (button == m_setDefaultButton)
             {
                 m_newHotKeyOptions = new HotKeyOptions();
                 UpdateOptions();
@@ -225,7 +276,7 @@ namespace AntiDupl.NET.WinForms
                 VerifyValidness();
                 return;
             }
-            
+
             if (button == m_okButton)
             {
                 m_newHotKeyOptions.CopyTo(ref m_options.hotKeyOptions);
@@ -240,7 +291,7 @@ namespace AntiDupl.NET.WinForms
             CheckBox checkBox = (CheckBox)sender;
             int i = (int)checkBox.Tag;
             HotKeyItem item = m_hotKeyItems[i];
-            if(!item.ckeck.Checked)
+            if (!item.ckeck.Checked)
             {
                 m_newHotKeyOptions.keys[i] = Keys.None;
             }
@@ -255,7 +306,7 @@ namespace AntiDupl.NET.WinForms
 
         private void UpdateOptions()
         {
-            for(int i = 0; i < m_hotKeyItems.Length; i++)
+            for (int i = 0; i < m_hotKeyItems.Length; i++)
             {
                 m_hotKeyItems[i].ckeck.Checked = m_newHotKeyOptions.keys[i] != Keys.None;
                 m_hotKeyItems[i].edit.Text = HotKeyOptions.Text(m_newHotKeyOptions.keys[i]);
@@ -267,12 +318,11 @@ namespace AntiDupl.NET.WinForms
             m_okButton.Enabled = !m_newHotKeyOptions.Equals(m_options.hotKeyOptions) && m_newHotKeyOptions.Valid();
             m_setDefaultButton.Enabled = !m_newHotKeyOptions.Equals(new HotKeyOptions());
         }
-        
+
         private void OnTextBoxKeyDown(object sender, KeyEventArgs e)
         {
             TextBox textBox = (TextBox)sender;
             int i = (int)textBox.Tag;
-            HotKeyItem item = m_hotKeyItems[i];
             m_newHotKeyOptions.keys[i] = e.KeyData;
             UpdateOptions();
             UpdateBottomsEnabling();

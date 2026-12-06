@@ -1,4 +1,3 @@
-
 # AntiDupl.NET — a_float 低資源分支
 
 本分支以 `a_float` 為開發基礎，保留原有 WinForms 使用介面與滑鼠懸浮放大預覽，優先改善低階 CPU 電腦的操作體驗。
@@ -102,11 +101,20 @@ AntiDupl 可將目前結果中的兩張圖片交給外部差異檢視程式。�
 
 將滑鼠移到預覽圖片上並停留，即可在游標附近查看放大區域。放大預覽只在滑鼠位於圖片上時工作；游標移開後會隱藏。顯示期間會限制更新頻率，避免每個滑鼠事件都重繪視窗。
 
-### **選項視窗自動適應**
+### **介面字型與視窗文字自動適應**
 
-Options 視窗會依目前語言、字型與控制項內容計算所需空間。核取方塊、搜尋圖檔類型、下拉選單與按鈕會盡量顯示完整文字，不必先手動拖曳視窗才能辨認功能。
+本分支調整 WinForms 介面的預設字型尺寸，並改善部分視窗依固定像素配置造成的文字裁切問題。版面配置會優先依控制項文字、字型高度及內容需求計算尺寸，而不是只依賴固定列高或固定按鈕寬度。
 
-視窗尺寸仍受 Windows 工作區限制；當螢幕可用高度或寬度不足時，分頁內容會保留捲動能力，不會強制把視窗放到螢幕之外。
+調整範圍包括：
+
+- **啟動畫面與關於視窗**：資訊列依內容調整高度，重新計算文字區域，降低字型放大或 DPI 縮放時文字被上下裁切的情況。
+- **路徑設定視窗**：底部按鈕列及路徑操作按鈕依文字需求配置空間，避免「確定」、「取消」等按鈕標籤被按鈕邊界截斷。
+- **快捷鍵設定視窗**：說明文字與列高依內容調整；內容超出可用視窗空間時，使用捲動區域查看。
+- **選項與輸入控制項**：下拉選單、文字輸入欄位及相關標籤考慮目前字型高度，避免控制項高度不足。
+- **搜尋進度資訊**：進度列依字型及數值欄位需求配置高度；過長的檔案路徑以省略方式顯示，並可透過提示文字查看完整路徑。
+- **視窗尺寸限制**：視窗會考慮目前螢幕工作區，避免為了完整顯示內容而超出可用螢幕範圍。
+
+上述調整是版面配置與顯示方式的改善，不會變更圖片比對結果或原有搜尋演算法。實際顯示仍會受到 Windows DPI 縮放、系統字型、語言字串長度及螢幕工作區影響；若發現特定環境仍有裁切，應以該環境的實際視窗結果進一步調整。
 
 ## **圖片比對演算法**
 
@@ -227,4 +235,3 @@ There is a separate command line tool [AntiDuplX](https://github.com/ermig1979/A
 AntiDupl.NET helps users find duplicate and similar images, as well as images with certain defects. It examines file contents rather than relying only on file names, and supports common image formats such as JPEG, GIF, TIFF, BMP, PNG, EMF, WMF, WEBP, EXIF, ICON, JP2, PSD, DDS, HEIF, TGA, AVIF and JXL.
 
 [AntiDupl.NET upstream project](https://ermig1979.github.io/AntiDupl?utm_source=chatgpt.com) is free and open-source software.
-

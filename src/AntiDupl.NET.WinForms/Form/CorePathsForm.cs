@@ -1,5 +1,4 @@
-﻿
-/*
+﻿/*
 * AntiDupl.NET Program (http://ermig1979.github.io/AntiDupl).
 *
 * Copyright (c) 2002-2018 Yermalayeu Ihar, 2014 Borisov Dmitry.
@@ -92,13 +91,13 @@ namespace AntiDupl.NET.WinForms
             Resources.Help.Bind(this, Resources.Help.Paths);
 
             TableLayoutPanel mainTableLayoutPanel = InitFactory.Layout.Create(1, 2, 5);
-            mainTableLayoutPanel.RowStyles.Add(new RowStyle(SizeType.Percent, 85F));
-            mainTableLayoutPanel.RowStyles.Add(new RowStyle(SizeType.Percent, 15F));
+            mainTableLayoutPanel.RowStyles.Add(new RowStyle(SizeType.Percent, 100F));
+            mainTableLayoutPanel.RowStyles.Add(new RowStyle(SizeType.AutoSize));
             Controls.Add(mainTableLayoutPanel);
 
             TableLayoutPanel pathTableLayoutPanel = InitFactory.Layout.Create(1, 2, 0);
-            pathTableLayoutPanel.RowStyles.Add(new RowStyle(SizeType.Percent, 85F));
-            pathTableLayoutPanel.RowStyles.Add(new RowStyle(SizeType.Percent, 15F));
+            pathTableLayoutPanel.RowStyles.Add(new RowStyle(SizeType.Percent, 100F));
+            pathTableLayoutPanel.RowStyles.Add(new RowStyle(SizeType.AutoSize));
             pathTableLayoutPanel.CellBorderStyle = TableLayoutPanelCellBorderStyle.Inset;
             mainTableLayoutPanel.Controls.Add(pathTableLayoutPanel, 0, 0);
 
@@ -125,8 +124,8 @@ namespace AntiDupl.NET.WinForms
             m_tabControl.Controls.Add(m_ignoreTabPage);
 
             TableLayoutPanel ignoreLayout = InitFactory.Layout.Create(1, 2, 5);
-            ignoreLayout.RowStyles.Add(new RowStyle(SizeType.Percent, 80F));
-            ignoreLayout.RowStyles.Add(new RowStyle(SizeType.Absolute, 35F));
+            ignoreLayout.RowStyles.Add(new RowStyle(SizeType.Percent, 100F));
+            ignoreLayout.RowStyles.Add(new RowStyle(SizeType.AutoSize));
             m_ignoreTabPage.Controls.Add(ignoreLayout);
 
             m_ignoreListBox = InitFactory.ListBox.Create(OnSelectedIndexChanged, OnListBoxDoubleClick);
@@ -135,7 +134,7 @@ namespace AntiDupl.NET.WinForms
             ignoreLayout.Controls.Add(ThemeColors.Framed(m_ignoreListBox), 0, 0);
 
             TableLayoutPanel filterLayout = InitFactory.Layout.Create(2, 1);
-            filterLayout.ColumnStyles.Add(new ColumnStyle(SizeType.Absolute, 100F));
+            filterLayout.ColumnStyles.Add(new ColumnStyle(SizeType.AutoSize));
             filterLayout.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 100F));
             filterLayout.Dock = DockStyle.Fill;
             ignoreLayout.Controls.Add(filterLayout, 0, 1);
@@ -169,43 +168,63 @@ namespace AntiDupl.NET.WinForms
             m_deleteTabPage.Controls.Add(ThemeColors.Framed(m_deleteListBox));
 
             TableLayoutPanel pathButtonsTableLayoutPanel = InitFactory.Layout.Create(4, 1);
-            pathButtonsTableLayoutPanel.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 30F));
-            pathButtonsTableLayoutPanel.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 30F));
-            pathButtonsTableLayoutPanel.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 20F));
-            pathButtonsTableLayoutPanel.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 20F));
+            pathButtonsTableLayoutPanel.AutoSize = true;
+            pathButtonsTableLayoutPanel.AutoSizeMode = AutoSizeMode.GrowAndShrink;
+            pathButtonsTableLayoutPanel.RowStyles.Add(new RowStyle(SizeType.AutoSize));
+            pathButtonsTableLayoutPanel.ColumnStyles.Add(new ColumnStyle(SizeType.AutoSize));
+            pathButtonsTableLayoutPanel.ColumnStyles.Add(new ColumnStyle(SizeType.AutoSize));
+            pathButtonsTableLayoutPanel.ColumnStyles.Add(new ColumnStyle(SizeType.AutoSize));
+            pathButtonsTableLayoutPanel.ColumnStyles.Add(new ColumnStyle(SizeType.AutoSize));
             pathTableLayoutPanel.Controls.Add(pathButtonsTableLayoutPanel, 0, 1);
 
             m_addFilesButton = new Button();
             m_addFilesButton.AutoSize = true;
+            m_addFilesButton.AutoSizeMode = AutoSizeMode.GrowAndShrink;
+            m_addFilesButton.Margin = new Padding(4, 3, 4, 3);
             m_addFilesButton.Click += new EventHandler(OnAddFilesButtonClick);
             pathButtonsTableLayoutPanel.Controls.Add(m_addFilesButton, 0, 0);
 
             m_addFolderButton = new Button();
             m_addFolderButton.AutoSize = true;
+            m_addFolderButton.AutoSizeMode = AutoSizeMode.GrowAndShrink;
+            m_addFolderButton.Margin = new Padding(4, 3, 4, 3);
             m_addFolderButton.Click += new EventHandler(OnAddFolderButtonClick);
             pathButtonsTableLayoutPanel.Controls.Add(m_addFolderButton, 1, 0);
 
             m_changeButton = new Button();
             m_changeButton.AutoSize = true;
+            m_changeButton.AutoSizeMode = AutoSizeMode.GrowAndShrink;
+            m_changeButton.Margin = new Padding(4, 3, 4, 3);
             m_changeButton.Click += new EventHandler(OnChangeButtonClick);
             pathButtonsTableLayoutPanel.Controls.Add(m_changeButton, 2, 0);
 
             m_removeButton = new Button();
             m_removeButton.AutoSize = true;
+            m_removeButton.AutoSizeMode = AutoSizeMode.GrowAndShrink;
+            m_removeButton.Margin = new Padding(4, 3, 4, 3);
             m_removeButton.Click += new EventHandler(OnRemoveButtonClick);
             pathButtonsTableLayoutPanel.Controls.Add(m_removeButton, 3, 0);
 
             TableLayoutPanel mainButtonsTableLayoutPanel = InitFactory.Layout.Create(3, 1);
-            mainButtonsTableLayoutPanel.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 60F));
-            mainButtonsTableLayoutPanel.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 20F));
-            mainButtonsTableLayoutPanel.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 20F));
+            mainButtonsTableLayoutPanel.RowStyles.Add(new RowStyle(SizeType.AutoSize));
+            mainButtonsTableLayoutPanel.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 100F));
+            mainButtonsTableLayoutPanel.ColumnStyles.Add(new ColumnStyle(SizeType.AutoSize));
+            mainButtonsTableLayoutPanel.ColumnStyles.Add(new ColumnStyle(SizeType.AutoSize));
             mainTableLayoutPanel.Controls.Add(mainButtonsTableLayoutPanel, 0, 1);
 
             m_okButton = new Button();
+            m_okButton.AutoSize = true;
+            m_okButton.AutoSizeMode = AutoSizeMode.GrowAndShrink;
+            m_okButton.MinimumSize = new System.Drawing.Size(88, 0);
+            m_okButton.Margin = new Padding(6, 4, 6, 4);
             m_okButton.Click += new EventHandler(OnOkButtonClick);
             mainButtonsTableLayoutPanel.Controls.Add(m_okButton, 1, 0);
 
             m_cancelButton = new Button();
+            m_cancelButton.AutoSize = true;
+            m_cancelButton.AutoSizeMode = AutoSizeMode.GrowAndShrink;
+            m_cancelButton.MinimumSize = new System.Drawing.Size(88, 0);
+            m_cancelButton.Margin = new Padding(6, 4, 6, 4);
             m_cancelButton.Click += new EventHandler(OnCancelButtonClick);
             mainButtonsTableLayoutPanel.Controls.Add(m_cancelButton, 2, 0);
             CancelButton = m_cancelButton;
@@ -237,6 +256,8 @@ namespace AntiDupl.NET.WinForms
             m_removeButton.Text = s.CorePathsForm_RemoveButton_Text;
             m_ignoreFilterLabel.Text = s.CorePathsForm_IgnoreFilenameFilter_Text;
             m_toolTip.SetToolTip(m_ignoreFilterLabel, s.CorePathsForm_IgnoreFilenameFilter_ToolTip_Text);
+            PerformLayout();
+            AdjustWidthToPaths();
         }
 
         /// <summary>
@@ -462,8 +483,19 @@ namespace AntiDupl.NET.WinForms
 
             var workingArea = Screen.FromControl(this).WorkingArea;
             int maxClientWidth = Math.Max(FORM_WIDTH, workingArea.Width - 80);
+            int pathButtonWidth =
+                m_addFilesButton.PreferredSize.Width +
+                m_addFolderButton.PreferredSize.Width +
+                m_changeButton.PreferredSize.Width +
+                m_removeButton.PreferredSize.Width + 48;
+            int dialogButtonWidth =
+                m_okButton.PreferredSize.Width +
+                m_cancelButton.PreferredSize.Width + 120;
+            int requiredWidth = Math.Max(
+                longestPathWidth + 100,
+                Math.Max(pathButtonWidth, dialogButtonWidth));
             int targetWidth = Math.Min(
-                Math.Max(FORM_WIDTH, longestPathWidth + 100),
+                Math.Max(FORM_WIDTH, requiredWidth),
                 maxClientWidth);
 
             if (ClientSize.Width == targetWidth)

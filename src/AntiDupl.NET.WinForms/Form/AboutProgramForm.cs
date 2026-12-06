@@ -44,6 +44,11 @@ namespace AntiDupl.NET.WinForms
             InitializeComponent();
             ThemeColors.Apply(this);
             UpdateStrings();
+
+            // The localized OK caption is assigned after initialization and
+            // may be wider than the default caption used during first layout.
+            InitFactory.Layout.GrowToFit(this, (TableLayoutPanel)Controls[0]);
+            FitToWorkingArea();
         }
 
         private void InitializeComponent()

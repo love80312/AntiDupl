@@ -116,6 +116,10 @@ namespace AntiDupl.NET.WinForms
             // a zero preferred width before the parent form has been shown.
             table.ColumnStyles.Add(new ColumnStyle(SizeType.AutoSize));
             table.ColumnStyles.Add(new ColumnStyle(SizeType.AutoSize));
+            // AutoSize rows keep component/version text fully visible when the
+            // application font or the selected language changes.
+            for (int row = 0; row < table.RowCount; row++)
+                table.RowStyles.Add(new RowStyle(SizeType.AutoSize));
             table.CellBorderStyle = TableLayoutPanelCellBorderStyle.Inset;
             table.Dock = DockStyle.Top;
             table.AutoSize = true;

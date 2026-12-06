@@ -1,4 +1,3 @@
-
 /*
 * AntiDupl.NET Program (http://ermig1979.github.io/AntiDupl).
 *
@@ -118,24 +117,41 @@ namespace AntiDupl.NET.WinForms
             }
 
             /// <summary>
-            /// Grows the form until the table fits in it without scroll bars.
+            /// Performs layout from child controls to their parents. Nested
+            /// AutoSize tables must settle before the outer form is measured.
+            /// </summary>
+            private static void PerformLayoutRecursive(Control control)
+            {
+                if (control == null || control.IsDisposed)
+                    return;
+
+                foreach (Control child in control.Controls)
+                    PerformLayoutRecursive(child);
+
+                control.PerformLayout();
+            }
+
+            /// <summary>
+            /// Grows the form until the table fits in it without clipping.
             /// </summary>
             public static void GrowToFit(
                 Form form,
                 TableLayoutPanel table)
             {
-                for (int step = 0; step < 10; step++)
+                if (form == null || table == null || form.IsDisposed || table.IsDisposed)
+                    return;
+
+                // Several passes are needed because child AutoSize controls can
+                // change their preferred size after the parent receives layout.
+                for (int step = 0; step < 20; step++)
                 {
-                    form.PerformLayout();
+                    PerformLayoutRecursive(form);
+                    table.PerformLayout();
 
-                    Size needed =
-                        table.GetPreferredSize(Size.Empty);
+                    Size needed = table.GetPreferredSize(Size.Empty);
 
-                    int width =
-                        needed.Width - table.ClientSize.Width;
-
-                    int height =
-                        needed.Height - table.ClientSize.Height;
+                    int width = needed.Width - table.ClientSize.Width;
+                    int height = needed.Height - table.ClientSize.Height;
 
                     if (width <= 0 && height <= 0)
                         return;
@@ -144,6 +160,8 @@ namespace AntiDupl.NET.WinForms
                         Math.Max(width, 0),
                         Math.Max(height, 0));
                 }
+
+                PerformLayoutRecursive(form);
             }
 
             public static TableLayoutPanel CreateVerticalCompensatedCenterAlign(

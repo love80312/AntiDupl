@@ -1,4 +1,3 @@
-
 /*
 * AntiDupl.NET Program (http://ermig1979.github.io/AntiDupl).
 *
@@ -70,7 +69,7 @@ namespace AntiDupl.NET.WinForms
             Application.SetDefaultFont(
                 new Font(
                     "Microsoft JhengHei UI",
-                    10F,
+                    11F,
                     FontStyle.Regular,
                     GraphicsUnit.Point));
 
