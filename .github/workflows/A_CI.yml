@@ -157,10 +157,40 @@ jobs:
             Pop-Location
           }
 
-      - name: Upload WinForms SingleFilePortable ZIP
+      - name: Verify portable package directory
+        shell: pwsh
+        run: |
+          $packageDir = Join-Path $env:GITHUB_WORKSPACE "out/publish/AntiDupl.NET-${{ steps.version.outputs.content }}"
+          $requiredFiles = @(
+            "AntiDupl.NET.WinForms.exe",
+            "AntiDupl.NET.WinForms.runtimeconfig.json",
+            "AntiDupl.dll"
+          )
+
+          if (-not (Test-Path -LiteralPath $packageDir -PathType Container)) {
+            throw "Portable package directory was not created: $packageDir"
+          }
+
+          foreach ($file in $requiredFiles) {
+            $filePath = Join-Path $packageDir $file
+            if (-not (Test-Path -LiteralPath $filePath -PathType Leaf)) {
+              throw "Required package file is missing: $filePath"
+            }
+          }
+
+          $resourceDir = Join-Path $packageDir "data/resources"
+          if (-not (Test-Path -LiteralPath $resourceDir -PathType Container)) {
+            throw "Application resources directory is missing: $resourceDir"
+          }
+
+          Write-Host "Verified portable package directory: $packageDir"
+
+      # Upload the package directory itself. The Actions artifact ZIP then
+      # contains the application files directly, avoiding a ZIP-inside-ZIP.
+      - name: Upload WinForms Portable package (single archive layer)
         uses: actions/upload-artifact@v7
         with:
-          name: AntiDupl.NET-${{ steps.version.outputs.content }}-WinForms-SingleFilePortable
-          path: out/publish/AntiDupl.NET-${{ steps.version.outputs.content }}_SingleFilePortable.zip
+          name: AntiDupl.NET-${{ steps.version.outputs.content }}-WinForms-Portable
+          path: out/publish/AntiDupl.NET-${{ steps.version.outputs.content }}/
           if-no-files-found: error
           retention-days: 30
