@@ -1,3 +1,4 @@
+
 ﻿/*
 * AntiDupl.NET Program (http://ermig1979.github.io/AntiDupl).
 *
@@ -29,13 +30,32 @@ using AntiDupl.NET.Core.Original;
 
 namespace AntiDupl.NET.Core
 {
+    /// <summary>
+    /// Represents a group of related images returned by the AntiDupl core.
+    /// </summary>
     public class CoreGroup
     {
+        /// <summary>
+        /// Gets or sets the native identifier of this image group.
+        /// </summary>
         public int id;
+
+        /// <summary>
+        /// Gets or sets the images contained in this group.
+        /// </summary>
         public CoreImageInfo[] images;
 
+        /// <summary>
+        /// Gets or sets the maximum width and height among the images in this group.
+        /// </summary>
         public Size sizeMax = new Size(0, 0);
 
+        /// <summary>
+        /// Initializes a group from a native group descriptor and retrieves
+        /// the image information belonging to that group.
+        /// </summary>
+        /// <param name="group">The native descriptor containing the group ID and image count.</param>
+        /// <param name="core">The core instance used to retrieve the group's image information.</param>
         public CoreGroup(ref CoreDll.adGroup group, CoreLib core)
         {
             id = group.id.ToInt32();

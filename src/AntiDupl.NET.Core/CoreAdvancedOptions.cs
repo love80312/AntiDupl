@@ -1,5 +1,5 @@
 
-﻿/*
+/*
 * AntiDupl.NET Program (http://ermig1979.github.io/AntiDupl).
 *
 * Copyright (c) 2002-2018 Yermalayeu Ihar.
@@ -22,11 +22,9 @@
 * OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 * SOFTWARE.
 */
-
 using System;
-using System.Collections.Generic;
 using System.ComponentModel;
-using System.Text;
+using System.Runtime.CompilerServices;
 using AntiDupl.NET.Core.Original;
 
 namespace AntiDupl.NET.Core
@@ -86,10 +84,17 @@ namespace AntiDupl.NET.Core
         /// </summary>
         public bool useLibJpegTurbo;
 
+        /// <summary>
+        /// Initializes a new instance with default advanced settings.
+        /// </summary>
         public CoreAdvancedOptions()
         {
         }
 
+        /// <summary>
+        /// Initializes a new instance by copying another advanced-options object.
+        /// </summary>
+        /// <param name="advancedOptions">The advanced settings to copy.</param>
         public CoreAdvancedOptions(CoreAdvancedOptions advancedOptions)
         {
             deleteToRecycleBin = advancedOptions.deleteToRecycleBin;
@@ -104,6 +109,10 @@ namespace AntiDupl.NET.Core
             useLibJpegTurbo = advancedOptions.useLibJpegTurbo;
         }
 
+        /// <summary>
+        /// Initializes the managed settings from a native advanced-options structure.
+        /// </summary>
+        /// <param name="advancedOptions">The native structure containing the settings.</param>
         public CoreAdvancedOptions(ref CoreDll.adAdvancedOptions advancedOptions)
         {
             deleteToRecycleBin = advancedOptions.deleteToRecycleBin != CoreDll.FALSE;
@@ -118,6 +127,10 @@ namespace AntiDupl.NET.Core
             useLibJpegTurbo = advancedOptions.useLibJpegTurbo != CoreDll.FALSE;
         }
 
+        /// <summary>
+        /// Copies these managed settings into a native advanced-options structure.
+        /// </summary>
+        /// <param name="advancedOptions">The native structure that receives the settings.</param>
         public void ConvertTo(ref CoreDll.adAdvancedOptions advancedOptions)
         {
             advancedOptions.deleteToRecycleBin = deleteToRecycleBin ? CoreDll.TRUE : CoreDll.FALSE;
@@ -132,13 +145,28 @@ namespace AntiDupl.NET.Core
             advancedOptions.useLibJpegTurbo = useLibJpegTurbo ? CoreDll.TRUE : CoreDll.FALSE;
         }
 
+        /// <summary>
+        /// Creates an independent copy of this advanced-options object.
+        /// </summary>
+        /// <returns>A new object containing the same advanced settings.</returns>
         public CoreAdvancedOptions Clone()
         {
             return new CoreAdvancedOptions(this);
         }
 
+        /// <summary>
+        /// Determines whether another advanced-options object has the same settings.
+        /// </summary>
+        /// <param name="advancedOptions">The advanced settings to compare with this object.</param>
+        /// <returns>
+        /// <see langword="true"/> when all settings match; otherwise,
+        /// <see langword="false"/>.
+        /// </returns>
         public bool Equals(CoreAdvancedOptions advancedOptions)
         {
+            if (advancedOptions == null)
+                return false;
+
             return
                 deleteToRecycleBin == advancedOptions.deleteToRecycleBin &&
                 mistakeDataBase == advancedOptions.mistakeDataBase &&
@@ -152,79 +180,99 @@ namespace AntiDupl.NET.Core
                 useLibJpegTurbo == advancedOptions.useLibJpegTurbo;
         }
 
+        /// <summary>
+        /// Gets or sets the resolution ratio setting.
+        /// </summary>
         public int RatioResolution
         {
             get { return ratioResolution; }
             set
             {
                 ratioResolution = value;
-                NotifyPropertyChanged("RatioResolution");
+                NotifyPropertyChanged();
             }
         }
 
+        /// <summary>
+        /// Gets or sets the number of threads used to compare images.
+        /// </summary>
         public int CompareThreadCount
         {
             get { return compareThreadCount; }
             set
             {
                 compareThreadCount = value;
-                NotifyPropertyChanged("CompareThreadCount");
+                NotifyPropertyChanged();
             }
         }
 
+        /// <summary>
+        /// Gets or sets the number of threads used to collect image data.
+        /// </summary>
         public int CollectThreadCount
         {
             get { return collectThreadCount; }
             set
             {
                 collectThreadCount = value;
-                NotifyPropertyChanged("CollectThreadCount");
+                NotifyPropertyChanged();
             }
         }
 
+        /// <summary>
+        /// Gets or sets the reduced image size used during processing.
+        /// </summary>
         public int ReducedImageSize
         {
             get { return reducedImageSize; }
             set
             {
                 reducedImageSize = value;
-                NotifyPropertyChanged("ReducedImageSize");
+                NotifyPropertyChanged();
             }
         }
 
+        /// <summary>
+        /// Gets or sets the maximum number of comparison results.
+        /// </summary>
         public int ResultCountMax
         {
             get { return resultCountMax; }
             set
             {
                 resultCountMax = value;
-                NotifyPropertyChanged("ResultCountMax");
+                NotifyPropertyChanged();
             }
         }
 
+        /// <summary>
+        /// Gets or sets the frame width ignored during processing.
+        /// </summary>
         public int IgnoreFrameWidth
         {
             get { return ignoreFrameWidth; }
             set
             {
                 ignoreFrameWidth = value;
-                NotifyPropertyChanged("IgnoreFrameWidth");
+                NotifyPropertyChanged();
             }
         }
 
-        #region Члены INotifyPropertyChanged
-
+        /// <summary>
+        /// Occurs when an advanced setting changes.
+        /// </summary>
         public event PropertyChangedEventHandler PropertyChanged;
 
-        // This method is called by the Set accessor of each property.
-        // The CallerMemberName attribute that is applied to the optional propertyName
-        // parameter causes the property name of the caller to be substituted as an argument.
-        private void NotifyPropertyChanged(string propertyName)
+        /// <summary>
+        /// Raises the property-changed notification for an advanced setting.
+        /// </summary>
+        /// <param name="propertyName">
+        /// The name of the property that changed. The caller member name is used
+        /// when no name is supplied.
+        /// </param>
+        private void NotifyPropertyChanged([CallerMemberName] string propertyName = null)
         {
-            if (PropertyChanged != null)
-                PropertyChanged(this, new PropertyChangedEventArgs(propertyName));
+            PropertyChanged?.Invoke(this, new PropertyChangedEventArgs(propertyName));
         }
-
-        #endregion
     }
 }

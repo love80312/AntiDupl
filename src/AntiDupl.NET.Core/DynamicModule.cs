@@ -1,3 +1,4 @@
+
 ﻿/*
 * AntiDupl.NET Program (http://ermig1979.github.io/AntiDupl).
 *
@@ -30,12 +31,24 @@ using System.Diagnostics;
 
 namespace AntiDupl.NET.Core
 {
+    /// <summary>
+    /// Loads a native dynamic library and binds its exported functions to
+    /// managed delegate fields marked with <see cref="DynamicModuleApiAttribute"/>.
+    /// </summary>
     public class DynamicModule : IDisposable
     {
+        /// <summary>
+        /// Marks a delegate field as a native API entry point that should be
+        /// resolved from the loaded dynamic library.
+        /// </summary>
         public class DynamicModuleApiAttribute : Attribute
         {
         }
 
+        /// <summary>
+        /// Loads the specified native library and resolves the marked API fields.
+        /// </summary>
+        /// <param name="fileName">The native library file name or path.</param>
         public DynamicModule(string fileName)
         {
             m_fileName = fileName;
@@ -75,11 +88,17 @@ namespace AntiDupl.NET.Core
             }
         }
 
+        /// <summary>
+        /// Finalizes the managed wrapper and releases the loaded native library.
+        /// </summary>
         ~DynamicModule()
         {
             Dispose();
         }
 
+        /// <summary>
+        /// Releases the loaded native library module.
+        /// </summary>
         public void Dispose()
         {
             if (m_module != IntPtr.Zero)
@@ -90,6 +109,9 @@ namespace AntiDupl.NET.Core
             GC.SuppressFinalize(this);
         }
 
+        /// <summary>
+        /// Gets the file name or path used to load the native library.
+        /// </summary>
         public string FileName { get { return m_fileName; } }
 
         /************************************ Private Members: ************************************/

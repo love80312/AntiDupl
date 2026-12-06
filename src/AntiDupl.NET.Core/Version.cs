@@ -1,3 +1,4 @@
+
 ﻿/*
 * AntiDupl.NET Program (http://ermig1979.github.io/AntiDupl).
 *
@@ -30,12 +31,31 @@ using System.Xml.Serialization;
 
 namespace AntiDupl.NET.Core
 {
+    /// <summary>
+    /// Represents the application version used to check compatibility
+    /// between the managed application and the native core.
+    /// </summary>
     public class Version
     {
+        /// <summary>
+        /// Gets the major application version component.
+        /// </summary>
         public int major;
+
+        /// <summary>
+        /// Gets the minor application version component.
+        /// </summary>
         public int minor;
+
+        /// <summary>
+        /// Gets the release application version component.
+        /// </summary>
         public int release;
 
+        /// <summary>
+        /// Initializes the version components from the application version
+        /// string provided by <see cref="External.Version"/>.
+        /// </summary>
         public Version()
         {
             string[] versions = External.Version.Split('.');
@@ -44,6 +64,13 @@ namespace AntiDupl.NET.Core
             release = Convert.ToInt32(versions[2]);
         }
 
+        /// <summary>
+        /// Loads an application version object from an XML stream.
+        /// </summary>
+        /// <param name="stream">The stream containing the serialized version.</param>
+        /// <returns>
+        /// The deserialized version, or <see langword="null"/> if deserialization fails.
+        /// </returns>
         static public Version LoadXml(Stream stream)
         {
             try
@@ -58,6 +85,10 @@ namespace AntiDupl.NET.Core
             }
         }
 
+        /// <summary>
+        /// Serializes this version object to an XML file.
+        /// </summary>
+        /// <param name="fileName">The destination XML file path.</param>
         public void SaveXml(string fileName)
         {
             try
@@ -71,6 +102,10 @@ namespace AntiDupl.NET.Core
             }
         }
 
+        /// <summary>
+        /// Returns the version components separated by periods.
+        /// </summary>
+        /// <returns>The formatted major.minor.release version string.</returns>
         public override string ToString()
         {
             StringBuilder builder = new StringBuilder();
@@ -82,6 +117,16 @@ namespace AntiDupl.NET.Core
             return builder.ToString();
         }
 
+        /// <summary>
+        /// Compares two application versions in major, minor, and release order.
+        /// </summary>
+        /// <param name="v1">The first version to compare.</param>
+        /// <param name="v2">The second version to compare.</param>
+        /// <returns>
+        /// A negative value if <paramref name="v1"/> is older,
+        /// zero if the versions are equal, or a positive value if
+        /// <paramref name="v1"/> is newer.
+        /// </returns>
         static public int Compare(Version v1, Version v2)
         {
             if (v1.major == v2.major)
@@ -97,6 +142,15 @@ namespace AntiDupl.NET.Core
                 return v1.major - v2.major;
         }
 
+        /// <summary>
+        /// Determines whether the specified native core version is compatible
+        /// with the current application version.
+        /// </summary>
+        /// <param name="coreVersion">The version reported by the native core.</param>
+        /// <returns>
+        /// <see langword="true"/> if the major, minor, and release components match;
+        /// otherwise, <see langword="false"/>.
+        /// </returns>
         static public bool Compatible(CoreVersion coreVersion)
         {
             Version version = new Version();

@@ -1,3 +1,4 @@
+
 /*
 * AntiDupl.NET Program (http://ermig1979.github.io/AntiDupl).
 *
@@ -25,16 +26,36 @@ using AntiDupl.NET.Core.Original;
 
 namespace AntiDupl.NET.Core
 {
+    /// <summary>
+    /// Represents a file candidate returned by the core scan-only search.
+    /// The candidate has passed the search filters, but its image data has not
+    /// been collected or compared.
+    /// </summary>
     // Один кандидат, возвращённый scan-only поиском ядра (adScanCandidatesW).
     // Путь прошёл фильтры TSearcher (скрытые/системные, ignore/valid пути,
     // регулярное выражение ignoreFilenameFilter, флаги форматов, подпапки),
     // но данные изображения не собирались и не сравнивались.
     public class CoreCandidate
     {
+        /// <summary>
+        /// Gets or sets the full path of the candidate file.
+        /// </summary>
         public string path;
+
+        /// <summary>
+        /// Gets or sets the size of the candidate file in bytes.
+        /// </summary>
         public ulong size;
+
+        /// <summary>
+        /// Gets or sets the raw Windows FILETIME value
+        /// (100-nanosecond intervals since January 1, 1601 UTC).
+        /// </summary>
         public ulong time; // сырой FILETIME (100-нс тики от 1601)
 
+        /// <summary>
+        /// Initializes an empty candidate descriptor.
+        /// </summary>
         public CoreCandidate()
         {
         }

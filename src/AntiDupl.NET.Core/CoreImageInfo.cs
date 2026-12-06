@@ -1,3 +1,4 @@
+
 ﻿/*
 * AntiDupl.NET Program (http://ermig1979.github.io/AntiDupl).
 *
@@ -28,21 +29,78 @@ using AntiDupl.NET.Core.Original;
 
 namespace AntiDupl.NET.Core
 {
+    /// <summary>
+    /// Stores metadata and calculated properties for an image processed by
+    /// the AntiDupl core.
+    /// </summary>
     public class CoreImageInfo
     {
+        /// <summary>
+        /// Gets or sets the image identifier assigned by the core.
+        /// </summary>
         public ulong id;
+
+        /// <summary>
+        /// Gets or sets the full path of the image file.
+        /// </summary>
         public string path;
+
+        /// <summary>
+        /// Gets or sets the image file size in bytes.
+        /// </summary>
         public ulong size;
+
+        /// <summary>
+        /// Gets or sets the raw Windows FILETIME value for the image file.
+        /// </summary>
         public ulong time;
+
+        /// <summary>
+        /// Gets or sets the image hash returned by the core.
+        /// </summary>
         public uint hash;
+
+        /// <summary>
+        /// Gets or sets the detected image format.
+        /// </summary>
         public CoreDll.ImageType type;
+
+        /// <summary>
+        /// Gets or sets the image width in pixels.
+        /// </summary>
         public uint width;
+
+        /// <summary>
+        /// Gets or sets the image height in pixels.
+        /// </summary>
         public uint height;
+
+        /// <summary>
+        /// Gets or sets the blockiness measurement calculated by the core.
+        /// </summary>
         public double blockiness;
+
+        /// <summary>
+        /// Gets or sets the blurring measurement calculated by the core.
+        /// </summary>
         public double blurring;
+
+        /// <summary>
+        /// Gets or sets the EXIF metadata associated with the image.
+        /// </summary>
         public CoreDll.adImageExifW exifInfo;
+
         //TODO: jpegPeaks -> New feature for Net.Core from WPF branch, not jet fully implemented
+        /// <summary>
+        /// Gets or sets the JPEG peak data field.
+        /// This field is not fully implemented in the current .NET Core layer.
+        /// </summary>
         public uint jpegPeaks;
+
+        /// <summary>
+        /// Initializes image information from a native image-information structure.
+        /// </summary>
+        /// <param name="imageInfo">The native structure containing the image metadata.</param>
         public CoreImageInfo(ref CoreDll.adImageInfoW imageInfo)
         {
             id = (ulong)imageInfo.id;
@@ -58,6 +116,10 @@ namespace AntiDupl.NET.Core
             exifInfo = imageInfo.exifInfo;
         }
 
+        /// <summary>
+        /// Gets the image dimensions as a formatted width-by-height string.
+        /// </summary>
+        /// <returns>The image dimensions in the form "width x height".</returns>
         public string GetImageSizeString()
         {
             StringBuilder builder = new StringBuilder();
@@ -67,6 +129,10 @@ namespace AntiDupl.NET.Core
             return builder.ToString();
         }
 
+        /// <summary>
+        /// Gets the display text for the detected image format.
+        /// </summary>
+        /// <returns>The image format label, or an empty string for an unknown format.</returns>
         public string GetImageTypeString()
         {
             StringBuilder builder = new StringBuilder();
@@ -127,21 +193,37 @@ namespace AntiDupl.NET.Core
             return builder.ToString();
         }
 
+        /// <summary>
+        /// Gets the blockiness value formatted with two fractional digits.
+        /// </summary>
+        /// <returns>The formatted blockiness measurement.</returns>
         public string GetBlockinessString()
         {
             return blockiness.ToString("F2");
         }
         
+        /// <summary>
+        /// Gets the blurring value formatted with two fractional digits.
+        /// </summary>
+        /// <returns>The formatted blurring measurement.</returns>
         public string GetBlurringString()
         {
             return blurring.ToString("F2");
         }
 
+        /// <summary>
+        /// Gets the file modification time formatted as a date and time.
+        /// </summary>
+        /// <returns>The local date and time represented by the stored FILETIME value.</returns>
         public string GetFileTimeString()
         {
             return DateTime.FromFileTime((long)time).ToString();
         }
 
+        /// <summary>
+        /// Gets the image file size formatted in kilobytes with grouped digits.
+        /// </summary>
+        /// <returns>The formatted file size followed by the "KB" unit.</returns>
         public string GetFileSizeString()
         {
             StringBuilder builder = new StringBuilder();
@@ -172,6 +254,10 @@ namespace AntiDupl.NET.Core
             return builder.ToString();
         }
 
+        /// <summary>
+        /// Gets the directory portion of the image file path.
+        /// </summary>
+        /// <returns>The directory path without the final separator, or an empty string when no directory is present.</returns>
         public string GetDirectoryString()
         {
             int i = path.Length - 1;
@@ -182,6 +268,10 @@ namespace AntiDupl.NET.Core
                 return path.Substring(0, i);
         }
 
+        /// <summary>
+        /// Gets the image file name without its extension.
+        /// </summary>
+        /// <returns>The file name portion of the image path without the extension.</returns>
         public string GetFileNameWithoutExtensionString()
         {
             return System.IO.Path.GetFileNameWithoutExtension(path);

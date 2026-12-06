@@ -1,3 +1,4 @@
+
 ﻿/*
 * AntiDupl.NET Program (http://ermig1979.github.io/AntiDupl).
 *
@@ -28,13 +29,35 @@ using AntiDupl.NET.Core.Original;
 
 namespace AntiDupl.NET.Core
 {
+    /// <summary>
+    /// Represents the current execution status of a native AntiDupl core thread.
+    /// </summary>
     public class CoreStatus
     {
+        /// <summary>
+        /// Gets the current state of the core thread.
+        /// </summary>
         public CoreDll.StateType state;
+
+        /// <summary>
+        /// Gets the path currently being processed by the core thread.
+        /// </summary>
         public string path;
+
+        /// <summary>
+        /// Gets the current progress value reported by the core thread.
+        /// </summary>
         public int current;
+
+        /// <summary>
+        /// Gets the total progress value reported by the core thread.
+        /// </summary>
         public int total;
 
+        /// <summary>
+        /// Initializes the managed status from a native thread-status structure.
+        /// </summary>
+        /// <param name="status">The native status structure to convert.</param>
         public CoreStatus(ref CoreDll.adStatusW status)
         {
             state = status.state;

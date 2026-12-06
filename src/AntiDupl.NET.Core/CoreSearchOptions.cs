@@ -1,22 +1,23 @@
+
 ﻿/*
 * AntiDupl.NET Program (http://ermig1979.github.io/AntiDupl).
 *
 * Copyright (c) 2002-2018 Yermalayeu Ihar.
 *
-* Permission is hereby granted, free of charge, to any person obtaining a copy 
+* Permission is hereby granted, free of charge, to any person obtaining a copy
 * of this software and associated documentation files (the "Software"), to deal
 * in the Software without restriction, including without limitation the rights
-* to use, copy, modify, merge, publish, distribute, sublicense, and/or sell 
-* copies of the Software, and to permit persons to whom the Software is 
+* to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
+* copies of the Software, and to permit persons to whom the Software is
 * furnished to do so, subject to the following conditions:
 *
-* The above copyright notice and this permission notice shall be included in 
+* The above copyright notice and this permission notice shall be included in
 * all copies or substantial portions of the Software.
 *
-* THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR 
-* IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY, 
-* FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE 
-* AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER 
+* THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
+* IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
+* FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
+* AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
 * LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
 * OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 * SOFTWARE.
@@ -30,6 +31,9 @@ using System.ComponentModel;
 
 namespace AntiDupl.NET.Core
 {
+    /// <summary>
+    /// Contains the file-system and image-format filters used by the search operation.
+    /// </summary>
     public class CoreSearchOptions : INotifyPropertyChanged
     {
         private static string[] s_jpegExtensions = {"JPEG", "JFIF", "JPG", "JPE", "JIFF", "JIF", "J", "JNG", "JFF"};
@@ -50,31 +54,117 @@ namespace AntiDupl.NET.Core
         private static string[] s_avifExtensions = { "AVIF" };
         private static string[] s_jxlExtensions = { "JXL" };
 
+        /// <summary>
+        /// Gets or sets whether subdirectories are included in the search.
+        /// </summary>
         public bool subFolders;
+
+        /// <summary>
+        /// Gets or sets whether system files are included in the search.
+        /// </summary>
         public bool system;
+
+        /// <summary>
+        /// Gets or sets whether hidden files are included in the search.
+        /// </summary>
         public bool hidden;
+
+        /// <summary>
+        /// Gets or sets whether JPEG-family images are included in the search.
+        /// </summary>
         public bool JPEG;
+
+        /// <summary>
+        /// Gets or sets whether BMP-family images are included in the search.
+        /// </summary>
         public bool BMP;
+
+        /// <summary>
+        /// Gets or sets whether GIF images are included in the search.
+        /// </summary>
         public bool GIF;
+
+        /// <summary>
+        /// Gets or sets whether PNG images are included in the search.
+        /// </summary>
         public bool PNG;
+
+        /// <summary>
+        /// Gets or sets whether TIFF images are included in the search.
+        /// </summary>
         public bool TIFF;
+
+        /// <summary>
+        /// Gets or sets whether EMF images are included in the search.
+        /// </summary>
         public bool EMF;
+
+        /// <summary>
+        /// Gets or sets whether WMF images are included in the search.
+        /// </summary>
         public bool WMF;
+
+        /// <summary>
+        /// Gets or sets whether EXIF images are included in the search.
+        /// </summary>
         public bool EXIF;
+
+        /// <summary>
+        /// Gets or sets whether icon images are included in the search.
+        /// </summary>
         public bool ICON;
+
+        /// <summary>
+        /// Gets or sets whether JPEG 2000-family images are included in the search.
+        /// </summary>
         public bool JP2;
+
+        /// <summary>
+        /// Gets or sets whether PSD images are included in the search.
+        /// </summary>
         public bool PSD;
+
+        /// <summary>
+        /// Gets or sets whether DDS images are included in the search.
+        /// </summary>
         public bool DDS;
+
+        /// <summary>
+        /// Gets or sets whether TGA images are included in the search.
+        /// </summary>
         public bool TGA;
+
+        /// <summary>
+        /// Gets or sets whether WebP images are included in the search.
+        /// </summary>
         public bool WEBP;
+
+        /// <summary>
+        /// Gets or sets whether HEIF-family images are included in the search.
+        /// </summary>
         public bool HEIF;
+
+        /// <summary>
+        /// Gets or sets whether AVIF images are included in the search.
+        /// </summary>
         public bool AVIF;
+
+        /// <summary>
+        /// Gets or sets whether JPEG XL images are included in the search.
+        /// </summary>
         public bool JXL;
 
+        /// <summary>
+        /// Initializes a new instance with default search settings.
+        /// </summary>
         public CoreSearchOptions()
         {
         }
 
+        /// <summary>
+        /// Initializes a new instance by copying another search-options object.
+        /// </summary>
+        /// <param name="searchOptions">The search settings to copy.</param>
         public CoreSearchOptions(CoreSearchOptions searchOptions)
         {
             system = searchOptions.system;
@@ -98,6 +188,10 @@ namespace AntiDupl.NET.Core
             JXL = searchOptions.JXL;
         }
 
+        /// <summary>
+        /// Initializes the managed search settings from a native options structure.
+        /// </summary>
+        /// <param name="searchOptions">The native structure containing the search settings.</param>
         public CoreSearchOptions(CoreDll.adSearchOptions searchOptions)
         {
             system = searchOptions.system != CoreDll.FALSE;
@@ -121,6 +215,10 @@ namespace AntiDupl.NET.Core
             JXL = searchOptions.JXL != CoreDll.FALSE;
         }
 
+        /// <summary>
+        /// Copies these managed search settings into a native search-options structure.
+        /// </summary>
+        /// <param name="searchOptions">The native structure that receives the settings.</param>
         public void ConvertTo(ref CoreDll.adSearchOptions searchOptions)
         {
             searchOptions.system = system ? CoreDll.TRUE : CoreDll.FALSE;
@@ -144,11 +242,23 @@ namespace AntiDupl.NET.Core
             searchOptions.JXL = JXL ? CoreDll.TRUE : CoreDll.FALSE;
         }
 
+        /// <summary>
+        /// Creates an independent copy of this search-options object.
+        /// </summary>
+        /// <returns>A new object containing the same search settings.</returns>
         public CoreSearchOptions Clone()
         {
             return new CoreSearchOptions(this);
         }
 
+        /// <summary>
+        /// Determines whether another search-options object has the same settings.
+        /// </summary>
+        /// <param name="searchOptions">The search settings to compare with this object.</param>
+        /// <returns>
+        /// <see langword="true"/> when all compared settings match;
+        /// otherwise, <see langword="false"/>.
+        /// </returns>
         public bool Equals(CoreSearchOptions searchOptions)
         {
             return
@@ -173,6 +283,10 @@ namespace AntiDupl.NET.Core
                 JXL == searchOptions.JXL;
         }
 
+        /// <summary>
+        /// Gets the list of file extensions corresponding to the enabled image formats.
+        /// </summary>
+        /// <returns>An array containing the enabled image-format extensions.</returns>
         public string[] GetActualExtensions()
         {
             ArrayList extensions = new ArrayList();
@@ -196,21 +310,24 @@ namespace AntiDupl.NET.Core
                 extensions.AddRange(s_jp2Extensions);
             if(PSD)
                 extensions.AddRange(s_psdExtensions);
-            if (DDS)
+            if(DDS)
                 extensions.AddRange(s_ddsExtensions);
-            if (TGA)
+            if(TGA)
                 extensions.AddRange(s_tgaExtensions);
-            if (WEBP)
+            if(WEBP)
                 extensions.AddRange(s_webpExtensions);
-            if (HEIF)
+            if(HEIF)
                 extensions.AddRange(s_heifExtensions);
-            if (AVIF)
+            if(AVIF)
                 extensions.AddRange(s_avifExtensions);
-            if (JXL)
+            if(JXL)
                 extensions.AddRange(s_jxlExtensions);
             return (string[])extensions.ToArray(typeof(string));
         }
 
+        /// <summary>
+        /// Gets or sets whether system files are included in the search.
+        /// </summary>
         public bool System
         {
             get { return system; }
@@ -221,6 +338,9 @@ namespace AntiDupl.NET.Core
             }
         }
 
+        /// <summary>
+        /// Gets or sets whether hidden files are included in the search.
+        /// </summary>
         public bool Hidden
         {
             get { return hidden; }
@@ -233,6 +353,9 @@ namespace AntiDupl.NET.Core
 
         #region Члены INotifyPropertyChanged
 
+        /// <summary>
+        /// Occurs when a search option changes.
+        /// </summary>
         public event PropertyChangedEventHandler PropertyChanged;
 
         // This method is called by the Set accessor of each property.

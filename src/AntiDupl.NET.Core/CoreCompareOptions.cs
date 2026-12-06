@@ -1,3 +1,4 @@
+
 /*
 * AntiDupl.NET Program (http://ermig1979.github.io/AntiDupl).
 *
@@ -24,6 +25,7 @@
 using System;
 using System.Collections.Generic;
 using System.ComponentModel;
+using System.Diagnostics.CodeAnalysis;
 using System.Text;
 using AntiDupl.NET.Core.Original;
 using AntiDupl.NET.Core.Enums;
@@ -31,22 +33,56 @@ using System.Runtime.InteropServices;
 
 namespace AntiDupl.NET.Core
 {
+    /// <summary>
+    /// Stores the managed settings used to configure image comparison in the
+    /// native AntiDupl core.
+    /// </summary>
+    // CA1708 is intentionally suppressed for this options model: its public
+    // lower-camel-case fields mirror the native option structure, while its
+    // PascalCase properties provide the managed notification interface.
+    [SuppressMessage(
+        "Naming",
+        "CA1708:IdentifiersShouldDifferByMoreThanCase",
+        Justification = "The lower-camel-case option field follows the native options model; the PascalCase property is its notifying accessor.")]
     public class CoreCompareOptions : INotifyPropertyChanged
     {
+        /// <summary>Enables the equality check before the configured image comparison.</summary>
         public bool checkOnEquality;
+
+        /// <summary>Enables comparison of images after supported geometric transformations.</summary>
         public bool transformedImage;
+
+        /// <summary>Enables comparison that compensates for shifts within an image.</summary>
         public bool shiftedImage;
+
+        /// <summary>Enables filtering images by their dimensions.</summary>
         public bool sizeControl;
+
+        /// <summary>Enables filtering images by their file type.</summary>
         public bool typeControl;
+
+        /// <summary>Enables filtering images by their aspect ratio.</summary>
         public bool ratioControl;
-        /// <summary>Percent; fractions allowed. Whole numbers in settings files saved before load as they are.</summary>
+
+        /// <summary>Maximum allowed image difference in percent; fractional values are supported.</summary>
         public double thresholdDifference;
+
+        /// <summary>Minimum image size accepted by the comparison filters.</summary>
         public int minimalImageSize;
+
+        /// <summary>Maximum image size accepted by the comparison filters.</summary>
         public int maximalImageSize;
+
+        /// <summary>Restricts comparison to images located in the same folder.</summary>
         public bool compareInsideOneFolder;
+
+        /// <summary>Restricts comparison to images belonging to the same search path.</summary>
         public bool compareInsideOneSearchPath;
+
+        /// <summary>Selects the algorithm used to compare image content.</summary>
         public AlgorithmComparing algorithmComparing;
-        /// <summary>On in a profile saved before the option existed.</summary>
+
+        /// <summary>Whether hard-linked files are skipped; defaults to enabled for older profiles.</summary>
         public bool skipHardlinks = true;
 
         /// <summary>
@@ -55,10 +91,13 @@ namespace AntiDupl.NET.Core
         /// </summary>
         public bool compareSameFileName;
 
+        /// <summary>Initializes a new instance with the default comparison settings.</summary>
         public CoreCompareOptions()
         {
         }
 
+        /// <summary>Initializes a new instance by copying another comparison-options object.</summary>
+        /// <param name="compareOptions">The comparison settings to copy.</param>
         public CoreCompareOptions(CoreCompareOptions compareOptions)
         {
             checkOnEquality = compareOptions.checkOnEquality;
@@ -77,6 +116,8 @@ namespace AntiDupl.NET.Core
             compareSameFileName = compareOptions.compareSameFileName;
         }
 
+        /// <summary>Initializes the managed settings from a native comparison-options structure.</summary>
+        /// <param name="compareOptions">The native structure containing the comparison settings.</param>
         public CoreCompareOptions(ref CoreDll.adCompareOptions compareOptions)
         {
             checkOnEquality = compareOptions.checkOnEquality != CoreDll.FALSE;
@@ -95,6 +136,8 @@ namespace AntiDupl.NET.Core
             compareSameFileName = compareOptions.compareSameFileName != CoreDll.FALSE;
         }
 
+        /// <summary>Copies these managed settings into a native comparison-options structure.</summary>
+        /// <param name="compareOptions">The native structure that receives the comparison settings.</param>
         public void ConvertTo(ref CoreDll.adCompareOptions compareOptions)
         {
             compareOptions.checkOnEquality = checkOnEquality ? CoreDll.TRUE : CoreDll.FALSE;
@@ -113,6 +156,8 @@ namespace AntiDupl.NET.Core
             compareOptions.compareSameFileName = compareSameFileName ? CoreDll.TRUE : CoreDll.FALSE;
         }
 
+        /// <summary>Creates an independent copy of this comparison-options object.</summary>
+        /// <returns>A new object containing the same comparison settings.</returns>
         public CoreCompareOptions Clone()
         {
             return new CoreCompareOptions(this);
@@ -140,6 +185,9 @@ namespace AntiDupl.NET.Core
             return best;
         }
 
+        /// <summary>Determines whether another options object contains the same comparison settings.</summary>
+        /// <param name="compareOptions">The comparison settings to compare with this object.</param>
+        /// <returns><see langword="true"/> when all comparison settings match; otherwise, <see langword="false"/>.</returns>
         public bool Equals(CoreCompareOptions compareOptions)
         {
             return
@@ -159,6 +207,7 @@ namespace AntiDupl.NET.Core
                 compareSameFileName == compareOptions.compareSameFileName;
         }
 
+        /// <summary>Gets or sets whether the equality check is enabled before image comparison.</summary>
         public bool CheckOnEquality
         {
             get { return checkOnEquality; }
@@ -169,6 +218,7 @@ namespace AntiDupl.NET.Core
             }
         }
 
+        /// <summary>Gets or sets whether transformed-image comparison is enabled.</summary>
         public bool TransformedImage
         {
             get { return transformedImage; }
@@ -179,6 +229,7 @@ namespace AntiDupl.NET.Core
             }
         }
 
+        /// <summary>Gets or sets whether shifted-image comparison is enabled.</summary>
         public bool ShiftedImage
         {
             get { return shiftedImage; }
@@ -189,6 +240,7 @@ namespace AntiDupl.NET.Core
             }
         }
 
+        /// <summary>Gets or sets whether image-dimension filtering is enabled.</summary>
         public bool SizeControl
         {
             get { return sizeControl; }
@@ -199,6 +251,7 @@ namespace AntiDupl.NET.Core
             }
         }
 
+        /// <summary>Gets or sets whether image-file-type filtering is enabled.</summary>
         public bool TypeControl
         {
             get { return typeControl; }
@@ -209,6 +262,7 @@ namespace AntiDupl.NET.Core
             }
         }
 
+        /// <summary>Gets or sets whether aspect-ratio filtering is enabled.</summary>
         public bool RatioControl
         {
             get { return ratioControl; }
@@ -219,6 +273,7 @@ namespace AntiDupl.NET.Core
             }
         }
 
+        /// <summary>Gets or sets the maximum allowed image difference, expressed as a percentage.</summary>
         public double ThresholdDifference
         {
             get { return thresholdDifference; }
@@ -229,6 +284,7 @@ namespace AntiDupl.NET.Core
             }
         }
 
+        /// <summary>Gets or sets the minimum image size accepted by the comparison filters.</summary>
         public int MinimalImageSize
         {
             get { return minimalImageSize; }
@@ -239,6 +295,7 @@ namespace AntiDupl.NET.Core
             }
         }
 
+        /// <summary>Gets or sets the maximum image size accepted by the comparison filters.</summary>
         public int MaximalImageSize
         {
             get { return maximalImageSize; }
@@ -249,6 +306,7 @@ namespace AntiDupl.NET.Core
             }
         }
 
+        /// <summary>Gets or sets whether comparisons are limited to images in the same folder.</summary>
         public bool CompareInsideOneFolder
         {
             get { return compareInsideOneFolder; }
@@ -259,6 +317,7 @@ namespace AntiDupl.NET.Core
             }
         }
 
+        /// <summary>Gets or sets whether comparisons are limited to images in the same search path.</summary>
         public bool CompareInsideOneSearchPath
         {
             get { return compareInsideOneSearchPath; }
@@ -269,6 +328,7 @@ namespace AntiDupl.NET.Core
             }
         }
 
+        /// <summary>Gets or sets whether hard-linked files are skipped during scanning and comparison.</summary>
         public bool SkipHardlinks
         {
             get { return skipHardlinks; }
@@ -279,6 +339,10 @@ namespace AntiDupl.NET.Core
             }
         }
 
+        /// <summary>
+        /// Gets or sets whether image comparisons require identical filenames,
+        /// including the file extension. Directory paths are ignored.
+        /// </summary>
         public bool CompareSameFileName
         {
             get { return compareSameFileName; }
@@ -289,6 +353,7 @@ namespace AntiDupl.NET.Core
             }
         }
 
+        /// <summary>Gets or sets the image-comparison algorithm.</summary>
         public AlgorithmComparing AlgorithmComparing
         {
             get { return algorithmComparing; }
@@ -301,6 +366,7 @@ namespace AntiDupl.NET.Core
 
         #region Члены INotifyPropertyChanged
 
+        /// <summary>Occurs when one of the comparison settings changes.</summary>
         public event PropertyChangedEventHandler PropertyChanged;
 
         // This method is called by the Set accessor of each property.

@@ -1,3 +1,4 @@
+
 ﻿/*
 * AntiDupl.NET Program (http://ermig1979.github.io/AntiDupl).
 *
@@ -27,13 +28,36 @@ using System.Text;
 
 namespace AntiDupl.NET.Core
 {
+    /// <summary>
+    /// Represents the version number reported by the native AntiDupl core
+    /// or one of its components.
+    /// </summary>
     public class CoreVersion
     {
+        /// <summary>
+        /// Gets the major version component.
+        /// </summary>
         public Int32 major;
+
+        /// <summary>
+        /// Gets the minor version component.
+        /// </summary>
         public Int32 minor;
+
+        /// <summary>
+        /// Gets the release version component.
+        /// </summary>
         public Int32 release;
+
+        /// <summary>
+        /// Gets the revision version component.
+        /// </summary>
         public Int32 revision;
 
+        /// <summary>
+        /// Initializes a version object by parsing a null-terminated version buffer.
+        /// </summary>
+        /// <param name="buffer">The signed-byte buffer containing the version string.</param>
         public CoreVersion(sbyte[] buffer)
         {
             string[] versions = Parse(buffer).Split('.');
@@ -42,7 +66,12 @@ namespace AntiDupl.NET.Core
             release = versions.Length > 2 ? Convert.ToInt32(versions[2]) : -1;
             revision = versions.Length > 3 ? Convert.ToInt32(versions[3]) : -1;
         }
-        
+
+        /// <summary>
+        /// Returns the available version components separated by periods.
+        /// Components with negative values are omitted.
+        /// </summary>
+        /// <returns>The formatted version string.</returns>
         public override string ToString()
         {
             StringBuilder builder = new StringBuilder();

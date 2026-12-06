@@ -1,3 +1,4 @@
+
 ﻿/*
 * AntiDupl.NET Program (http://ermig1979.github.io/AntiDupl).
 *
@@ -29,19 +30,52 @@ using AntiDupl.NET.Core.Original;
 
 namespace AntiDupl.NET.Core
 {
+    /// <summary>
+    /// Contains settings used to detect defective images.
+    /// </summary>
     public class CoreDefectOptions : INotifyPropertyChanged
     {
+        /// <summary>
+        /// Enables or disables defect detection.
+        /// </summary>
         public bool checkOnDefect;
+
+        /// <summary>
+        /// Enables or disables blockiness detection.
+        /// </summary>
         public bool checkOnBlockiness;
+
+        /// <summary>
+        /// Specifies the blockiness detection threshold.
+        /// </summary>
         public int blockinessThreshold;
+
+        /// <summary>
+        /// Restricts blockiness detection to image formats other than JPEG.
+        /// </summary>
         public bool checkOnBlockinessOnlyNotJpeg;
+
+        /// <summary>
+        /// Enables or disables blurring detection.
+        /// </summary>
         public bool checkOnBlurring;
+
+        /// <summary>
+        /// Specifies the blurring detection threshold.
+        /// </summary>
         public int blurringThreshold;
 
+        /// <summary>
+        /// Initializes a new instance with default defect-detection settings.
+        /// </summary>
         public CoreDefectOptions()
         {
         }
 
+        /// <summary>
+        /// Initializes a new instance by copying another defect-options object.
+        /// </summary>
+        /// <param name="defectOptions">The defect-detection settings to copy.</param>
         public CoreDefectOptions(CoreDefectOptions defectOptions)
         {
             checkOnDefect = defectOptions.checkOnDefect;
@@ -52,6 +86,10 @@ namespace AntiDupl.NET.Core
             blurringThreshold = defectOptions.blurringThreshold;
         }
 
+        /// <summary>
+        /// Initializes the managed settings from a native defect-options structure.
+        /// </summary>
+        /// <param name="defectOptions">The native structure containing the defect settings.</param>
         public CoreDefectOptions(ref CoreDll.adDefectOptions defectOptions)
         {
             checkOnDefect = defectOptions.checkOnDefect != CoreDll.FALSE;
@@ -62,6 +100,10 @@ namespace AntiDupl.NET.Core
             blurringThreshold = defectOptions.blurringThreshold;
         }
 
+        /// <summary>
+        /// Copies these managed settings into a native defect-options structure.
+        /// </summary>
+        /// <param name="defectOptions">The native structure that receives the settings.</param>
         public void ConvertTo(ref CoreDll.adDefectOptions defectOptions)
         {
             defectOptions.checkOnDefect = checkOnDefect ? CoreDll.TRUE : CoreDll.FALSE;
@@ -72,11 +114,23 @@ namespace AntiDupl.NET.Core
             defectOptions.blurringThreshold = blurringThreshold;
         }
 
+        /// <summary>
+        /// Creates an independent copy of this defect-options object.
+        /// </summary>
+        /// <returns>A new object containing the same defect-detection settings.</returns>
         public CoreDefectOptions Clone()
         {
             return new CoreDefectOptions(this);
         }
 
+        /// <summary>
+        /// Determines whether another defect-options object has the same settings.
+        /// </summary>
+        /// <param name="defectOptions">The defect-detection settings to compare with this object.</param>
+        /// <returns>
+        /// <see langword="true"/> when all settings match; otherwise,
+        /// <see langword="false"/>.
+        /// </returns>
         public bool Equals(CoreDefectOptions defectOptions)
         {
             return
@@ -88,6 +142,9 @@ namespace AntiDupl.NET.Core
                 blurringThreshold == defectOptions.blurringThreshold;
         }
 
+        /// <summary>
+        /// Gets or sets whether defect detection is enabled.
+        /// </summary>
         public bool CheckOnDefect
         {
             get { return checkOnDefect; }
@@ -98,6 +155,9 @@ namespace AntiDupl.NET.Core
             }
         }
 
+        /// <summary>
+        /// Gets or sets whether blockiness detection is enabled.
+        /// </summary>
         public bool CheckOnBlockiness
         {
             get { return checkOnBlockiness; }
@@ -108,6 +168,9 @@ namespace AntiDupl.NET.Core
             }
         }
 
+        /// <summary>
+        /// Gets or sets the blockiness detection threshold.
+        /// </summary>
         public int BlockinessThreshold
         {
             get { return blockinessThreshold; }
@@ -118,6 +181,9 @@ namespace AntiDupl.NET.Core
             }
         }
 
+        /// <summary>
+        /// Gets or sets whether blockiness detection is restricted to non-JPEG images.
+        /// </summary>
         public bool CheckOnBlockinessOnlyNotJpeg
         {
             get { return checkOnBlockinessOnlyNotJpeg; }
@@ -128,6 +194,9 @@ namespace AntiDupl.NET.Core
             }
         }
 
+        /// <summary>
+        /// Gets or sets whether blurring detection is enabled.
+        /// </summary>
         public bool CheckOnBlurring
         {
             get { return checkOnBlurring; }
@@ -138,6 +207,9 @@ namespace AntiDupl.NET.Core
             }
         }
 
+        /// <summary>
+        /// Gets or sets the blurring detection threshold.
+        /// </summary>
         public int BlurringThreshold
         {
             get { return blurringThreshold; }
@@ -150,6 +222,9 @@ namespace AntiDupl.NET.Core
 
         #region Члены INotifyPropertyChanged
 
+        /// <summary>
+        /// Occurs when a defect-detection setting changes.
+        /// </summary>
         public event PropertyChangedEventHandler PropertyChanged;
 
         // This method is called by the Set accessor of each property.
