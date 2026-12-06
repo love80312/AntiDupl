@@ -1,4 +1,4 @@
-﻿/*
+/*
 * AntiDupl.NET Program (http://ermig1979.github.io/AntiDupl).
 *
 * Copyright (c) 2002-2018 Yermalayeu Ihar, 2013-2015 Borisov Dmitry.
@@ -259,6 +259,9 @@ namespace AntiDupl.NET.WinForms
             m_updateColumnOrder = true;
         }
 
+        /// <summary>
+        /// Applies header-based widths or restores the saved user-defined widths.
+        /// </summary>
         private void ApplyColumnWidths()
         {
             bool autoFit = m_options.resultsOptions.AutoFitColumnHeaders;
@@ -271,7 +274,7 @@ namespace AntiDupl.NET.WinForms
                 {
                     if (autoFit)
                     {
-                        // UpdateStrings stores the localized display label in Name.
+                        // UpdateStrings stores the localized column label in Name.
                         Font headerFont = ColumnHeadersDefaultCellStyle.Font ?? Font;
                         Size textSize = TextRenderer.MeasureText(
                             Columns[i].Name ?? string.Empty,
@@ -279,7 +282,7 @@ namespace AntiDupl.NET.WinForms
                             Size.Empty,
                             TextFormatFlags.SingleLine | TextFormatFlags.NoPadding);
 
-                        // Extra room for cell padding and the sort-direction glyph.
+                        // Leave room for cell padding and the sort-direction glyph.
                         Columns[i].Width = Math.Max(32, textSize.Width + 28);
                     }
                     else if (m_options.resultsOptions.viewMode == ResultsOptions.ViewMode.VerticalPairTable &&
@@ -348,8 +351,50 @@ namespace AntiDupl.NET.WinForms
             m_makeAction = true;
             ProgressForm progressForm = new ProgressForm(renameCurrentType, newFileName, m_core, m_options, m_coreOptions, m_mainSplitContainer);
             progressForm.Execute();
+            m_makeAction = false;
+        }
 
+        /// <summary>
+        /// Перенести текущую группу в папку.
+        /// </summary>
+        /// <param name="directory"></param>
+        public void MoveCurrentGroupToDirectory(string directory)
+        {
+            m_makeAction = true;
+            ProgressForm progressForm = new ProgressForm(ProgressForm.Type.MoveCurrentGroup, directory, m_core, m_options, m_coreOptions, m_mainSplitContainer);
+            progressForm.Execute();
+            m_makeAction = false;
+        }
 
+        public void RenameCurrentGroupAs(string filename)
+        {
+            m_makeAction = true;
+            ProgressForm progressForm = new ProgressForm(ProgressForm.Type.RenameCurrentGroupAs, filename, m_core, m_options, m_coreOptions, m_mainSplitContainer);
+            progressForm.Execute();
+            m_makeAction = false;
+        }
+
+        /// <summary>
+        /// MakeAction by hotkey.
+        /// </summary>
+        /// <param name="hotKey"></param>
+        private void MakeAction(Keys hotKey)
+        {
+            KeyEventArgs keyEventArgs = new KeyEventArgs(hotKey);
+            if (keyEventArgs.KeyCode == Keys.ShiftKey || keyEventArgs.KeyCode == Keys.ControlKey || keyEventArgs.KeyCode == Keys.Menu)
+                return;
+
+            if (hotKey == (Keys.Z | Keys.Control) && m_core.CanApply(CoreDll.ActionEnableType.Undo))
+            {
+                ProgressForm progressForm = new ProgressForm(ProgressForm.Type.Undo, m_core, m_options, m_coreOptions, m_mainSplitContainer);
+                progressForm.Execute();
+                return;
+            }
+
+            if (hotKey == (Keys.Y | Keys.Control) && m_core.CanApply(CoreDll.ActionEnableType.Redo))
+            {
+                ProgressForm progressForm = new ProgressForm(ProgressForm.Type.Redo, m_core, m_options, m_coreOptions, m_mainSplitContainer);
+                progressForm.Execute();
                 return;
             }
 
@@ -634,18 +679,20 @@ namespace AntiDupl.NET.WinForms
         {
             base.OnColumnWidthChanged(e);
 
-            // Programmatic auto-fit changes must not overwrite the saved
-            // manual widths that are restored when auto-fit is disabled.
-            if (m_applyingAutoFitColumnWidths || e.Column == null)
+            // Programmatic auto-fit changes must not overwrite saved manual widths.
+            if (m_applyingAutoFitColumnWidths || e.Column == null || e.Column.Index < 0)
                 return;
 
+            int columnIndex = e.Column.Index;
             if (m_options.resultsOptions.viewMode == ResultsOptions.ViewMode.VerticalPairTable)
             {
-                m_options.resultsOptions.columnOptionsVertical[e.Column.Index].width = Columns[e.Column.Index].Width;
+                if (columnIndex < m_options.resultsOptions.columnOptionsVertical.Length)
+                    m_options.resultsOptions.columnOptionsVertical[columnIndex].width = e.Column.Width;
             }
-            if (m_options.resultsOptions.viewMode == ResultsOptions.ViewMode.HorizontalPairTable)
+            else if (m_options.resultsOptions.viewMode == ResultsOptions.ViewMode.HorizontalPairTable)
             {
-                m_options.resultsOptions.columnOptionsHorizontal[e.Column.Index].width = Columns[e.Column.Index].Width;
+                if (columnIndex < m_options.resultsOptions.columnOptionsHorizontal.Length)
+                    m_options.resultsOptions.columnOptionsHorizontal[columnIndex].width = e.Column.Width;
             }
         }
 
@@ -660,52 +707,6 @@ namespace AntiDupl.NET.WinForms
                 }
                 if (m_options.resultsOptions.viewMode == ResultsOptions.ViewMode.HorizontalPairTable)
                 {
-                    m_options.resultsOptions.columnOptionsHorizontal[e.Column.Index].order = Columns[e.Column.Index].DisplayIndex;
-                }
-            }
-        }
-
-        protected override void OnResize(EventArgs e)
-        {
-            InvalidateRow(m_currentRowIndex);
-            base.OnResize(e);
-            m_rowCountOnPage = Math.Max(1, ClientSize.Height / RowTemplate.Height - 1);
-        }
-
-        protected override void OnScroll(ScrollEventArgs e)
-        {
-            InvalidateRow(m_currentRowIndex);
-            base.OnScroll(e);
-        }
-
-        private void OnContextMenuKeyUp(object sender, KeyEventArgs e)
-        {
-            m_isShiftDown = e.Shift;
-            m_isControlDown = e.Control;
-        }
-
-        protected override void OnKeyUp(KeyEventArgs e)
-        {
-            m_isShiftDown = e.Shift;
-            m_isControlDown = e.Control;
-            base.OnKeyUp(e);
-        }
-
-        public void SetKeyDownEvent(KeyEventArgs e)
-        {
-            OnKeyDown(e);
-        }
-
-        protected override void OnKeyDown(KeyEventArgs e)
-        {
-            m_isShiftDown = e.Shift;
-            m_isControlDown = e.Control;
-            if (m_isShiftDown)
-            {
-                if (m_firstSelectedRowIndex == -1)
-                    m_firstSelectedRowIndex = m_currentRowIndex;
-            }
-            base.OnKeyDown(e);
                     m_options.resultsOptions.columnOptionsHorizontal[e.Column.Index].order = Columns[e.Column.Index].DisplayIndex;
                 }
             }
