@@ -1,4 +1,4 @@
-﻿/*
+/*
 * AntiDupl.NET Program (http://ermig1979.github.io/AntiDupl).
 *
 * Copyright (c) 2002-2018 Yermalayeu Ihar, 2013-2015 Borisov Dmitry.
@@ -102,6 +102,7 @@ namespace AntiDupl.NET.WinForms
         private bool m_isShiftDown = false;
         private bool m_isControlDown = false;
         private bool m_updateColumnOrder = false;
+        private bool m_applyingAutoFitColumnWidths = false;
         private bool m_makeAction = false;
         private bool m_isMouseDragSelecting = false;
         private int m_firstDragSelectedRowIndex = -1;
@@ -234,6 +235,7 @@ namespace AntiDupl.NET.WinForms
             }
 
             m_mainSplitContainer.UpdateResults();
+            ApplyColumnWidths();
         }
 
         public void UpdateColumnsVisibility()
@@ -253,7 +255,52 @@ namespace AntiDupl.NET.WinForms
                     Columns[i].Visible = m_options.resultsOptions.columnOptionsHorizontal[i].visible;
                 }
             }
+            ApplyColumnWidths();
             m_updateColumnOrder = true;
+        }
+
+        /// <summary>
+        /// Applies header-based widths or restores the saved user-defined widths.
+        /// </summary>
+        private void ApplyColumnWidths()
+        {
+            bool autoFit = m_options.resultsOptions.AutoFitColumnHeaders;
+            AllowUserToResizeColumns = !autoFit;
+
+            m_applyingAutoFitColumnWidths = true;
+            try
+            {
+                for (int i = 0; i < Columns.Count; i++)
+                {
+                    if (autoFit)
+                    {
+                        // UpdateStrings stores the localized column label in Name.
+                        Font headerFont = ColumnHeadersDefaultCellStyle.Font ?? Font;
+                        Size textSize = TextRenderer.MeasureText(
+                            Columns[i].Name ?? string.Empty,
+                            headerFont,
+                            Size.Empty,
+                            TextFormatFlags.SingleLine | TextFormatFlags.NoPadding);
+
+                        // Leave room for cell padding and the sort-direction glyph.
+                        Columns[i].Width = Math.Max(32, textSize.Width + 28);
+                    }
+                    else if (m_options.resultsOptions.viewMode == ResultsOptions.ViewMode.VerticalPairTable &&
+                        i < m_options.resultsOptions.columnOptionsVertical.Length)
+                    {
+                        Columns[i].Width = Math.Max(32, m_options.resultsOptions.columnOptionsVertical[i].width);
+                    }
+                    else if (m_options.resultsOptions.viewMode == ResultsOptions.ViewMode.HorizontalPairTable &&
+                        i < m_options.resultsOptions.columnOptionsHorizontal.Length)
+                    {
+                        Columns[i].Width = Math.Max(32, m_options.resultsOptions.columnOptionsHorizontal[i].width);
+                    }
+                }
+            }
+            finally
+            {
+                m_applyingAutoFitColumnWidths = false;
+            }
         }
 
         public int GetTotalResultCount()
@@ -631,13 +678,21 @@ namespace AntiDupl.NET.WinForms
         protected override void OnColumnWidthChanged(DataGridViewColumnEventArgs e)
         {
             base.OnColumnWidthChanged(e);
+
+            // Programmatic auto-fit changes must not overwrite saved manual widths.
+            if (m_applyingAutoFitColumnWidths || e.Column == null || e.Column.Index < 0)
+                return;
+
+            int columnIndex = e.Column.Index;
             if (m_options.resultsOptions.viewMode == ResultsOptions.ViewMode.VerticalPairTable)
             {
-                m_options.resultsOptions.columnOptionsVertical[e.Column.Index].width = Columns[e.Column.Index].Width;
+                if (columnIndex < m_options.resultsOptions.columnOptionsVertical.Length)
+                    m_options.resultsOptions.columnOptionsVertical[columnIndex].width = e.Column.Width;
             }
-            if (m_options.resultsOptions.viewMode == ResultsOptions.ViewMode.HorizontalPairTable)
+            else if (m_options.resultsOptions.viewMode == ResultsOptions.ViewMode.HorizontalPairTable)
             {
-                m_options.resultsOptions.columnOptionsHorizontal[e.Column.Index].width = Columns[e.Column.Index].Width;
+                if (columnIndex < m_options.resultsOptions.columnOptionsHorizontal.Length)
+                    m_options.resultsOptions.columnOptionsHorizontal[columnIndex].width = e.Column.Width;
             }
         }
 
