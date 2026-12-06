@@ -112,6 +112,8 @@ namespace AntiDupl.NET.WinForms
         public string CoreOptionsForm_CompareInsideOneFolderCheckBox_Text;
         public string CoreOptionsForm_CompareInsideOneSearchPathCheckBox_Text;
         public string CoreOptionsForm_SkipHardlinksCheckBox_Text;
+        public string CoreOptionsForm_SkipHardlinksCheckBox_ToolTip_Text;
+        public string CoreOptionsForm_CompareSameFileNameCheckBox_Text;
 
         public string CoreOptionsForm_DefectTabPage_Text;
         public string CoreOptionsForm_CheckOnDefectCheckBox_Text;
@@ -120,6 +122,7 @@ namespace AntiDupl.NET.WinForms
         public string CoreOptionsForm_CheckOnBlockinessOnlyNotJpegCheckBox_Text;
         public string CoreOptionsForm_CheckOnBlurringCheckBox_Text;
         public string CoreOptionsForm_BlurringThresholdLabeledComboBox_Text;
+        public string CoreOptionsForm_DefectDescriptionLabel_Text;
 
         public string CoreOptionsForm_AdvancedTabPage_Text;
         public string CoreOptionsForm_DeleteToRecycleBinCheckBox_Text;
@@ -301,6 +304,7 @@ namespace AntiDupl.NET.WinForms
         public string MainMenu_View_ToolMenuItem_Text;
         public string MainMenu_View_StatusMenuItem_Text;
         public string MainMenu_View_SelectColumnsMenuItem_Text;
+        public string SelectColumnsForm_AutoFitColumnHeadersCheckBox_Text;
         public string MainMenu_View_HotKeysMenuItem_Text;
         public string MainMenu_View_StretchSmallImagesMenuItem_Text;
         public string MainMenu_View_ProportionalImageSizeMenuItem_Text;
@@ -317,6 +321,9 @@ namespace AntiDupl.NET.WinForms
         public string MainMenu_Search_UseImageDataBaseMenuItem_Text;
         public string MainMenu_Search_CheckResultsAtLoadingMenuItem_Text;
         public string MainMenu_Search_CheckMistakesAtLoadingMenuItem_Text;
+        public string MainMenu_Search_UseImageDataBaseMenuItem_ToolTip_Text;
+        public string MainMenu_Search_CheckResultsAtLoadingMenuItem_ToolTip_Text;
+        public string MainMenu_Search_CheckMistakesAtLoadingMenuItem_ToolTip_Text;
 
         public string MainMenu_HelpMenuItem_Text;
         public string MainMenu_Help_HelpMenuItem_Text;

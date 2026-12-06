@@ -41,6 +41,8 @@ namespace AntiDupl.NET.WinForms
     {
         public const int MIN_HEIGHT = 520;
         public const int MIN_WIDTH = 790;
+        public const int DEFAULT_HEIGHT = 720;
+        public const int DEFAULT_WIDTH = 1100;
 
         private Options m_options;
         private CoreLib m_core;
@@ -139,7 +141,7 @@ namespace AntiDupl.NET.WinForms
 
             m_mainStatusStrip = new MainStatusStrip(m_mainSplitContainer, m_options);
 
-            Size = new Size(MIN_WIDTH, MIN_HEIGHT);
+            Size = DefaultWindowSize();
             MinimumSize = new Size(MIN_WIDTH, MIN_HEIGHT);
             Icon = Resources.Icons.Get(Icon.Size);
 
@@ -167,6 +169,18 @@ namespace AntiDupl.NET.WinForms
             startFinishForm.UseResultsFile = !m_coreOptions.IsOneOffRun;
             startFinishForm.ExecuteFinish();
             m_core.Dispose();
+        }
+
+        /// <summary>
+        /// Returns a larger first-run window while keeping it inside the primary
+        /// screen's usable area. Saved window dimensions are restored separately.
+        /// </summary>
+        private static Size DefaultWindowSize()
+        {
+            Rectangle workingArea = Screen.PrimaryScreen.WorkingArea;
+            return new Size(
+                Math.Max(MIN_WIDTH, Math.Min(DEFAULT_WIDTH, workingArea.Width)),
+                Math.Max(MIN_HEIGHT, Math.Min(DEFAULT_HEIGHT, workingArea.Height)));
         }
 
         private void SetLoadedViewOptions()

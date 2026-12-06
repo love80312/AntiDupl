@@ -41,6 +41,7 @@ namespace AntiDupl.NET.WinForms
         private CheckBox[] m_checkBoxes;
         private Button m_okButton;
         private Button m_cancelButton;
+        private CheckBox m_autoFitColumnHeadersCheckBox;
 
         public SelectHorizontalColumnsForm(ResultsListView resultsListView, Options options)
         {
@@ -54,6 +55,7 @@ namespace AntiDupl.NET.WinForms
             ThemeColors.Apply(this);
             UpdateStrings();
             InitFactory.Layout.GrowToFit(this, m_columnsTableLayoutPanel);
+            FitFormToWorkingArea();
             UpdateItemsEnabling();
             GetOptions();
             m_inited = true;
@@ -68,16 +70,19 @@ namespace AntiDupl.NET.WinForms
             MaximizeBox = false;
             MinimizeBox = false;
 
-            TableLayoutPanel mainTableLayoutPanel = InitFactory.Layout.Create(1, 2, 5);
-            mainTableLayoutPanel.RowStyles.Add(new RowStyle(SizeType.Percent, 75F));
-            mainTableLayoutPanel.RowStyles.Add(new RowStyle(SizeType.Percent, 25F));
+            TableLayoutPanel mainTableLayoutPanel = InitFactory.Layout.Create(1, 3, 5);
+            mainTableLayoutPanel.RowStyles.Add(new RowStyle(SizeType.Percent, 100F));
+            mainTableLayoutPanel.RowStyles.Add(new RowStyle(SizeType.AutoSize));
+            mainTableLayoutPanel.RowStyles.Add(new RowStyle(SizeType.AutoSize));
             Controls.Add(mainTableLayoutPanel);
 
             TableLayoutPanel columnsTableLayoutPanel = InitFactory.Layout.Create(3, 8, 5); //columns, rows, padding
             m_columnsTableLayoutPanel = columnsTableLayoutPanel;
-            columnsTableLayoutPanel.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 33F));
-            columnsTableLayoutPanel.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 34F));
-            columnsTableLayoutPanel.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 33F));
+            columnsTableLayoutPanel.ColumnStyles.Add(new ColumnStyle(SizeType.AutoSize));
+            columnsTableLayoutPanel.ColumnStyles.Add(new ColumnStyle(SizeType.AutoSize));
+            columnsTableLayoutPanel.ColumnStyles.Add(new ColumnStyle(SizeType.AutoSize));
+            columnsTableLayoutPanel.AutoSize = true;
+            columnsTableLayoutPanel.AutoSizeMode = AutoSizeMode.GrowAndShrink;
             columnsTableLayoutPanel.AutoScroll = true;
             mainTableLayoutPanel.Controls.Add(columnsTableLayoutPanel, 0, 0);
 
@@ -129,11 +134,14 @@ namespace AntiDupl.NET.WinForms
             m_checkBoxes[(int)ResultsListView.ColumnsTypeHorizontal.SecondFileTime] = InitFactory.CheckBox.Create(OnOptionChanged);
             columnsTableLayoutPanel.Controls.Add(m_checkBoxes[(int)ResultsListView.ColumnsTypeHorizontal.SecondFileTime], 2, 7);
 
+            m_autoFitColumnHeadersCheckBox = InitFactory.CheckBox.Create(OnOptionChanged);
+            mainTableLayoutPanel.Controls.Add(m_autoFitColumnHeadersCheckBox, 0, 1);
+
             TableLayoutPanel buttonsTableLayoutPanel = InitFactory.Layout.Create(3, 1);
             buttonsTableLayoutPanel.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 50F));
             buttonsTableLayoutPanel.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 25F));
             buttonsTableLayoutPanel.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 25F));
-            mainTableLayoutPanel.Controls.Add(buttonsTableLayoutPanel, 0, 1);
+            mainTableLayoutPanel.Controls.Add(buttonsTableLayoutPanel, 0, 2);
 
             m_okButton = new Button();
             m_okButton.Click += new System.EventHandler(OnButtonClick);
@@ -153,6 +161,7 @@ namespace AntiDupl.NET.WinForms
 
             m_okButton.Text = s.OkButton_Text;
             m_cancelButton.Text = s.CancelButton_Text;
+            m_autoFitColumnHeadersCheckBox.Text = s.SelectColumnsForm_AutoFitColumnHeadersCheckBox_Text;
 
             m_checkBoxes[(int)ResultsListView.ColumnsTypeHorizontal.Type].Text = s.ResultsListView_Type_Column_Text;
             m_checkBoxes[(int)ResultsListView.ColumnsTypeHorizontal.Group].Text = s.ResultsListView_Group_Column_Text;
@@ -177,6 +186,18 @@ namespace AntiDupl.NET.WinForms
             m_checkBoxes[(int)ResultsListView.ColumnsTypeHorizontal.SecondBlurring].Text = s.ResultsListView_SecondBlurring_Column_Text;
             m_checkBoxes[(int)ResultsListView.ColumnsTypeHorizontal.SecondFileSize].Text = s.ResultsListView_SecondFileSize_Column_Text;
             m_checkBoxes[(int)ResultsListView.ColumnsTypeHorizontal.SecondFileTime].Text = s.ResultsListView_SecondFileTime_Column_Text;
+        }
+
+        private void FitFormToWorkingArea()
+        {
+            System.Drawing.Rectangle workingArea = Screen.FromControl(this).WorkingArea;
+            int nonClientWidth = Math.Max(0, Width - ClientSize.Width);
+            int nonClientHeight = Math.Max(0, Height - ClientSize.Height);
+            int maxClientWidth = Math.Max(1, workingArea.Width - nonClientWidth);
+            int maxClientHeight = Math.Max(1, workingArea.Height - nonClientHeight);
+            ClientSize = new System.Drawing.Size(
+                Math.Min(ClientSize.Width, maxClientWidth),
+                Math.Min(ClientSize.Height, maxClientHeight));
         }
 
         private void OnButtonClick(object sender, EventArgs e)
@@ -205,6 +226,7 @@ namespace AntiDupl.NET.WinForms
             {
                 m_checkBoxes[i].Checked = m_newResultOptions.columnOptionsHorizontal[i].visible;
             }
+            m_autoFitColumnHeadersCheckBox.Checked = m_newResultOptions.AutoFitColumnHeaders;
         }
 
         private void SetOptions()
@@ -213,6 +235,7 @@ namespace AntiDupl.NET.WinForms
             {
                 m_newResultOptions.columnOptionsHorizontal[i].visible = m_checkBoxes[i].Checked;
             }
+            m_newResultOptions.AutoFitColumnHeaders = m_autoFitColumnHeadersCheckBox.Checked;
         }
 
         private void UpdateItemsEnabling()

@@ -359,6 +359,12 @@ namespace AntiDupl.NET.WinForms
         public ColumnOptions[] columnOptionsVertical;
         public ColumnOptions[] columnOptionsHorizontal;
 
+        /// <summary>
+        /// Automatically size table columns to their header text. When disabled,
+        /// the per-column widths remain user-resizable and are persisted.
+        /// </summary>
+        public bool AutoFitColumnHeaders { get; set; } = true;
+
         public int sortTypeDefault;
         public bool increasingDefault;
 
@@ -392,6 +398,7 @@ namespace AntiDupl.NET.WinForms
             splitterDistanceHorizontalMaximized = options.splitterDistanceHorizontalMaximized;
             splitterDistanceHorizontalNormal = options.splitterDistanceHorizontalNormal;
             thumbnailSizeMax = options.thumbnailSizeMax;
+            AutoFitColumnHeaders = options.AutoFitColumnHeaders;
 
             m_viewMode = options.m_viewMode;
             m_stretchSmallImages = options.m_stretchSmallImages;
@@ -444,6 +451,7 @@ namespace AntiDupl.NET.WinForms
             options.splitterDistanceHorizontalMaximized = splitterDistanceHorizontalMaximized;
             options.splitterDistanceHorizontalNormal = splitterDistanceHorizontalNormal;
             options.thumbnailSizeMax = thumbnailSizeMax;
+            options.AutoFitColumnHeaders = AutoFitColumnHeaders;
             options.m_hoverZoomPercent = m_hoverZoomPercent;
             options.m_hoverZoomEnabled = m_hoverZoomEnabled;
             options.m_hoverZoomWidth = m_hoverZoomWidth;
@@ -473,6 +481,8 @@ namespace AntiDupl.NET.WinForms
                 return false;
             if (thumbnailSizeMax != options.thumbnailSizeMax)
                 return false;
+            if (AutoFitColumnHeaders != options.AutoFitColumnHeaders)
+                return false;
             if (m_hoverZoomPercent != options.m_hoverZoomPercent)
                 return false;
             if (m_hoverZoomEnabled != options.m_hoverZoomEnabled)
@@ -498,6 +508,7 @@ namespace AntiDupl.NET.WinForms
             splitterDistanceHorizontalNormal = MainSplitContainer.VIEW_MIN_HEIGHT;
 
             thumbnailSizeMax = new System.Drawing.Size(DEFAULT_THUMBNAIL_WIDTH_MAX, DEFAULT_THUMBNAIL_HEIGHT_MAX);
+            AutoFitColumnHeaders = true;
             m_hoverZoomPercent = 200;
             m_hoverZoomEnabled = true;
             m_hoverZoomWidth = 480;

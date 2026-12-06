@@ -107,7 +107,9 @@ namespace AntiDupl.NET.WinForms
             s.CoreOptionsForm_MinimalImageSizeLabeledIntegerEdit_Text = "Minimal image width/height";
             s.CoreOptionsForm_MaximalImageSizeLabeledIntegerEdit_Text = "Maximal image width/height";
             s.CoreOptionsForm_CompareInsideOneSearchPathCheckBox_Text = "Compare images from one path of search with one another";
-            s.CoreOptionsForm_SkipHardlinksCheckBox_Text = "Do not compare hardlinked duplicates";
+            s.CoreOptionsForm_SkipHardlinksCheckBox_Text = "Skip hard links to the same physical file";
+            s.CoreOptionsForm_SkipHardlinksCheckBox_ToolTip_Text = "Skips different paths that refer to the same underlying file data through hard links. This does not apply to ordinary shortcuts.";
+            s.CoreOptionsForm_CompareSameFileNameCheckBox_Text = "Compare only images with identical complete file names (including extensions)";
             s.CoreOptionsForm_CompareInsideOneFolderCheckBox_Text = "Compare images inside one directory";
 
             s.CoreOptionsForm_DefectTabPage_Text = "Defects";
@@ -117,6 +119,7 @@ namespace AntiDupl.NET.WinForms
             s.CoreOptionsForm_CheckOnBlockinessOnlyNotJpegCheckBox_Text = "Check on blockiness only on not Jpeg";
             s.CoreOptionsForm_CheckOnBlurringCheckBox_Text = "Check on blurring";
             s.CoreOptionsForm_BlurringThresholdLabeledComboBox_Text = "Blurring threshold";
+            s.CoreOptionsForm_DefectDescriptionLabel_Text = "Defect: image reading or decoding problems.\r\nBlockiness: visible square blocks or unnatural block boundaries caused by compression.\r\nBlurring: reduced detail and edge sharpness.\r\nA lower threshold is more sensitive; a higher threshold is less sensitive. The JPEG-only exception applies to blockiness detection. Blockiness and blurring checks apply only to images within the minimum and maximum dimensions set on the Compare tab.";
 
             s.CoreOptionsForm_AdvancedTabPage_Text = "Advanced";
             s.CoreOptionsForm_DeleteToRecycleBinCheckBox_Text = "Delete to recycle bin";
@@ -148,7 +151,7 @@ namespace AntiDupl.NET.WinForms
             s.CoreOptionsForm_ImageDiffExecutablePathLabeledStringEdit_Text = "Executable path:";
             s.CoreOptionsForm_ImageDiffExecutableArgumentsLabeledStringEdit_Text = "Executable arguments (given by \"%1\" \"%2\"):";
             s.CoreOptionsForm_ImageDiff2ExecutablePathLabeledStringEdit_Text = "Second tool, executable path:";
-            s.CoreOptionsForm_ImageDiff2ExecutableArgumentsLabeledStringEdit_Text = "Second tool, executable arguments (given by \"%1\" \"%2\"):";
+            s.CoreOptionsForm_ImageDiff2ExecutableArgumentsLabeledStringEdit_Text = "Second tool, executable arguments (given by \"%1\" \"%2\"):"
 
             s.CorePathsForm_Text = "Paths";
             s.CorePathsForm_SearchTabPage_Text = "Search";
@@ -298,6 +301,7 @@ namespace AntiDupl.NET.WinForms
             s.MainMenu_View_ToolMenuItem_Text = "Tool bar";
             s.MainMenu_View_StatusMenuItem_Text = "Status bar";
             s.MainMenu_View_SelectColumnsMenuItem_Text = "Select columns";
+            s.SelectColumnsForm_AutoFitColumnHeadersCheckBox_Text = "Automatically fit column widths to header text";
             s.MainMenu_View_HotKeysMenuItem_Text = "Hot keys";
             s.MainMenu_View_StretchSmallImagesMenuItem_Text = "Stretch small images";
             s.MainMenu_View_ProportionalImageSizeMenuItem_Text = "Proportional size of images";
@@ -313,7 +317,10 @@ namespace AntiDupl.NET.WinForms
             s.MainMenu_Search_OnePathMenuItem_Text = "One search path";
             s.MainMenu_Search_UseImageDataBaseMenuItem_Text = "Use database of image";
             s.MainMenu_Search_CheckResultsAtLoadingMenuItem_Text = "Check the results at loading";
-            s.MainMenu_Search_CheckMistakesAtLoadingMenuItem_Text = "Check the database of mistakes at loading";
+            s.MainMenu_Search_CheckMistakesAtLoadingMenuItem_Text = "Validate false-positive records when loading";
+            s.MainMenu_Search_UseImageDataBaseMenuItem_ToolTip_Text = "Stores analyzed image data in a local cache for reuse by later searches. This cache is separate from the previous search results (.adr).";
+            s.MainMenu_Search_CheckResultsAtLoadingMenuItem_ToolTip_Text = "Normal profiles load the last saved search results (.adr). This option checks their file paths, sizes and modification times; it does not run a new image comparison.";
+            s.MainMenu_Search_CheckMistakesAtLoadingMenuItem_ToolTip_Text = "Checks whether files referenced by saved false-positive records still exist and retain their recorded size and modification time.";
 
             s.MainMenu_HelpMenuItem_Text = "Help";
             s.MainMenu_Help_HelpMenuItem_Text = "Help";

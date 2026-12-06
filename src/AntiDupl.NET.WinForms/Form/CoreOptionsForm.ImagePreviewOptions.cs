@@ -198,6 +198,7 @@ namespace AntiDupl.NET.WinForms
             UpdateHoverZoomSettingsEnabled();
         }
 
+
         // Keep the Options dialog usable across translations and Windows font
         // scaling. This runs once when the dialog opens, not during searching.
         private void OnOptionsFormLoad(object sender, EventArgs e)

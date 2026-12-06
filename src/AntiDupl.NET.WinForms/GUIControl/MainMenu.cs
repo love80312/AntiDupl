@@ -244,6 +244,9 @@ namespace AntiDupl.NET.WinForms
             m_search_useImageDataBaseMenuItem.Text = s.MainMenu_Search_UseImageDataBaseMenuItem_Text;
             m_search_checkResultsAtLoadingMenuItem.Text = s.MainMenu_Search_CheckResultsAtLoadingMenuItem_Text;
             m_search_checkMistakesAtLoadingMenuItem.Text = s.MainMenu_Search_CheckMistakesAtLoadingMenuItem_Text;
+            m_search_useImageDataBaseMenuItem.ToolTipText = s.MainMenu_Search_UseImageDataBaseMenuItem_ToolTip_Text;
+            m_search_checkResultsAtLoadingMenuItem.ToolTipText = s.MainMenu_Search_CheckResultsAtLoadingMenuItem_ToolTip_Text;
+            m_search_checkMistakesAtLoadingMenuItem.ToolTipText = s.MainMenu_Search_CheckMistakesAtLoadingMenuItem_ToolTip_Text;
 
             m_helpMenuItem.Text = s.MainMenu_HelpMenuItem_Text;
             m_help_helpMenuItem.Text = s.MainMenu_Help_HelpMenuItem_Text;

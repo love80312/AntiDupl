@@ -3,20 +3,20 @@
 *
 * Copyright (c) 2002-2018 Yermalayeu Ihar.
 *
-* Permission is hereby granted, free of charge, to any person obtaining a copy 
+* Permission is hereby granted, free of charge, to any person obtaining a copy
 * of this software and associated documentation files (the "Software"), to deal
 * in the Software without restriction, including without limitation the rights
-* to use, copy, modify, merge, publish, distribute, sublicense, and/or sell 
-* copies of the Software, and to permit persons to whom the Software is 
+* to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
+* copies of the Software, and to permit persons to whom the Software is
 * furnished to do so, subject to the following conditions:
 *
-* The above copyright notice and this permission notice shall be included in 
+* The above copyright notice and this permission notice shall be included in
 * all copies or substantial portions of the Software.
 *
-* THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR 
-* IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY, 
-* FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE 
-* AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER 
+* THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
+* IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
+* FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
+* AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
 * LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
 * OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 * SOFTWARE.
@@ -74,9 +74,12 @@ namespace AntiDupl.NET.WinForms
         /// <summary>Light (Classic), Dark or as Windows is set (System); applied at start-up.</summary>
         public SystemColorMode colorMode = SystemColorMode.Classic;
 
+        /// <summary>Last normal size of the core options dialog.</summary>
+        public System.Drawing.Size coreOptionsFormSize = System.Drawing.Size.Empty;
+
         public MainFormOptions mainFormOptions = new MainFormOptions();
         public ResultsOptions resultsOptions = new ResultsOptions();
-        public HotKeyOptions hotKeyOptions= new HotKeyOptions();
+        public HotKeyOptions hotKeyOptions = new HotKeyOptions();
 
         public string coreOptionsFileName = GetDefaultCoreOptionsFileName();
 
@@ -134,7 +137,7 @@ namespace AntiDupl.NET.WinForms
             mainFormOptions = new MainFormOptions(options.mainFormOptions);
             hotKeyOptions = new HotKeyOptions(options.hotKeyOptions);
             coreOptionsFileName = (string)options.coreOptionsFileName.Clone();
-            
+
             Language = options.Language;
             onePath = options.onePath;
             checkingForUpdates = options.checkingForUpdates;
@@ -148,6 +151,7 @@ namespace AntiDupl.NET.WinForms
             imageDiff2ExecutablePath = options.imageDiff2ExecutablePath;
             imageDiff2ExecutableArguments = options.imageDiff2ExecutableArguments;
             colorMode = options.colorMode;
+            coreOptionsFormSize = options.coreOptionsFormSize;
         }
 
         public void Save()
@@ -165,7 +169,7 @@ namespace AntiDupl.NET.WinForms
             if (writer != null)
                 writer.Close();
         }
- 
+
         public Options Clone()
         {
             return new Options(this);
@@ -191,6 +195,7 @@ namespace AntiDupl.NET.WinForms
             options.imageDiff2ExecutablePath = imageDiff2ExecutablePath;
             options.imageDiff2ExecutableArguments = imageDiff2ExecutableArguments;
             options.colorMode = colorMode;
+            options.coreOptionsFormSize = coreOptionsFormSize;
         }
 
         public static void PathCopy(string[] source, ref string[] destination)
@@ -271,6 +276,8 @@ namespace AntiDupl.NET.WinForms
             if (!hotKeyOptions.Equals(options.hotKeyOptions))
                 return false;
             if (!coreOptionsFileName.Equals(options.coreOptionsFileName))
+                return false;
+            if (coreOptionsFormSize != options.coreOptionsFormSize)
                 return false;
             return true;
         }

@@ -49,7 +49,7 @@ namespace AntiDupl.NET.WinForms
                 }
             }
         }
-        
+
         public event Options.VisibleChangeHandler OnStatusStripVisibleChange;
         private bool m_statusStripView = true;
         public bool statusStripView
@@ -70,7 +70,7 @@ namespace AntiDupl.NET.WinForms
         }
 
         public Point location = DefaultLocation();
-        public Size size = new Size(MainForm.MIN_WIDTH, MainForm.MIN_HEIGHT);
+        public Size size = DefaultSize();
         public bool maximized = false;
 
         public MainFormOptions()
@@ -115,17 +115,26 @@ namespace AntiDupl.NET.WinForms
         public void SetDefault()
         {
             location = DefaultLocation();
-            size = new Size(MainForm.MIN_WIDTH, MainForm.MIN_HEIGHT);
+            size = DefaultSize();
             maximized = false;
             m_toolStripView = true;
             m_statusStripView = true;
         }
 
+        static private Size DefaultSize()
+        {
+            Rectangle rect = Screen.PrimaryScreen.WorkingArea;
+            return new Size(
+                Math.Max(MainForm.MIN_WIDTH, Math.Min(MainForm.DEFAULT_WIDTH, rect.Width)),
+                Math.Max(MainForm.MIN_HEIGHT, Math.Min(MainForm.DEFAULT_HEIGHT, rect.Height)));
+        }
+
         static private Point DefaultLocation()
         {
             Rectangle rect = Screen.PrimaryScreen.WorkingArea;
-            int left = (rect.Left + rect.Width - MainForm.MIN_WIDTH)/2;
-            int top = (rect.Top + rect.Height - MainForm.MIN_HEIGHT)/2;
+            Size defaultSize = DefaultSize();
+            int left = rect.Left + Math.Max(0, (rect.Width - defaultSize.Width) / 2);
+            int top = rect.Top + Math.Max(0, (rect.Height - defaultSize.Height) / 2);
             return new Point(left, top);
         }
     }

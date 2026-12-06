@@ -44,7 +44,7 @@ namespace AntiDupl.NET.Core
         public bool mistakeDataBase;
 
         /// <summary>
-        /// Specifies the resolution ratio setting used by the core.
+        /// Specifies the precision used for image width-to-height ratio comparisons.
         /// </summary>
         public int ratioResolution;
 
@@ -59,22 +59,22 @@ namespace AntiDupl.NET.Core
         public int collectThreadCount;
 
         /// <summary>
-        /// Specifies the reduced image size used during processing.
+        /// Specifies the reduced image dimension used during image processing.
         /// </summary>
         public int reducedImageSize;
 
         /// <summary>
-        /// Specifies the maximum size of the undo queue.
+        /// Specifies the maximum number of operations retained in the undo queue.
         /// </summary>
         public int undoQueueSize;
 
         /// <summary>
-        /// Specifies the maximum number of comparison results.
+        /// Specifies the maximum number of comparison results retained by the core.
         /// </summary>
         public int resultCountMax;
 
         /// <summary>
-        /// Specifies the frame width ignored during processing.
+        /// Specifies the percentage of the image frame ignored during processing.
         /// </summary>
         public int ignoreFrameWidth;
 
@@ -83,10 +83,17 @@ namespace AntiDupl.NET.Core
         /// </summary>
         public bool useLibJpegTurbo;
 
+        /// <summary>
+        /// Initializes an advanced-options instance with default field values.
+        /// </summary>
         public CoreAdvancedOptions()
         {
         }
 
+        /// <summary>
+        /// Initializes this instance by copying the supplied advanced options.
+        /// </summary>
+        /// <param name="advancedOptions">The advanced options to copy.</param>
         public CoreAdvancedOptions(CoreAdvancedOptions advancedOptions)
         {
             deleteToRecycleBin = advancedOptions.deleteToRecycleBin;
@@ -101,6 +108,10 @@ namespace AntiDupl.NET.Core
             useLibJpegTurbo = advancedOptions.useLibJpegTurbo;
         }
 
+        /// <summary>
+        /// Initializes this instance from a native advanced-options structure.
+        /// </summary>
+        /// <param name="advancedOptions">The native structure to read.</param>
         public CoreAdvancedOptions(ref CoreDll.adAdvancedOptions advancedOptions)
         {
             deleteToRecycleBin = advancedOptions.deleteToRecycleBin != CoreDll.FALSE;
@@ -115,6 +126,10 @@ namespace AntiDupl.NET.Core
             useLibJpegTurbo = advancedOptions.useLibJpegTurbo != CoreDll.FALSE;
         }
 
+        /// <summary>
+        /// Copies the managed option values into a native advanced-options structure.
+        /// </summary>
+        /// <param name="advancedOptions">The native structure to populate.</param>
         public void ConvertTo(ref CoreDll.adAdvancedOptions advancedOptions)
         {
             advancedOptions.deleteToRecycleBin = deleteToRecycleBin ? CoreDll.TRUE : CoreDll.FALSE;
@@ -129,11 +144,23 @@ namespace AntiDupl.NET.Core
             advancedOptions.useLibJpegTurbo = useLibJpegTurbo ? CoreDll.TRUE : CoreDll.FALSE;
         }
 
+        /// <summary>
+        /// Creates an independent copy of this advanced-options instance.
+        /// </summary>
+        /// <returns>A copy containing the same option values.</returns>
         public CoreAdvancedOptions Clone()
         {
             return new CoreAdvancedOptions(this);
         }
 
+        /// <summary>
+        /// Determines whether the supplied instance contains the same option values.
+        /// </summary>
+        /// <param name="advancedOptions">The instance to compare with this one.</param>
+        /// <returns>
+        /// <see langword="true"/> when all option values match;
+        /// otherwise, <see langword="false"/>.
+        /// </returns>
         public bool Equals(CoreAdvancedOptions advancedOptions)
         {
             if (advancedOptions == null)
@@ -152,6 +179,9 @@ namespace AntiDupl.NET.Core
                 useLibJpegTurbo == advancedOptions.useLibJpegTurbo;
         }
 
+        /// <summary>
+        /// Gets or sets the precision used for image width-to-height ratio comparisons.
+        /// </summary>
         public int RatioResolution
         {
             get { return ratioResolution; }
@@ -162,6 +192,9 @@ namespace AntiDupl.NET.Core
             }
         }
 
+        /// <summary>
+        /// Gets or sets the number of threads used for image comparison.
+        /// </summary>
         public int CompareThreadCount
         {
             get { return compareThreadCount; }
@@ -172,6 +205,9 @@ namespace AntiDupl.NET.Core
             }
         }
 
+        /// <summary>
+        /// Gets or sets the number of threads used to collect image data.
+        /// </summary>
         public int CollectThreadCount
         {
             get { return collectThreadCount; }
@@ -182,6 +218,10 @@ namespace AntiDupl.NET.Core
             }
         }
 
+        /// <summary>
+        /// Gets or sets the reduced image dimension used by image comparison
+        /// and the image-data cache.
+        /// </summary>
         public int ReducedImageSize
         {
             get { return reducedImageSize; }
@@ -192,6 +232,9 @@ namespace AntiDupl.NET.Core
             }
         }
 
+        /// <summary>
+        /// Gets or sets the maximum number of comparison results retained by the core.
+        /// </summary>
         public int ResultCountMax
         {
             get { return resultCountMax; }
@@ -202,6 +245,9 @@ namespace AntiDupl.NET.Core
             }
         }
 
+        /// <summary>
+        /// Gets or sets the percentage of the image frame ignored during processing.
+        /// </summary>
         public int IgnoreFrameWidth
         {
             get { return ignoreFrameWidth; }
@@ -212,6 +258,9 @@ namespace AntiDupl.NET.Core
             }
         }
 
+        /// <summary>
+        /// Occurs when a notifying advanced-options property changes.
+        /// </summary>
         public event PropertyChangedEventHandler PropertyChanged;
 
         private void NotifyPropertyChanged([CallerMemberName] string propertyName = null)

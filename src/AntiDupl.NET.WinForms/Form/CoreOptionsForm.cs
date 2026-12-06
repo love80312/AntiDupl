@@ -3,20 +3,20 @@
 *
 * Copyright (c) 2002-2018 Yermalayeu Ihar, 2013-2015 Borisov Dmitry.
 *
-* Permission is hereby granted, free of charge, to any person obtaining a copy 
+* Permission is hereby granted, free of charge, to any person obtaining a copy
 * of this software and associated documentation files (the "Software"), to deal
 * in the Software without restriction, including without limitation the rights
-* to use, copy, modify, merge, publish, distribute, sublicense, and/or sell 
-* copies of the Software, and to permit persons to whom the Software is 
+* to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
+* copies of the Software, and to permit persons to whom the Software is
 * furnished to do so, subject to the following conditions:
 *
-* The above copyright notice and this permission notice shall be included in 
+* The above copyright notice and this permission notice shall be included in
 * all copies or substantial portions of the Software.
 *
-* THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR 
-* IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY, 
-* FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE 
-* AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER 
+* THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
+* IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
+* FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
+* AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
 * LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
 * OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 * SOFTWARE.
@@ -138,6 +138,8 @@ namespace AntiDupl.NET.WinForms
 
         private TabPage m_defectTabPage;
         private CheckBox m_checkOnDefectCheckBox;
+        private Label m_defectDescriptionLabel;
+        private ToolTip m_optionsToolTip;
         private CheckBox m_checkOnBlockinessCheckBox;
         private LabeledComboBox m_blockinessThresholdLabeledComboBox;
         private CheckBox m_checkOnBlockinessOnlyNotJpegCheckBox;
@@ -213,6 +215,7 @@ namespace AntiDupl.NET.WinForms
             m_defaultCoreOptions = new CoreOptions(m_core, m_options.onePath); //default options
             m_oldResultsOptions = m_options.resultsOptions.Clone();
             InitializeComponent();
+            RestoreWindowSize();
             ThemeColors.Apply(this);
             UpdateStrings();
             GetOptions();
@@ -220,9 +223,30 @@ namespace AntiDupl.NET.WinForms
             m_inited = true;
         }
 
+        /// <summary>
+        /// Restores the saved dialog dimensions and keeps the window inside
+        /// the current screen's working area.
+        /// </summary>
+        private void RestoreWindowSize()
+        {
+            System.Drawing.Rectangle workingArea = Screen.FromControl(this).WorkingArea;
+            int minimumWidth = Math.Min(400, workingArea.Width);
+            int minimumHeight = Math.Min(380, workingArea.Height);
+            MinimumSize = new System.Drawing.Size(minimumWidth, minimumHeight);
+
+            System.Drawing.Size preferredSize = m_options.coreOptionsFormSize.IsEmpty
+                ? Size
+                : m_options.coreOptionsFormSize;
+
+            Size = new System.Drawing.Size(
+                Math.Max(minimumWidth, Math.Min(preferredSize.Width, workingArea.Width)),
+                Math.Max(minimumHeight, Math.Min(preferredSize.Height, workingArea.Height)));
+        }
+
         void InitializeComponent()
         {
             ClientSize = new System.Drawing.Size(FORM_WIDTH, FORM_HEIGHT);
+            m_optionsToolTip = new ToolTip();
             FormBorderStyle = FormBorderStyle.Sizable;
             StartPosition = FormStartPosition.CenterScreen;
             ShowInTaskbar = false;
@@ -348,7 +372,7 @@ namespace AntiDupl.NET.WinForms
             m_defectTabPage = new TabPage();
             m_mainTabControl.Controls.Add(m_defectTabPage);
 
-            TableLayoutPanel defectTableLayoutPanel = InitFactory.Layout.Create(1, 6, 5);
+            TableLayoutPanel defectTableLayoutPanel = InitFactory.Layout.Create(1, 7, 5);
             defectTableLayoutPanel.AutoScroll = true;
             m_defectTabPage.Controls.Add(defectTableLayoutPanel);
 
@@ -373,6 +397,13 @@ namespace AntiDupl.NET.WinForms
             for (int i = 0; i <= THRESHOLD_BLURRING_MAX; i++)
                 m_blurringThresholdLabeledComboBox.comboBox.Items.Add(new LabeledComboBox.Value(i, string.Format("{0}", i)));
             defectTableLayoutPanel.Controls.Add(m_blurringThresholdLabeledComboBox, 0, 5);
+
+            m_defectDescriptionLabel = new Label();
+            m_defectDescriptionLabel.AutoSize = true;
+            m_defectDescriptionLabel.MaximumSize = new System.Drawing.Size(395, 0);
+            m_defectDescriptionLabel.Margin = new Padding(3, 5, 3, 5);
+            m_defectDescriptionLabel.ForeColor = System.Drawing.Color.DimGray;
+            defectTableLayoutPanel.Controls.Add(m_defectDescriptionLabel, 0, 6);
         }
 
         private void InitilizeSearchTabPage()
@@ -810,7 +841,14 @@ namespace AntiDupl.NET.WinForms
             m_compareInsideOneFolderCheckBox.Text = s.CoreOptionsForm_CompareInsideOneFolderCheckBox_Text;
             m_compareInsideOneSearchPathCheckBox.Text = s.CoreOptionsForm_CompareInsideOneSearchPathCheckBox_Text;
             m_skipHardlinksCheckBox.Text = s.CoreOptionsForm_SkipHardlinksCheckBox_Text;
+            m_optionsToolTip.SetToolTip(
+                m_skipHardlinksCheckBox,
+                "略過不同路徑但實際共用同一份檔案資料的硬連結；一般捷徑不會因此略過。");
+
             m_compareSameFileNameCheckBox.Text = "僅比對完整檔名相同的圖片（包含副檔名）";
+            m_optionsToolTip.SetToolTip(
+                m_compareSameFileNameCheckBox,
+                "只會互相比對完整檔名（包含副檔名）相同的圖片。");
 
             m_defectTabPage.Text = s.CoreOptionsForm_DefectTabPage_Text;
             m_checkOnDefectCheckBox.Text = s.CoreOptionsForm_CheckOnDefectCheckBox_Text;
@@ -819,6 +857,8 @@ namespace AntiDupl.NET.WinForms
             m_checkOnBlockinessOnlyNotJpegCheckBox.Text = s.CoreOptionsForm_CheckOnBlockinessOnlyNotJpegCheckBox_Text;
             m_checkOnBlurringCheckBox.Text = s.CoreOptionsForm_CheckOnBlurringCheckBox_Text;
             m_blurringThresholdLabeledComboBox.Text = s.CoreOptionsForm_BlurringThresholdLabeledComboBox_Text;
+            m_defectDescriptionLabel.Text =
+                "以下選項用於檢查圖片的區塊效應與模糊程度；門檻值會影響瑕疵判定的敏感度。";
 
             m_searchTabPage.Text = s.CoreOptionsForm_SearchTabPage_Text;
             m_searchFileTypeGroupBox.Text = s.CoreOptionsForm_SearchFileTypeGroupBox_Text;
@@ -1011,6 +1051,7 @@ namespace AntiDupl.NET.WinForms
             UpdateAlgorithmDescription();
         }
 
+
         private void OnOptionChanged(object sender, EventArgs e)
         {
             if (m_inited)
@@ -1047,6 +1088,12 @@ namespace AntiDupl.NET.WinForms
             {
                 m_oldResultsOptions.CopyHighlightTo(m_options.resultsOptions);
                 m_options.resultsOptions.RaiseEventOnHighlightDifferenceChange();
+            }
+
+            if (WindowState == FormWindowState.Normal)
+            {
+                m_options.coreOptionsFormSize = Size;
+                m_options.Save();
             }
         }
 
