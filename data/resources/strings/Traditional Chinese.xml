@@ -1,4 +1,4 @@
-﻿<?xml version="1.0" encoding="utf-8"?>
+<?xml version="1.0" encoding="utf-8"?>
 <Strings xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance" xmlns:xsd="http://www.w3.org/2001/XMLSchema">
   <Name>Traditional Chinese</Name>
   <OriginalLanguageName>正體中文</OriginalLanguageName>
@@ -15,11 +15,11 @@
   <AboutProgramPanel_VersionLabel_Text>版本</AboutProgramPanel_VersionLabel_Text>
   <AboutProgramForm_Text>關於程式...</AboutProgramForm_Text>
   <StartFinishForm_LoadImages_Text>載入圖片檔案</StartFinishForm_LoadImages_Text>
-  <StartFinishForm_LoadMistakes_Text>載入錯誤檔案</StartFinishForm_LoadMistakes_Text>
-  <StartFinishForm_LoadResults_Text>載入結果檔案</StartFinishForm_LoadResults_Text>
+  <StartFinishForm_LoadMistakes_Text>載入誤判資料庫</StartFinishForm_LoadMistakes_Text>
+  <StartFinishForm_LoadResults_Text>載入上次搜尋結果</StartFinishForm_LoadResults_Text>
   <StartFinishForm_SaveImages_Text>儲存圖片檔案</StartFinishForm_SaveImages_Text>
-  <StartFinishForm_SaveMistakes_Text>儲存錯誤檔案</StartFinishForm_SaveMistakes_Text>
-  <StartFinishForm_SaveResults_Text>儲存結果檔案</StartFinishForm_SaveResults_Text>
+  <StartFinishForm_SaveMistakes_Text>儲存誤判資料庫</StartFinishForm_SaveMistakes_Text>
+  <StartFinishForm_SaveResults_Text>儲存搜尋結果</StartFinishForm_SaveResults_Text>
   <StartFinishForm_ClearTemporary_Text>刪除暫存檔案</StartFinishForm_ClearTemporary_Text>
   <CoreOptionsForm_Text>選項</CoreOptionsForm_Text>
   <CoreOptionsForm_ImagePreviewTabPage_Text>圖片預覽</CoreOptionsForm_ImagePreviewTabPage_Text>
@@ -64,14 +64,15 @@
   <CoreOptionsForm_CompareInsideOneSearchPathCheckBox_Text>比對同一搜尋路徑中的圖片</CoreOptionsForm_CompareInsideOneSearchPathCheckBox_Text>
   <CoreOptionsForm_DefectTabPage_Text>瑕疵</CoreOptionsForm_DefectTabPage_Text>
   <CoreOptionsForm_CheckOnDefectCheckBox_Text>檢查瑕疵</CoreOptionsForm_CheckOnDefectCheckBox_Text>
-  <CoreOptionsForm_CheckOnBlockinessCheckBox_Text>檢查區塊化</CoreOptionsForm_CheckOnBlockinessCheckBox_Text>
-  <CoreOptionsForm_BlockinessThresholdLabeledComboBox_Text>區塊化閾值</CoreOptionsForm_BlockinessThresholdLabeledComboBox_Text>
-  <CoreOptionsForm_CheckOnBlockinessOnlyNotJpegCheckBox_Text>僅檢查非 JPEG 的區塊化</CoreOptionsForm_CheckOnBlockinessOnlyNotJpegCheckBox_Text>
+  <CoreOptionsForm_CheckOnBlockinessCheckBox_Text>檢查區塊效應</CoreOptionsForm_CheckOnBlockinessCheckBox_Text>
+  <CoreOptionsForm_BlockinessThresholdLabeledComboBox_Text>區塊效應閾值</CoreOptionsForm_BlockinessThresholdLabeledComboBox_Text>
+  <CoreOptionsForm_CheckOnBlockinessOnlyNotJpegCheckBox_Text>僅檢查非 JPEG 的區塊效應</CoreOptionsForm_CheckOnBlockinessOnlyNotJpegCheckBox_Text>
   <CoreOptionsForm_CheckOnBlurringCheckBox_Text>檢查模糊</CoreOptionsForm_CheckOnBlurringCheckBox_Text>
   <CoreOptionsForm_BlurringThresholdLabeledComboBox_Text>模糊閾值</CoreOptionsForm_BlurringThresholdLabeledComboBox_Text>
+  <CoreOptionsForm_DefectDescriptionLabel_Text>瑕疵：圖片讀取、解碼異常或 JPEG 結束標記缺失等問題。&#xA;區塊效應：壓縮後出現方塊狀痕跡或不自然的區塊邊界。&#xA;模糊：依圖片細節與邊緣清晰度判斷。&#xA;閾值越低越敏感，越容易列入結果；閾值越高越寬鬆。&#xA;「僅檢查非 JPEG」只影響區塊效應檢查。區塊效應與模糊檢查僅適用於符合「比對」分頁中圖片最小、最大尺寸限制的圖片。</CoreOptionsForm_DefectDescriptionLabel_Text>
   <CoreOptionsForm_AdvancedTabPage_Text>進階</CoreOptionsForm_AdvancedTabPage_Text>
   <CoreOptionsForm_DeleteToRecycleBinCheckBox_Text>刪除到資源回收筒</CoreOptionsForm_DeleteToRecycleBinCheckBox_Text>
-  <CoreOptionsForm_MistakeDataBaseCheckBox_Text>記住錯誤</CoreOptionsForm_MistakeDataBaseCheckBox_Text>
+  <CoreOptionsForm_MistakeDataBaseCheckBox_Text>記錄誤判</CoreOptionsForm_MistakeDataBaseCheckBox_Text>
   <CoreOptionsForm_RatioResolutionLabeledComboBox_Text>圖片寬高比例精度</CoreOptionsForm_RatioResolutionLabeledComboBox_Text>
   <CoreOptionsForm_CompareThreadCountLabeledComboBox_Text>比對執行緒數量</CoreOptionsForm_CompareThreadCountLabeledComboBox_Text>
   <CoreOptionsForm_CompareThreadCountLabeledComboBox_Description_0>自動</CoreOptionsForm_CompareThreadCountLabeledComboBox_Description_0>
@@ -119,7 +120,7 @@
   <ProgressForm_DeleteSecond>刪除選定結果中的第二張圖片</ProgressForm_DeleteSecond>
   <ProgressForm_DeleteBoth>刪除選定結果中的所有重複圖片</ProgressForm_DeleteBoth>
   <ProgressForm_PerformHint>自動處理選定結果</ProgressForm_PerformHint>
-  <ProgressForm_Mistake>將選定結果標記為錯誤</ProgressForm_Mistake>
+  <ProgressForm_Mistake>將選定結果標記為誤判</ProgressForm_Mistake>
   <ProgressForm_RenameCurrent>重新命名/替換圖片</ProgressForm_RenameCurrent>
   <ProgressForm_RefreshResults>重新整理結果</ProgressForm_RefreshResults>
   <ProgressForm_Undo>復原動作</ProgressForm_Undo>
@@ -136,17 +137,17 @@
   <ResultsPreviewDuplPair_DeleteBothButton_ToolTip_Text>刪除兩張圖片</ResultsPreviewDuplPair_DeleteBothButton_ToolTip_Text>
   <ResultsPreviewDuplPair_RenameFirstToSecondButton_ToolTip_Text>用第一張圖片替換第二張圖片</ResultsPreviewDuplPair_RenameFirstToSecondButton_ToolTip_Text>
   <ResultsPreviewDuplPair_RenameSecondToFirstButton_ToolTip_Text>用第二張圖片替換第一張圖片</ResultsPreviewDuplPair_RenameSecondToFirstButton_ToolTip_Text>
-  <ResultsPreviewDuplPair_MistakeButton_ToolTip_Text>將目前結果標記為錯誤</ResultsPreviewDuplPair_MistakeButton_ToolTip_Text>
+  <ResultsPreviewDuplPair_MistakeButton_ToolTip_Text>將目前結果標記為誤判</ResultsPreviewDuplPair_MistakeButton_ToolTip_Text>
   <ResultsPreviewDuplPair_OpenBothFoldersButton_ToolTip_Text>開啟兩個資料夾</ResultsPreviewDuplPair_OpenBothFoldersButton_ToolTip_Text>
   <ResultsPreviewDuplPair_OpenBothImagesButton_ToolTip_Text>開啟兩張圖片</ResultsPreviewDuplPair_OpenBothImagesButton_ToolTip_Text>
   <ResultsPreviewDuplPair_ExternDiffImagesButton_ToolTip_Text>使用外部工具開啟圖片差異</ResultsPreviewDuplPair_ExternDiffImagesButton_ToolTip_Text>
   <ResultsPreviewDefect_DeleteButton_ToolTip_Text>刪除圖片</ResultsPreviewDefect_DeleteButton_ToolTip_Text>
-  <ResultsPreviewDefect_MistakeButton_ToolTip_Text>將目前結果標記為錯誤</ResultsPreviewDefect_MistakeButton_ToolTip_Text>
+  <ResultsPreviewDefect_MistakeButton_ToolTip_Text>將目前結果標記為誤判</ResultsPreviewDefect_MistakeButton_ToolTip_Text>
   <ResultRowSetter_DefectIcon_ToolTip_Text>瑕疵圖片</ResultRowSetter_DefectIcon_ToolTip_Text>
   <ResultRowSetter_DuplPairIcon_ToolTip_Text>重複圖片配對</ResultRowSetter_DuplPairIcon_ToolTip_Text>
   <ResultRowSetter_UnknownDefectIcon_ToolTip_Text>未知瑕疵</ResultRowSetter_UnknownDefectIcon_ToolTip_Text>
   <ResultRowSetter_JpegEndMarkerIsAbsentIcon_ToolTip_Text>JPEG 檔案結束標記遺失</ResultRowSetter_JpegEndMarkerIsAbsentIcon_ToolTip_Text>
-  <ResultRowSetter_blockinessIcon_ToolTip_Text>有區塊化的圖片</ResultRowSetter_blockinessIcon_ToolTip_Text>
+  <ResultRowSetter_blockinessIcon_ToolTip_Text>有區塊效應的圖片</ResultRowSetter_blockinessIcon_ToolTip_Text>
   <ResultRowSetter_blurringIcon_ToolTip_Text>模糊圖片</ResultRowSetter_blurringIcon_ToolTip_Text>
   <ResultRowSetter_DeleteDefectIcon_ToolTip_Text>刪除圖片</ResultRowSetter_DeleteDefectIcon_ToolTip_Text>
   <ResultRowSetter_DeleteFirstIcon_ToolTip_Text>刪除第一張圖片</ResultRowSetter_DeleteFirstIcon_ToolTip_Text>
@@ -172,7 +173,7 @@
   <ResultsListView_FileDirectory_Column_Text>所在資料夾</ResultsListView_FileDirectory_Column_Text>
   <ResultsListView_ImageSize_Column_Text>尺寸</ResultsListView_ImageSize_Column_Text>
   <ResultsListView_ImageType_Column_Text>圖片類型</ResultsListView_ImageType_Column_Text>
-  <ResultsListView_Blockiness_Column_Text>區塊化</ResultsListView_Blockiness_Column_Text>
+  <ResultsListView_Blockiness_Column_Text>區塊效應</ResultsListView_Blockiness_Column_Text>
   <ResultsListView_Blurring_Column_Text>模糊</ResultsListView_Blurring_Column_Text>
   <ResultsListView_FileSize_Column_Text>大小</ResultsListView_FileSize_Column_Text>
   <ResultsListView_FileTime_Column_Text>修改日期</ResultsListView_FileTime_Column_Text>
@@ -180,7 +181,7 @@
   <ResultsListView_FirstFileDirectory_Column_Text>1: 所在資料夾</ResultsListView_FirstFileDirectory_Column_Text>
   <ResultsListView_FirstImageSize_Column_Text>1: 尺寸</ResultsListView_FirstImageSize_Column_Text>
   <ResultsListView_FirstImageType_Column_Text>1: 圖片類型</ResultsListView_FirstImageType_Column_Text>
-  <ResultsListView_FirstBlockiness_Column_Text>1: 區塊化</ResultsListView_FirstBlockiness_Column_Text>
+  <ResultsListView_FirstBlockiness_Column_Text>1: 區塊效應</ResultsListView_FirstBlockiness_Column_Text>
   <ResultsListView_FirstBlurring_Column_Text>1: 模糊</ResultsListView_FirstBlurring_Column_Text>
   <ResultsListView_FirstFileSize_Column_Text>1: 大小</ResultsListView_FirstFileSize_Column_Text>
   <ResultsListView_FirstFileTime_Column_Text>1: 修改日期</ResultsListView_FirstFileTime_Column_Text>
@@ -188,7 +189,7 @@
   <ResultsListView_SecondFileDirectory_Column_Text>2: 所在資料夾</ResultsListView_SecondFileDirectory_Column_Text>
   <ResultsListView_SecondImageSize_Column_Text>2: 尺寸</ResultsListView_SecondImageSize_Column_Text>
   <ResultsListView_SecondImageType_Column_Text>2: 圖片類型</ResultsListView_SecondImageType_Column_Text>
-  <ResultsListView_SecondBlockiness_Column_Text>2: 區塊化</ResultsListView_SecondBlockiness_Column_Text>
+  <ResultsListView_SecondBlockiness_Column_Text>2: 區塊效應</ResultsListView_SecondBlockiness_Column_Text>
   <ResultsListView_SecondBlurring_Column_Text>2: 模糊</ResultsListView_SecondBlurring_Column_Text>
   <ResultsListView_SecondFileSize_Column_Text>2: 大小</ResultsListView_SecondFileSize_Column_Text>
   <ResultsListView_SecondFileTime_Column_Text>2: 修改日期</ResultsListView_SecondFileTime_Column_Text>
@@ -202,7 +203,7 @@
   <ResultsListViewContextMenu_RenameSecondLikeFirstButton_ToolTipText>在選定結果中將第二張圖片重新命名為第一張圖片</ResultsListViewContextMenu_RenameSecondLikeFirstButton_ToolTipText>
   <ResultsListViewContextMenu_MoveFirstToSecondButton_ToolTipText>在選定結果中將第一張圖片移動到第二張圖片</ResultsListViewContextMenu_MoveFirstToSecondButton_ToolTipText>
   <ResultsListViewContextMenu_MoveSecondToFirstButton_ToolTipText>在選定結果中將第二張圖片移動到第一張圖片</ResultsListViewContextMenu_MoveSecondToFirstButton_ToolTipText>
-  <ResultsListViewContextMenu_MistakeItem_Text>將選定結果標記為錯誤</ResultsListViewContextMenu_MistakeItem_Text>
+  <ResultsListViewContextMenu_MistakeItem_Text>將選定結果標記為誤判</ResultsListViewContextMenu_MistakeItem_Text>
   <ResultsListViewContextMenu_PerformHintItem_Text>自動處理選定結果</ResultsListViewContextMenu_PerformHintItem_Text>
   <MainStatusStrip_TotalLabel_Text>總計： </MainStatusStrip_TotalLabel_Text>
   <MainStatusStrip_CurrentLabel_Text>目前： </MainStatusStrip_CurrentLabel_Text>
@@ -221,6 +222,7 @@
   <MainMenu_View_ToolMenuItem_Text>工具列</MainMenu_View_ToolMenuItem_Text>
   <MainMenu_View_StatusMenuItem_Text>狀態列</MainMenu_View_StatusMenuItem_Text>
   <MainMenu_View_SelectColumnsMenuItem_Text>選擇欄位</MainMenu_View_SelectColumnsMenuItem_Text>
+  <SelectColumnsForm_AutoFitColumnHeadersCheckBox_Text>自動適應文字長度</SelectColumnsForm_AutoFitColumnHeadersCheckBox_Text>
   <MainMenu_View_HotKeysMenuItem_Text>快速鍵</MainMenu_View_HotKeysMenuItem_Text>
   <MainMenu_View_StretchSmallImagesMenuItem_Text>延展小圖片</MainMenu_View_StretchSmallImagesMenuItem_Text>
   <MainMenu_View_ProportionalImageSizeMenuItem_Text>圖片等比例大小</MainMenu_View_ProportionalImageSizeMenuItem_Text>
@@ -234,8 +236,11 @@
   <MainMenu_Search_OptionsMenuItem_Text>選項</MainMenu_Search_OptionsMenuItem_Text>
   <MainMenu_Search_OnePathMenuItem_Text>單一搜尋路徑</MainMenu_Search_OnePathMenuItem_Text>
   <MainMenu_Search_UseImageDataBaseMenuItem_Text>使用圖片資料庫</MainMenu_Search_UseImageDataBaseMenuItem_Text>
-  <MainMenu_Search_CheckResultsAtLoadingMenuItem_Text>載入時檢查結果</MainMenu_Search_CheckResultsAtLoadingMenuItem_Text>
-  <MainMenu_Search_CheckMistakesAtLoadingMenuItem_Text>載入時檢查錯誤資料庫</MainMenu_Search_CheckMistakesAtLoadingMenuItem_Text>
+  <MainMenu_Search_CheckResultsAtLoadingMenuItem_Text>載入時檢查結果有效性</MainMenu_Search_CheckResultsAtLoadingMenuItem_Text>
+  <MainMenu_Search_CheckMistakesAtLoadingMenuItem_Text>載入時檢查誤判資料庫</MainMenu_Search_CheckMistakesAtLoadingMenuItem_Text>
+  <MainMenu_Search_UseImageDataBaseMenuItem_ToolTip_Text>將圖片分析資料存入本機快取，供後續搜尋重複使用。此快取與上次搜尋結果（.adr）分開保存。</MainMenu_Search_UseImageDataBaseMenuItem_ToolTip_Text>
+  <MainMenu_Search_CheckResultsAtLoadingMenuItem_ToolTip_Text>一般設定檔啟動時會載入上次儲存的搜尋結果（.adr）。此選項只檢查檔案路徑、大小與修改時間，不會重新執行圖片比對。</MainMenu_Search_CheckResultsAtLoadingMenuItem_ToolTip_Text>
+  <MainMenu_Search_CheckMistakesAtLoadingMenuItem_ToolTip_Text>載入誤判資料庫時，檢查記錄中的檔案是否仍存在，且大小與修改時間未改變。</MainMenu_Search_CheckMistakesAtLoadingMenuItem_ToolTip_Text>
   <MainMenu_HelpMenuItem_Text>說明</MainMenu_HelpMenuItem_Text>
   <MainMenu_Help_HelpMenuItem_Text>說明</MainMenu_Help_HelpMenuItem_Text>
   <MainMenu_Help_AboutProgramMenuItem_Text>關於程式...</MainMenu_Help_AboutProgramMenuItem_Text>
@@ -275,11 +280,13 @@
   <ErrorMessage_SettingsFileUnreadableNotCopied>無法讀取設定檔：&#xA;{0}&#xA;&#xA;{1}&#xA;&#xA;程式將改用預設設定，並在關閉時將預設設定儲存至此檔案。無法建立設定檔的備份副本；若要保留原始檔案，請在關閉程式前先將它複製到其他位置。</ErrorMessage_SettingsFileUnreadableNotCopied>
   <CoreOptionsForm_ShiftedImageCheckBox_Text>搜尋有位移的重複圖片</CoreOptionsForm_ShiftedImageCheckBox_Text>
   <CoreOptionsForm_AlgorithmComparingLabeledComboBox_LocalColor>局部色彩差異</CoreOptionsForm_AlgorithmComparingLabeledComboBox_LocalColor>
-  <CoreOptionsForm_SkipHardlinksCheckBox_Text>不比對硬連結的重複檔案</CoreOptionsForm_SkipHardlinksCheckBox_Text>
+  <CoreOptionsForm_SkipHardlinksCheckBox_Text>略過硬連結（同一實體檔案）</CoreOptionsForm_SkipHardlinksCheckBox_Text>
+  <CoreOptionsForm_SkipHardlinksCheckBox_ToolTip_Text>略過不同路徑但實際共用同一份檔案資料的硬連結。硬連結不是捷徑；這項設定不會略過一般捷徑或一般重複檔案。</CoreOptionsForm_SkipHardlinksCheckBox_ToolTip_Text>
+  <CoreOptionsForm_CompareSameFileNameCheckBox_Text>僅比對完整檔名相同的圖片（包含副檔名）</CoreOptionsForm_CompareSameFileNameCheckBox_Text>
   <CoreOptionsForm_ImageDiff2ExecutablePathLabeledStringEdit_Text>第二個工具的執行檔路徑：</CoreOptionsForm_ImageDiff2ExecutablePathLabeledStringEdit_Text>
   <CoreOptionsForm_ImageDiff2ExecutableArgumentsLabeledStringEdit_Text>第二個工具的執行參數（以 "%1"、"%2" 代入兩張圖片的路徑）：</CoreOptionsForm_ImageDiff2ExecutableArgumentsLabeledStringEdit_Text>
   <ResultsPreviewDuplPair_ExternDiffImages2Button_ToolTip_Text>使用第二個外部圖片差異工具檢視圖片差異</ResultsPreviewDuplPair_ExternDiffImages2Button_ToolTip_Text>
-  <ResultRowSetter_Difference_HardLink_ToolTip_Text>硬連結：兩個名稱實際上指向同一個檔案</ResultRowSetter_Difference_HardLink_ToolTip_Text>
+  <ResultRowSetter_Difference_HardLink_ToolTip_Text>硬連結：不同路徑實際指向同一份檔案資料；不是一般捷徑。</ResultRowSetter_Difference_HardLink_ToolTip_Text>
   <ResultRowSetter_Difference_ByteIdentical_ToolTip_Text>檔案內容完全相同</ResultRowSetter_Difference_ByteIdentical_ToolTip_Text>
   <ResultRowSetter_Difference_PixelIdentical_ToolTip_Text>圖片像素完全相同，但檔案內容不同</ResultRowSetter_Difference_PixelIdentical_ToolTip_Text>
   <ColorModeMenuItem_Text>佈景主題</ColorModeMenuItem_Text>
