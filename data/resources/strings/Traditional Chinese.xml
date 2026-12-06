@@ -223,7 +223,7 @@
   <MainMenu_View_StatusMenuItem_Text>狀態列</MainMenu_View_StatusMenuItem_Text>
   <MainMenu_View_SelectColumnsMenuItem_Text>選擇欄位</MainMenu_View_SelectColumnsMenuItem_Text>
   <SelectColumnsForm_AutoFitColumnHeadersCheckBox_Text>自動適應文字長度</SelectColumnsForm_AutoFitColumnHeadersCheckBox_Text>
-  <MainMenu_View_HotKeysMenuItem_Text>快速鍵</MainMenu_View_HotKeysMenuItem_Text>
+  <MainMenu_View_HotKeysMenuItem_Text>快捷鍵</MainMenu_View_HotKeysMenuItem_Text>
   <MainMenu_View_StretchSmallImagesMenuItem_Text>延展小圖片</MainMenu_View_StretchSmallImagesMenuItem_Text>
   <MainMenu_View_ProportionalImageSizeMenuItem_Text>圖片等比例大小</MainMenu_View_ProportionalImageSizeMenuItem_Text>
   <MainMenu_View_AlignImagesToDividerMenuItem_Text>圖片靠齊分隔線</MainMenu_View_AlignImagesToDividerMenuItem_Text>
@@ -247,7 +247,7 @@
   <MainMenu_Help_CheckingForUpdatesMenuItem_Text>檢查更新</MainMenu_Help_CheckingForUpdatesMenuItem_Text>
   <MainMenu_NewVersionMenuItem_Text>新版本</MainMenu_NewVersionMenuItem_Text>
   <MainMenu_NewVersionMenuItem_Tooltip>AntiDupl.NET-{0} 已在網站上發布！</MainMenu_NewVersionMenuItem_Tooltip>
-  <SelectHotKeysForm_InvalidHotKeyToolTipText>此快速鍵組合已用於其他用途。</SelectHotKeysForm_InvalidHotKeyToolTipText>
+  <SelectHotKeysForm_InvalidHotKeyToolTipText>此快捷鍵組合已用於其他用途。</SelectHotKeysForm_InvalidHotKeyToolTipText>
   <LanguageMenuItem_Text>語言</LanguageMenuItem_Text>
   <ViewModeMenuItem_Text>結果檢視模式</ViewModeMenuItem_Text>
   <ViewModeMenuItem_VerticalPairTableMenuItem_Text>垂直配對表格</ViewModeMenuItem_VerticalPairTableMenuItem_Text>
