@@ -133,15 +133,17 @@ namespace AntiDupl.NET.WinForms
 
             PerformLayout();
             m_aboutProgramPanel.PerformLayout();
-            int contentRight = 0;
             int contentBottom = 0;
             foreach (Control child in m_aboutProgramPanel.Controls)
             {
-                contentRight = Math.Max(contentRight, child.Right);
                 contentBottom = Math.Max(contentBottom, child.Bottom);
             }
+
+            // The top-docked content already follows the viewport width.
+            // Setting a larger virtual width here forces an unnecessary
+            // horizontal scrollbar at the bottom of the startup form.
             m_aboutProgramPanel.AutoScrollMinSize = new Size(
-                contentRight + m_aboutProgramPanel.Padding.Horizontal + 4,
+                0,
                 contentBottom + m_aboutProgramPanel.Padding.Vertical + 4);
         }
 

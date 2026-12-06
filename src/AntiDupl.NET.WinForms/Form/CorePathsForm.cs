@@ -283,8 +283,9 @@ namespace AntiDupl.NET.WinForms
             m_removeButton.Text = s.CorePathsForm_RemoveButton_Text;
             m_ignoreFilterLabel.Text = s.CorePathsForm_IgnoreFilenameFilter_Text;
             m_toolTip.SetToolTip(m_ignoreFilterLabel, s.CorePathsForm_IgnoreFilenameFilter_ToolTip_Text);
-            m_toolTip.SetToolTip(m_ignoreFilterTextBox,
-                "以 C++ ECMAScript 正規表示式比對完整檔名（含副檔名，不含資料夾路徑）；符合的檔案會略過，且區分大小寫。例：^thumb_.*\\.(jpg|png)$。無效的表示式會停用篩選。");
+            // Reuse the existing localized resource instead of embedding a
+            // Traditional Chinese-only tooltip in the form implementation.
+            m_toolTip.SetToolTip(m_ignoreFilterTextBox, s.CorePathsForm_IgnoreFilenameFilter_ToolTip_Text);
             PerformLayout();
             AdjustWidthToPaths();
         }

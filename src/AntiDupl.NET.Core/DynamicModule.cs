@@ -132,6 +132,7 @@ namespace AntiDupl.NET.Core
         private static extern bool FreeLibrary(IntPtr module);
 
         [DefaultDllImportSearchPaths(DllImportSearchPath.System32)]
+        [global::System.Diagnostics.CodeAnalysis.SuppressMessage("Globalization", "CA2101:SpecifyMarshalingForPInvokeStringArguments", Justification = "GetProcAddress is the Win32 ANSI export-name API; LPStr is intentional and required to preserve native export lookup semantics.")]
         [DllImport("kernel32.dll", EntryPoint = "GetProcAddress", ExactSpelling = true,
             CharSet = CharSet.Ansi, CallingConvention = CallingConvention.Winapi, SetLastError = true)]
         private static extern IntPtr GetProcAddress(IntPtr module, [MarshalAs(UnmanagedType.LPStr)] string functionName);

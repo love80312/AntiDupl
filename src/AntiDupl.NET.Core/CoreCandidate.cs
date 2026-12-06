@@ -47,6 +47,7 @@ namespace AntiDupl.NET.Core
         /// <summary>
         /// Performs the filetime operation exposed by this type.
         /// </summary>
+        [global::System.Diagnostics.CodeAnalysis.SuppressMessage("Design", "CA1051:DoNotDeclareVisibleInstanceFields", Justification = "Retained as a public mutable FILETIME field for source and binary compatibility with the established managed API.")]
         public ulong time; // сырой FILETIME (100-нс тики от 1601)
 
         /// <summary>
