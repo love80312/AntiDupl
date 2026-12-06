@@ -1,22 +1,22 @@
 /*
 * AntiDupl.NET Program (http://ermig1979.github.io/AntiDupl).
 *
-* Copyright (c) 2002-2018 Yermalayeu Ihar, 2013-2015 Borisov Dmitry.
+* Copyright (c) 2002-2018 Yermalayeu Ihar, 2013-2018 Borisov Dmitry.
 *
-* Permission is hereby granted, free of charge, to any person obtaining a copy 
+* Permission is hereby granted, free of charge, to any person obtaining a copy
 * of this software and associated documentation files (the "Software"), to deal
 * in the Software without restriction, including without limitation the rights
-* to use, copy, modify, merge, publish, distribute, sublicense, and/or sell 
-* copies of the Software, and to permit persons to whom the Software is 
+* to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
+* copies of the Software, and to permit persons to whom the Software is
 * furnished to do so, subject to the following conditions:
 *
-* The above copyright notice and this permission notice shall be included in 
+* The above copyright notice and this permission notice shall be included in
 * all copies or substantial portions of the Software.
 *
-* THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR 
-* IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY, 
-* FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE 
-* AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER 
+* THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
+* IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
+* FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
+* AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
 * LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
 * OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 * SOFTWARE.
@@ -63,7 +63,7 @@ namespace AntiDupl.NET.WinForms
 
         private void InitializeComponents()
         {
-            ClientSize = new System.Drawing.Size(450, 270);
+            ClientSize = new System.Drawing.Size(920, 480);
             FormBorderStyle = FormBorderStyle.FixedDialog;
             StartPosition = FormStartPosition.CenterScreen;
             ShowInTaskbar = false;
@@ -76,7 +76,7 @@ namespace AntiDupl.NET.WinForms
             mainTableLayoutPanel.RowStyles.Add(new RowStyle(SizeType.AutoSize));
             Controls.Add(mainTableLayoutPanel);
 
-            TableLayoutPanel columnsTableLayoutPanel = InitFactory.Layout.Create(3, 8, 5); //columns, rows, padding
+            TableLayoutPanel columnsTableLayoutPanel = InitFactory.Layout.Create(3, 8, 5);
             m_columnsTableLayoutPanel = columnsTableLayoutPanel;
             columnsTableLayoutPanel.ColumnStyles.Add(new ColumnStyle(SizeType.AutoSize));
             columnsTableLayoutPanel.ColumnStyles.Add(new ColumnStyle(SizeType.AutoSize));
@@ -188,6 +188,41 @@ namespace AntiDupl.NET.WinForms
             m_checkBoxes[(int)ResultsListView.ColumnsTypeHorizontal.SecondFileTime].Text = s.ResultsListView_SecondFileTime_Column_Text;
         }
 
+        /// <summary>
+        /// Measures each checkbox label so the initial dialog width is based
+        /// on localized text rather than a fixed designer size.
+        /// </summary>
+        private System.Drawing.Size GetColumnContentSize()
+        {
+            int[] columnWidths = new int[m_columnsTableLayoutPanel.ColumnCount];
+            int[] rowHeights = new int[m_columnsTableLayoutPanel.RowCount];
+
+            foreach (Control control in m_columnsTableLayoutPanel.Controls)
+            {
+                int column = m_columnsTableLayoutPanel.GetColumn(control);
+                int row = m_columnsTableLayoutPanel.GetRow(control);
+                if (column < 0 || column >= columnWidths.Length ||
+                    row < 0 || row >= rowHeights.Length)
+                    continue;
+
+                System.Drawing.Size preferred = control.GetPreferredSize(System.Drawing.Size.Empty);
+                columnWidths[column] = Math.Max(columnWidths[column],
+                    preferred.Width + control.Margin.Horizontal);
+                rowHeights[row] = Math.Max(rowHeights[row],
+                    preferred.Height + control.Margin.Vertical);
+            }
+
+            int width = m_columnsTableLayoutPanel.Padding.Horizontal;
+            for (int i = 0; i < columnWidths.Length; i++)
+                width += columnWidths[i] + 12;
+
+            int height = m_columnsTableLayoutPanel.Padding.Vertical;
+            for (int i = 0; i < rowHeights.Length; i++)
+                height += rowHeights[i] + 6;
+
+            return new System.Drawing.Size(width, height);
+        }
+
         private void FitFormToWorkingArea()
         {
             System.Drawing.Rectangle workingArea = Screen.FromControl(this).WorkingArea;
@@ -195,9 +230,22 @@ namespace AntiDupl.NET.WinForms
             int nonClientHeight = Math.Max(0, Height - ClientSize.Height);
             int maxClientWidth = Math.Max(1, workingArea.Width - nonClientWidth);
             int maxClientHeight = Math.Max(1, workingArea.Height - nonClientHeight);
+
+            System.Drawing.Size contentSize = GetColumnContentSize();
+            int footerHeight =
+                m_autoFitColumnHeadersCheckBox.GetPreferredSize(System.Drawing.Size.Empty).Height +
+                Math.Max(m_okButton.PreferredSize.Height, m_cancelButton.PreferredSize.Height) + 36;
+
+            int desiredWidth = Math.Max(ClientSize.Width, contentSize.Width + 24);
+            int desiredHeight = Math.Max(ClientSize.Height, contentSize.Height + footerHeight);
+
             ClientSize = new System.Drawing.Size(
-                Math.Min(ClientSize.Width, maxClientWidth),
-                Math.Min(ClientSize.Height, maxClientHeight));
+                Math.Min(desiredWidth, maxClientWidth),
+                Math.Min(desiredHeight, maxClientHeight));
+
+            // If the user's display is smaller than the complete content,
+            // the table keeps its scroll bars instead of clipping labels.
+            m_columnsTableLayoutPanel.AutoScroll = true;
         }
 
         private void OnButtonClick(object sender, EventArgs e)

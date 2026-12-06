@@ -1,7 +1,7 @@
-/*
+﻿/*
 * AntiDupl.NET Program (http://ermig1979.github.io/AntiDupl).
 *
-* Copyright (c) 2002-2018 Yermalayeu Ihar, 2013-2015 Borisov Dmitry.
+* Copyright (c) 2002-2018 Yermalayeu Ihar, 2013-2018 Borisov Dmitry.
 *
 * Permission is hereby granted, free of charge, to any person obtaining a copy
 * of this software and associated documentation files (the "Software"), to deal
@@ -101,8 +101,8 @@ namespace AntiDupl.NET.WinForms
         static public int IGNORE_FRAME_WIDTH_MAX = 12;
         static public int IGNORE_FRAME_WIDTH_STEP = 3;
 
-        static public int FORM_WIDTH = 450;
-        static public int FORM_HEIGHT = 460;
+        static public int FORM_WIDTH = 760;
+        static public int FORM_HEIGHT = 620;
         static public int COMBO_BOX_WIDTH = 65;
         static public int COMBO_BOX_HEIGHT = 20;
 
@@ -218,9 +218,28 @@ namespace AntiDupl.NET.WinForms
             RestoreWindowSize();
             ThemeColors.Apply(this);
             UpdateStrings();
+            UpdateDefectDescriptionWidth();
             GetOptions();
             UpdateItemsEnabling();
             m_inited = true;
+        }
+
+        /// <summary>
+        /// Keeps the defect explanation within the current tab width so that
+        /// its localized paragraphs wrap instead of being clipped.
+        /// </summary>
+        private void OnDefectTabPageSizeChanged(object sender, EventArgs e)
+        {
+            UpdateDefectDescriptionWidth();
+        }
+
+        private void UpdateDefectDescriptionWidth()
+        {
+            if (m_defectDescriptionLabel == null || m_defectTabPage == null)
+                return;
+
+            int availableWidth = Math.Max(260, m_defectTabPage.ClientSize.Width - 28);
+            m_defectDescriptionLabel.MaximumSize = new System.Drawing.Size(availableWidth, 0);
         }
 
         /// <summary>
@@ -371,6 +390,7 @@ namespace AntiDupl.NET.WinForms
         {
             m_defectTabPage = new TabPage();
             m_mainTabControl.Controls.Add(m_defectTabPage);
+            m_defectTabPage.SizeChanged += new EventHandler(OnDefectTabPageSizeChanged);
 
             TableLayoutPanel defectTableLayoutPanel = InitFactory.Layout.Create(1, 7, 5);
             defectTableLayoutPanel.AutoScroll = true;
@@ -400,7 +420,7 @@ namespace AntiDupl.NET.WinForms
 
             m_defectDescriptionLabel = new Label();
             m_defectDescriptionLabel.AutoSize = true;
-            m_defectDescriptionLabel.MaximumSize = new System.Drawing.Size(395, 0);
+            m_defectDescriptionLabel.MaximumSize = new System.Drawing.Size(400, 0);
             m_defectDescriptionLabel.Margin = new Padding(3, 5, 3, 5);
             m_defectDescriptionLabel.ForeColor = System.Drawing.Color.DimGray;
             defectTableLayoutPanel.Controls.Add(m_defectDescriptionLabel, 0, 6);
@@ -437,7 +457,6 @@ namespace AntiDupl.NET.WinForms
 
             m_tiffCheckBox = InitFactory.CheckBox.Create(OnOptionChanged);
             searchFileTypeTableLayoutPanel.Controls.Add(m_tiffCheckBox, 0, 4);
-
             m_emfCheckBox = InitFactory.CheckBox.Create(OnOptionChanged);
             searchFileTypeTableLayoutPanel.Controls.Add(m_emfCheckBox, 1, 0);
 
@@ -658,7 +677,7 @@ namespace AntiDupl.NET.WinForms
                 m_options.resultsOptions.RaiseEventOnHighlightDifferenceChange();
             }
         }
-
+ 
         /// <summary>
         /// Проверка возмодных состояний настроек.
         /// </summary>
@@ -843,12 +862,12 @@ namespace AntiDupl.NET.WinForms
             m_skipHardlinksCheckBox.Text = s.CoreOptionsForm_SkipHardlinksCheckBox_Text;
             m_optionsToolTip.SetToolTip(
                 m_skipHardlinksCheckBox,
-                "略過不同路徑但實際共用同一份檔案資料的硬連結；一般捷徑不會因此略過。");
+                s.CoreOptionsForm_SkipHardlinksCheckBox_ToolTip_Text);
 
-            m_compareSameFileNameCheckBox.Text = "僅比對完整檔名相同的圖片（包含副檔名）";
-            m_optionsToolTip.SetToolTip(
-                m_compareSameFileNameCheckBox,
-                "只會互相比對完整檔名（包含副檔名）相同的圖片。");
+            // The localized checkbox label already states the complete-name
+            // rule, including the extension; no additional hard-coded tooltip
+            // is needed here.
+            m_compareSameFileNameCheckBox.Text = s.CoreOptionsForm_CompareSameFileNameCheckBox_Text;
 
             m_defectTabPage.Text = s.CoreOptionsForm_DefectTabPage_Text;
             m_checkOnDefectCheckBox.Text = s.CoreOptionsForm_CheckOnDefectCheckBox_Text;
@@ -857,8 +876,7 @@ namespace AntiDupl.NET.WinForms
             m_checkOnBlockinessOnlyNotJpegCheckBox.Text = s.CoreOptionsForm_CheckOnBlockinessOnlyNotJpegCheckBox_Text;
             m_checkOnBlurringCheckBox.Text = s.CoreOptionsForm_CheckOnBlurringCheckBox_Text;
             m_blurringThresholdLabeledComboBox.Text = s.CoreOptionsForm_BlurringThresholdLabeledComboBox_Text;
-            m_defectDescriptionLabel.Text =
-                "以下選項用於檢查圖片的區塊效應與模糊程度；門檻值會影響瑕疵判定的敏感度。";
+            m_defectDescriptionLabel.Text = s.CoreOptionsForm_DefectDescriptionLabel_Text;
 
             m_searchTabPage.Text = s.CoreOptionsForm_SearchTabPage_Text;
             m_searchFileTypeGroupBox.Text = s.CoreOptionsForm_SearchFileTypeGroupBox_Text;
@@ -878,6 +896,7 @@ namespace AntiDupl.NET.WinForms
             m_webpCheckBox.Text = s.CoreOptionsForm_WebpCheckBox_Text;
             m_heifCheckBox.Text = s.CoreOptionsForm_HeifCheckBox_Text;
             m_avifCheckBox.Text = s.CoreOptionsForm_AvifCheckBox_Text;
+ 
             m_jxlCheckBox.Text = s.CoreOptionsForm_JxlCheckBox_Text;
             m_searchSystemCheckBox.Text = s.CoreOptionsForm_SearchSystemCheckBox_Text;
             m_searchHiddenCheckBox.Text = s.CoreOptionsForm_SearchHiddenCheckBox_Text;

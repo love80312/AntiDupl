@@ -41,8 +41,10 @@ namespace AntiDupl.NET.WinForms
     {
         public const int MIN_HEIGHT = 520;
         public const int MIN_WIDTH = 790;
-        public const int DEFAULT_HEIGHT = 720;
-        public const int DEFAULT_WIDTH = 1100;
+        // The larger first-run size gives the results table more usable space.
+        // DefaultWindowSize() still constrains it to the monitor's working area.
+        public const int DEFAULT_HEIGHT = 800;
+        public const int DEFAULT_WIDTH = 1280;
 
         private Options m_options;
         private CoreLib m_core;
