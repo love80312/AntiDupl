@@ -27,11 +27,12 @@ using System.Text;
 
 namespace AntiDupl.NET.WinForms
 {
-    public class Strings
+    public partial class Strings
     {
         public Strings()
         {
             StringsDefaultEnglish.CopyTo(this);
+            StringsDefaultEnglishAdditional.CopyTo(this);
         }
 
         public string Name;
@@ -105,6 +106,16 @@ namespace AntiDupl.NET.WinForms
         public string CoreOptionsForm_RatioControlCheckBox_Text;
         public string CoreOptionsForm_AlgorithmComparingLabeledComboBox_Text;
         public string CoreOptionsForm_AlgorithmComparingLabeledComboBox_SquaredSum;
+        /// <summary>Localized display name for the SSIM algorithm.</summary>
+        public string CoreOptionsForm_AlgorithmComparingLabeledComboBox_SSIM;
+        /// <summary>Localized explanation of the mean squared difference algorithm.</summary>
+        public string CoreOptionsForm_AlgorithmComparingSquaredSumDescription;
+        /// <summary>Localized explanation of the structural similarity algorithm.</summary>
+        public string CoreOptionsForm_AlgorithmComparingSSIMDescription;
+        /// <summary>Localized explanation of the local colour difference algorithm.</summary>
+        public string CoreOptionsForm_AlgorithmComparingLocalColorDescription;
+        /// <summary>Localized note explaining algorithm-specific threshold scales.</summary>
+        public string CoreOptionsForm_AlgorithmComparingThresholdDescription;
         public string CoreOptionsForm_AlgorithmComparingLabeledComboBox_LocalColor;
         public string CoreOptionsForm_ThresholdDifferenceLabeledComboBox_Text;
         public string CoreOptionsForm_MinimalImageSizeLabeledIntegerEdit_Text;

@@ -1,7 +1,7 @@
 /*
 * AntiDupl.NET Program (http://ermig1979.github.io/AntiDupl).
 *
-* Copyright (c) 2002-2018 Yermalayeu Ihar, 2013-2018 Borisov Dmitry.
+* Copyright (c) 2002-2018 Yermalayeu Ihar.
 *
 * Permission is hereby granted, free of charge, to any person obtaining a copy
 * of this software and associated documentation files (the "Software"), to deal
@@ -69,6 +69,7 @@ namespace AntiDupl.NET.WinForms
             ShowInTaskbar = false;
             MaximizeBox = false;
             MinimizeBox = false;
+            AutoScaleMode = AutoScaleMode.Dpi;
 
             TableLayoutPanel mainTableLayoutPanel = InitFactory.Layout.Create(1, 3, 5);
             mainTableLayoutPanel.RowStyles.Add(new RowStyle(SizeType.Percent, 100F));
@@ -139,15 +140,27 @@ namespace AntiDupl.NET.WinForms
 
             TableLayoutPanel buttonsTableLayoutPanel = InitFactory.Layout.Create(3, 1);
             buttonsTableLayoutPanel.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 50F));
-            buttonsTableLayoutPanel.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 25F));
-            buttonsTableLayoutPanel.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 25F));
+            buttonsTableLayoutPanel.ColumnStyles.Add(new ColumnStyle(SizeType.AutoSize));
+            buttonsTableLayoutPanel.ColumnStyles.Add(new ColumnStyle(SizeType.AutoSize));
+            buttonsTableLayoutPanel.AutoSize = true;
+            buttonsTableLayoutPanel.AutoSizeMode = AutoSizeMode.GrowAndShrink;
             mainTableLayoutPanel.Controls.Add(buttonsTableLayoutPanel, 0, 2);
 
             m_okButton = new Button();
+            m_okButton.AutoSize = true;
+            m_okButton.AutoSizeMode = AutoSizeMode.GrowAndShrink;
+            m_okButton.MinimumSize = new System.Drawing.Size(88, 0);
+            m_okButton.Margin = new Padding(8, 4, 8, 4);
+            m_okButton.Anchor = AnchorStyles.None;
             m_okButton.Click += new System.EventHandler(OnButtonClick);
             buttonsTableLayoutPanel.Controls.Add(m_okButton, 1, 0);
 
             m_cancelButton = new Button();
+            m_cancelButton.AutoSize = true;
+            m_cancelButton.AutoSizeMode = AutoSizeMode.GrowAndShrink;
+            m_cancelButton.MinimumSize = new System.Drawing.Size(88, 0);
+            m_cancelButton.Margin = new Padding(8, 4, 8, 4);
+            m_cancelButton.Anchor = AnchorStyles.None;
             m_cancelButton.Click += new System.EventHandler(OnButtonClick);
             buttonsTableLayoutPanel.Controls.Add(m_cancelButton, 2, 0);
             CancelButton = m_cancelButton;
@@ -232,11 +245,16 @@ namespace AntiDupl.NET.WinForms
             int maxClientHeight = Math.Max(1, workingArea.Height - nonClientHeight);
 
             System.Drawing.Size contentSize = GetColumnContentSize();
-            int footerHeight =
-                m_autoFitColumnHeadersCheckBox.GetPreferredSize(System.Drawing.Size.Empty).Height +
-                Math.Max(m_okButton.PreferredSize.Height, m_cancelButton.PreferredSize.Height) + 36;
+            int buttonsWidth = m_okButton.PreferredSize.Width + m_cancelButton.PreferredSize.Width +
+                m_okButton.Margin.Horizontal + m_cancelButton.Margin.Horizontal + 24;
+            int desiredFooterWidth = Math.Max(buttonsWidth,
+                m_autoFitColumnHeadersCheckBox.GetPreferredSize(System.Drawing.Size.Empty).Width);
+            int footerHeight = m_autoFitColumnHeadersCheckBox.GetPreferredSize(System.Drawing.Size.Empty).Height +
+                Math.Max(m_okButton.PreferredSize.Height + m_okButton.Margin.Vertical,
+                    m_cancelButton.PreferredSize.Height + m_cancelButton.Margin.Vertical) + 36;
 
-            int desiredWidth = Math.Max(ClientSize.Width, contentSize.Width + 24);
+            int desiredWidth = Math.Max(ClientSize.Width,
+                Math.Max(contentSize.Width + 24, desiredFooterWidth + 24));
             int desiredHeight = Math.Max(ClientSize.Height, contentSize.Height + footerHeight);
 
             ClientSize = new System.Drawing.Size(

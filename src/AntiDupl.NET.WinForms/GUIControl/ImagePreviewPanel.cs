@@ -91,18 +91,17 @@ namespace AntiDupl.NET.WinForms
             InitializeComponents();
             m_pictureBoxPanel.EnableHoverZoom = enableHoverZoom;
             SetPosition(position);
+            UpdateStrings();
+            Resources.Strings.OnCurrentChange += new Resources.Strings.CurrentChangeHandler(UpdateStrings);
         }
         
         // Запускается инициализация один раз при создание формы.
         private void InitializeComponents()
         {
-            Strings s = Resources.Strings.Current;
-
             Location = new System.Drawing.Point(0, 0);
             Margin = new Padding(0);
             Padding = new Padding(0);
             Dock = DockStyle.Fill;
-            
             ColumnCount = 1;
             RowCount = 2;
 
@@ -155,7 +154,6 @@ namespace AntiDupl.NET.WinForms
             m_imageExifLabel.Margin = new Padding(IBW, 0, 0, 0);
             m_imageExifLabel.TextAlign = ContentAlignment.TopCenter;
             m_imageExifLabel.AutoSize = true;
-            m_imageExifLabel.Text = s.ImagePreviewPanel_EXIF_Text;
             m_imageExifLabel.Visible = false;
 
             m_pathLabel = new Label();
@@ -168,20 +166,25 @@ namespace AntiDupl.NET.WinForms
 
             m_toolTip = new ToolTip();
             m_toolTip.ShowAlways = true;
-            m_toolTip.SetToolTip(m_imageBlocknessLabel, s.ResultsListView_Blockiness_Column_Text);
-            m_toolTip.SetToolTip(m_imageBlurringLabel, s.ResultsListView_Blurring_Column_Text);
-            // Свойство AutomaticDelay позволяет установить одно значение задержки, которое затем используется для установки значений свойствAutoPopDelay, InitialDelay и ReshowDelay. Каждый раз при установке свойства AutomaticDelay устанавливаются следующие значения по умолчанию.
-            //m_toolTip.AutomaticDelay = 500;
-            // Интервал времени, в миллисекундах, в течение которого указатель мыши должен оставаться в границах элемента управления, прежде чем появится окно всплывающей подсказки.
-            // Равно значению свойства AutomaticDelay. 
+            // Delays remain unchanged; labels are refreshed by UpdateStrings.
             m_toolTip.InitialDelay = 500;
-            // Получает или задает интервал времени, который должен пройти перед появлением окна очередной всплывающей подсказки при перемещении указателя мыши с одного элемента управления на другой.
-            // Одна пятая значения свойства AutomaticDelay. 
             m_toolTip.ReshowDelay = 1;
-            // Период времени, в миллисекундах, ToolTip остается видимыми, когда указатель неподвижн на элементе управления. Значение по умолчанию - 5000. 
-            // В десять раз больше, чем значение свойства AutomaticDelay. 
-            // you cannot set the AutoPopDelay time higher than an Int16.MaxValue (i.e. 32767) and have it working. Using the tooltip Show() method leads to the same result. Any value higher than 32767 leads the timer to be reset to 5000ms.
             m_toolTip.AutoPopDelay = Int16.MaxValue;
+        }
+
+        /// <summary>
+        /// Refreshes labels and tooltips whenever the application language changes.
+        /// </summary>
+        private void UpdateStrings()
+        {
+            Strings s = Resources.Strings.Current;
+            if (m_imageExifLabel != null)
+                m_imageExifLabel.Text = s.ImagePreviewPanel_EXIF_Text;
+            if (m_toolTip != null)
+            {
+                m_toolTip.SetToolTip(m_imageBlocknessLabel, s.ResultsListView_Blockiness_Column_Text);
+                m_toolTip.SetToolTip(m_imageBlurringLabel, s.ResultsListView_Blurring_Column_Text);
+            }
         }
 
         /// <summary>
@@ -267,9 +270,9 @@ namespace AntiDupl.NET.WinForms
         /// </summary>
         static private bool UpdateImageInfo(ref CoreImageInfo oldImageInfo, CoreImageInfo newImageInfo)
         {
-            if (oldImageInfo == null || 
+            if (oldImageInfo == null ||
                 oldImageInfo.path.CompareTo(newImageInfo.path) != 0 ||
-                oldImageInfo.size != newImageInfo.size || 
+                oldImageInfo.size != newImageInfo.size ||
                 oldImageInfo.time != newImageInfo.time)
             {
                 oldImageInfo = newImageInfo;
@@ -369,7 +372,7 @@ namespace AntiDupl.NET.WinForms
                 infoLayout.Controls.Add(m_pathLabel, 0, 0);
                 infoLayout.Controls.Add(m_imageTypeLabel, 1, 0);
                 infoLayout.Controls.Add(m_imageBlurringLabel, 2, 0);
-                infoLayout.Controls.Add(m_imageBlocknessLabel, 3, 0); 
+                infoLayout.Controls.Add(m_imageBlocknessLabel, 3, 0);
                 infoLayout.Controls.Add(m_imageSizeLabel, 4, 0);
                 infoLayout.Controls.Add(m_imageExifLabel, 5, 0);
                 infoLayout.Controls.Add(m_fileSizeLabel, 6, 0);
@@ -381,7 +384,6 @@ namespace AntiDupl.NET.WinForms
             {
                 m_pictureBoxPanel.Margin = new Padding(EBW, IBW, EBW, EBW);
                 infoLayout.Margin = new Padding(0, EBW, 0, 0);
-                
                 RowStyles.Add(new RowStyle(SizeType.AutoSize));
                 RowStyles.Add(new RowStyle(SizeType.Percent, 100F));
                 Controls.Add(infoLayout, 0, 0);
@@ -391,7 +393,6 @@ namespace AntiDupl.NET.WinForms
             {
                 m_pictureBoxPanel.Margin = new Padding(EBW, EBW, EBW, IBW);
                 infoLayout.Margin = new Padding(0, 0, 0, EBW);
-                
                 RowStyles.Add(new RowStyle(SizeType.Percent, 100F));
                 RowStyles.Add(new RowStyle(SizeType.AutoSize));
                 Controls.Add(m_pictureBoxPanel, 0, 0);
@@ -430,7 +431,7 @@ namespace AntiDupl.NET.WinForms
             }
             else if (newFileInfo.Extension != oldFileInfo.Extension && newFileInfo.Extension.Length > 0)
             {
-                e.Cancel = MessageBox.Show(Resources.Strings.Current.WarningMessage_ChangeFileExtension, 
+                e.Cancel = MessageBox.Show(Resources.Strings.Current.WarningMessage_ChangeFileExtension,
                     dialog.Title, MessageBoxButtons.OKCancel, MessageBoxIcon.Warning) == DialogResult.Cancel;
             }
         }
@@ -462,7 +463,6 @@ namespace AntiDupl.NET.WinForms
         {
             Strings s = Resources.Strings.Current;
             string exifSting = String.Empty;
-
             List<string> exifList = GetExifList(currentImageInfo, s);
 
             if (exifList.Count > 0)
@@ -473,7 +473,6 @@ namespace AntiDupl.NET.WinForms
                     exifSting = exifSting + Environment.NewLine;
                 }
                 exifSting = exifSting + exifList[exifList.Count - 1];
-
                 m_toolTip.SetToolTip(m_imageExifLabel, exifSting);
             }
         }

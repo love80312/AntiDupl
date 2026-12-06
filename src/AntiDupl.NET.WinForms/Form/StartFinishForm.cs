@@ -1,4 +1,4 @@
-/*
+﻿/*
 * AntiDupl.NET Program (http://ermig1979.github.io/AntiDupl).
 *
 * Copyright (c) 2002-2018 Yermalayeu Ihar.
@@ -75,20 +75,21 @@ namespace AntiDupl.NET.WinForms
 
         private void InitializeComponent()
         {
-            ClientSize = new System.Drawing.Size(330, 380);
+            ClientSize = new System.Drawing.Size(360, 420);
             FormBorderStyle = FormBorderStyle.FixedDialog;
             StartPosition = FormStartPosition.CenterScreen;
             ShowInTaskbar = false;
             ControlBox = false;
             MaximizeBox = false;
             MinimizeBox = false;
+            AutoScaleMode = AutoScaleMode.Dpi;
             // Without a title or a close button the window has no title bar
             // and an old-style light frame, until the timer sets the title.
             Text = Resources.ProductName;
 
             TableLayoutPanel mainTableLayoutPanel = InitFactory.Layout.Create(1, 2, 5);
-            mainTableLayoutPanel.RowStyles.Add(new RowStyle(SizeType.Percent, 90F));
-            mainTableLayoutPanel.RowStyles.Add(new RowStyle(SizeType.Percent, 10F));
+            mainTableLayoutPanel.RowStyles.Add(new RowStyle(SizeType.AutoSize));
+            mainTableLayoutPanel.RowStyles.Add(new RowStyle(SizeType.AutoSize));
             Controls.Add(mainTableLayoutPanel);
 
             m_aboutProgramPanel = new AboutProgramPanel(m_core);
@@ -101,7 +102,13 @@ namespace AntiDupl.NET.WinForms
             m_progressBar.Dock = DockStyle.Bottom;
             m_progressBar.Style = ProgressBarStyle.Continuous;
             m_progressBar.Margin = new Padding(0);
+            m_progressBar.MinimumSize = new Size(0, 18);
             mainTableLayoutPanel.Controls.Add(m_progressBar, 0, 1);
+
+            // The About panel contains localized copyright and component names.
+            // Measure the complete layout instead of forcing it into 330x380.
+            InitFactory.Layout.GrowToFit(this, mainTableLayoutPanel);
+            FitToWorkingArea();
 
             m_timer = new System.Windows.Forms.Timer();
             m_timer.Interval = 100;
@@ -109,6 +116,19 @@ namespace AntiDupl.NET.WinForms
             m_timer.Start();
 
             FormClosed += new FormClosedEventHandler(OnFormClosed);
+        }
+
+        private void FitToWorkingArea()
+        {
+            System.Drawing.Rectangle workingArea = Screen.FromControl(this).WorkingArea;
+            int nonClientWidth = Math.Max(0, Width - ClientSize.Width);
+            int nonClientHeight = Math.Max(0, Height - ClientSize.Height);
+            int maxClientWidth = Math.Max(1, workingArea.Width - nonClientWidth - 24);
+            int maxClientHeight = Math.Max(1, workingArea.Height - nonClientHeight - 24);
+
+            ClientSize = new Size(
+                Math.Min(ClientSize.Width, maxClientWidth),
+                Math.Min(ClientSize.Height, maxClientHeight));
         }
 
         private void CoreStartThreadTask()

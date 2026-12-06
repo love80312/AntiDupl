@@ -1,7 +1,7 @@
 ﻿/*
 * AntiDupl.NET Program (http://ermig1979.github.io/AntiDupl).
 *
-* Copyright (c) 2002-2018 Yermalayeu Ihar, 2013-2018 Borisov Dmitry.
+* Copyright (c) 2002-2018 Yermalayeu Ihar.
 *
 * Permission is hereby granted, free of charge, to any person obtaining a copy
 * of this software and associated documentation files (the "Software"), to deal
@@ -219,9 +219,27 @@ namespace AntiDupl.NET.WinForms
             ThemeColors.Apply(this);
             UpdateStrings();
             UpdateDefectDescriptionWidth();
+            UpdateAlgorithmDescriptionWidth();
             GetOptions();
             UpdateItemsEnabling();
             m_inited = true;
+        }
+
+        /// <summary>
+        /// Keeps the algorithm explanation within the current Compare tab width.
+        /// </summary>
+        private void OnCompareTabPageSizeChanged(object sender, EventArgs e)
+        {
+            UpdateAlgorithmDescriptionWidth();
+        }
+
+        private void UpdateAlgorithmDescriptionWidth()
+        {
+            if (m_algorithmDescriptionLabel == null || m_compareTabPage == null)
+                return;
+
+            int availableWidth = Math.Max(240, m_compareTabPage.ClientSize.Width - 28);
+            m_algorithmDescriptionLabel.MaximumSize = new System.Drawing.Size(availableWidth, 0);
         }
 
         /// <summary>
@@ -265,6 +283,7 @@ namespace AntiDupl.NET.WinForms
         void InitializeComponent()
         {
             ClientSize = new System.Drawing.Size(FORM_WIDTH, FORM_HEIGHT);
+            AutoScaleMode = AutoScaleMode.Dpi;
             m_optionsToolTip = new ToolTip();
             FormBorderStyle = FormBorderStyle.Sizable;
             StartPosition = FormStartPosition.CenterScreen;
@@ -296,24 +315,39 @@ namespace AntiDupl.NET.WinForms
             InitilizeImagePreviewOptionsTabPage();
 
             TableLayoutPanel mainButtonsTableLayoutPanel = InitFactory.Layout.Create(4, 1);
-            mainButtonsTableLayoutPanel.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 30F));
-            mainButtonsTableLayoutPanel.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 20F));
-            mainButtonsTableLayoutPanel.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 20F));
-            mainButtonsTableLayoutPanel.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 30F));
+            mainButtonsTableLayoutPanel.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 50F));
+            mainButtonsTableLayoutPanel.ColumnStyles.Add(new ColumnStyle(SizeType.AutoSize));
+            mainButtonsTableLayoutPanel.ColumnStyles.Add(new ColumnStyle(SizeType.AutoSize));
+            mainButtonsTableLayoutPanel.ColumnStyles.Add(new ColumnStyle(SizeType.AutoSize));
+            mainButtonsTableLayoutPanel.AutoSize = true;
+            mainButtonsTableLayoutPanel.AutoSizeMode = AutoSizeMode.GrowAndShrink;
             mainTableLayoutPanel.Controls.Add(mainButtonsTableLayoutPanel, 0, 1);
 
             m_okButton = new Button();
+            m_okButton.AutoSize = true;
+            m_okButton.AutoSizeMode = AutoSizeMode.GrowAndShrink;
+            m_okButton.MinimumSize = new System.Drawing.Size(88, 0);
+            m_okButton.Anchor = AnchorStyles.None;
+            m_okButton.Margin = new Padding(6, 4, 6, 4);
             m_okButton.Click += new EventHandler(OnOkButtonClick);
             mainButtonsTableLayoutPanel.Controls.Add(m_okButton, 1, 0);
 
             m_cancelButton = new Button();
+            m_cancelButton.AutoSize = true;
+            m_cancelButton.AutoSizeMode = AutoSizeMode.GrowAndShrink;
+            m_cancelButton.MinimumSize = new System.Drawing.Size(88, 0);
+            m_cancelButton.Anchor = AnchorStyles.None;
+            m_cancelButton.Margin = new Padding(6, 4, 6, 4);
             m_cancelButton.Click += new EventHandler(OnCancelButtonClick);
             mainButtonsTableLayoutPanel.Controls.Add(m_cancelButton, 2, 0);
             CancelButton = m_cancelButton;
 
             m_setDefaultButton = new Button();
             m_setDefaultButton.AutoSize = true;
-            m_setDefaultButton.Width = 100;
+            m_setDefaultButton.AutoSizeMode = AutoSizeMode.GrowAndShrink;
+            m_setDefaultButton.MinimumSize = new System.Drawing.Size(100, 0);
+            m_setDefaultButton.Anchor = AnchorStyles.None;
+            m_setDefaultButton.Margin = new Padding(6, 4, 6, 4);
             m_setDefaultButton.Click += new EventHandler(OnSetDefaultButtonClick);
             mainButtonsTableLayoutPanel.Controls.Add(m_setDefaultButton, 3, 0);
         }
@@ -322,6 +356,7 @@ namespace AntiDupl.NET.WinForms
         {
             m_compareTabPage = new TabPage();
             m_mainTabControl.Controls.Add(m_compareTabPage);
+            m_compareTabPage.SizeChanged += new EventHandler(OnCompareTabPageSizeChanged);
 
             TableLayoutPanel checkTableLayoutPanel = InitFactory.Layout.Create(1, 15, 5);
             checkTableLayoutPanel.AutoScroll = true;
@@ -345,10 +380,11 @@ namespace AntiDupl.NET.WinForms
             m_ratioControlCheckBox = InitFactory.CheckBox.Create(OnOptionChanged);
             checkTableLayoutPanel.Controls.Add(m_ratioControlCheckBox, 0, 5);
 
+            Strings strings = Resources.Strings.Current;
             m_algorithmComparingLabeledComboBox = new LabeledComboBox(COMBO_BOX_WIDTH + 115, COMBO_BOX_HEIGHT, OnOptionChanged);
-            m_algorithmComparingLabeledComboBox.comboBox.Items.Add(new LabeledComboBox.Value(0, Resources.Strings.Current.CoreOptionsForm_AlgorithmComparingLabeledComboBox_SquaredSum));
-            m_algorithmComparingLabeledComboBox.comboBox.Items.Add(new LabeledComboBox.Value(1, "SSIM"));
-            m_algorithmComparingLabeledComboBox.comboBox.Items.Add(new LabeledComboBox.Value((int)AlgorithmComparing.LocalColor, Resources.Strings.Current.CoreOptionsForm_AlgorithmComparingLabeledComboBox_LocalColor));
+            m_algorithmComparingLabeledComboBox.comboBox.Items.Add(new LabeledComboBox.Value((int)AlgorithmComparing.SquaredSum, strings.CoreOptionsForm_AlgorithmComparingLabeledComboBox_SquaredSum));
+            m_algorithmComparingLabeledComboBox.comboBox.Items.Add(new LabeledComboBox.Value((int)AlgorithmComparing.SSIM, strings.CoreOptionsForm_AlgorithmComparingLabeledComboBox_SSIM));
+            m_algorithmComparingLabeledComboBox.comboBox.Items.Add(new LabeledComboBox.Value((int)AlgorithmComparing.LocalColor, strings.CoreOptionsForm_AlgorithmComparingLabeledComboBox_LocalColor));
             checkTableLayoutPanel.Controls.Add(m_algorithmComparingLabeledComboBox, 0, 6);
 
             m_thresholdDifferenceLabeledComboBox = new LabeledComboBox(COMBO_BOX_WIDTH, COMBO_BOX_HEIGHT, OnOptionChanged);
@@ -522,14 +558,15 @@ namespace AntiDupl.NET.WinForms
             m_ratioResolutionLabeledComboBox.comboBox.Items.Add(new LabeledComboBox.Value(64, "1/64"));
             advancedTableLayoutPanel.Controls.Add(m_ratioResolutionLabeledComboBox, 0, 3);
 
+            Strings strings = Resources.Strings.Current;
             m_compareThreadCountLabeledComboBox = new LabeledComboBox(COMBO_BOX_WIDTH, COMBO_BOX_HEIGHT, OnOptionChanged);
-            m_compareThreadCountLabeledComboBox.comboBox.Items.Add(new LabeledComboBox.Value(0, "auto"));
+            m_compareThreadCountLabeledComboBox.comboBox.Items.Add(new LabeledComboBox.Value(0, strings.CoreOptionsForm_CompareThreadCountLabeledComboBox_Description_0));
             for (int i = 0; i < Environment.ProcessorCount; i++)
                 m_compareThreadCountLabeledComboBox.comboBox.Items.Add(new LabeledComboBox.Value(i + 1, (i + 1).ToString()));
             advancedTableLayoutPanel.Controls.Add(m_compareThreadCountLabeledComboBox, 0, 4);
 
             m_collectThreadCountLabeledComboBox = new LabeledComboBox(COMBO_BOX_WIDTH, COMBO_BOX_HEIGHT, OnOptionChanged);
-            m_collectThreadCountLabeledComboBox.comboBox.Items.Add(new LabeledComboBox.Value(0, "auto"));
+            m_collectThreadCountLabeledComboBox.comboBox.Items.Add(new LabeledComboBox.Value(0, strings.CoreOptionsForm_CollectThreadCountLabeledComboBox_Description_0));
             for (int i = 0; i < Environment.ProcessorCount; i++)
                 m_collectThreadCountLabeledComboBox.comboBox.Items.Add(new LabeledComboBox.Value(i + 1, (i + 1).ToString()));
             advancedTableLayoutPanel.Controls.Add(m_collectThreadCountLabeledComboBox, 0, 5);
@@ -854,6 +891,9 @@ namespace AntiDupl.NET.WinForms
             m_typeControlCheckBox.Text = s.CoreOptionsForm_TypeControlCheckBox_Text;
             m_ratioControlCheckBox.Text = s.CoreOptionsForm_RatioControlCheckBox_Text;
             m_algorithmComparingLabeledComboBox.Text = s.CoreOptionsForm_AlgorithmComparingLabeledComboBox_Text;
+            m_algorithmComparingLabeledComboBox.SetDescription(0, s.CoreOptionsForm_AlgorithmComparingLabeledComboBox_SquaredSum);
+            m_algorithmComparingLabeledComboBox.SetDescription(1, s.CoreOptionsForm_AlgorithmComparingLabeledComboBox_SSIM);
+            m_algorithmComparingLabeledComboBox.SetDescription(2, s.CoreOptionsForm_AlgorithmComparingLabeledComboBox_LocalColor);
             m_thresholdDifferenceLabeledComboBox.Text = s.CoreOptionsForm_ThresholdDifferenceLabeledComboBox_Text;
             m_minimalImageSizeLabeledIntegerEdit.Text = s.CoreOptionsForm_MinimalImageSizeLabeledIntegerEdit_Text;
             m_maximalImageSizeLabeledIntegerEdit.Text = s.CoreOptionsForm_MaximalImageSizeLabeledIntegerEdit_Text;
@@ -946,35 +986,22 @@ namespace AntiDupl.NET.WinForms
                 m_algorithmComparingLabeledComboBox == null)
                 return;
 
+            Strings s = Resources.Strings.Current;
             AlgorithmComparing algorithm =
                 (AlgorithmComparing)m_algorithmComparingLabeledComboBox.SelectedValue;
 
             string description;
-
             if (algorithm == AlgorithmComparing.SquaredSum)
-            {
-                description =
-                    "平方差（Mean square difference）\r\n" +
-                    "以縮小後的灰階影像計算像素平方差。會依搜尋圖片數量與差異門檻，自動選擇 0D、1D 或 3D 快速候選分組方式。適合一般快速相似圖片搜尋。";
-            }
+                description = s.CoreOptionsForm_AlgorithmComparingSquaredSumDescription;
             else if (algorithm == AlgorithmComparing.SSIM)
-            {
-                description =
-                    "SSIM（結構相似度）\r\n" +
-                    "以縮小後的灰階影像計算整體平均值、變異數與共變異數，再估算結構相似度。適合比較整體亮度、對比與結構相近的圖片。";
-            }
+                description = s.CoreOptionsForm_AlgorithmComparingSSIMDescription;
             else if (algorithm == AlgorithmComparing.LocalColor)
-            {
-                description =
-                    "Local Color（局部色彩差異）\r\n" +
-                    "以縮小後的彩色影像分區塊計算 RGB 平方差，並以差異最大的區塊作為判斷依據。能檢查局部色彩差異，但不支援位移補償。";
-            }
+                description = s.CoreOptionsForm_AlgorithmComparingLocalColorDescription;
             else
-            {
                 description = string.Empty;
-            }
 
-            description += "\r\n\r\n注意：不同演算法的差異門檻代表不同的計算尺度。切換演算法時，系統會改用該演算法的門檻範圍及預設值。";
+            if (!string.IsNullOrEmpty(description))
+                description += "\r\n\r\n" + s.CoreOptionsForm_AlgorithmComparingThresholdDescription;
 
             m_algorithmDescriptionLabel.Text = description;
         }

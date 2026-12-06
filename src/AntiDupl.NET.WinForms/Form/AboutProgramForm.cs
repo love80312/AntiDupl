@@ -1,4 +1,4 @@
-/*
+﻿/*
 * AntiDupl.NET Program (http://ermig1979.github.io/AntiDupl).
 *
 * Copyright (c) 2002-2018 Yermalayeu Ihar.
@@ -48,16 +48,17 @@ namespace AntiDupl.NET.WinForms
 
         private void InitializeComponent()
         {
-            ClientSize = new System.Drawing.Size(350, 430);
+            ClientSize = new System.Drawing.Size(380, 470);
             FormBorderStyle = FormBorderStyle.FixedDialog;
             StartPosition = FormStartPosition.CenterScreen;
             ShowInTaskbar = false;
             MaximizeBox = false;
             MinimizeBox = false;
+            AutoScaleMode = AutoScaleMode.Dpi;
 
             TableLayoutPanel mainTableLayoutPanel = InitFactory.Layout.Create(1, 2, 5);
-            mainTableLayoutPanel.RowStyles.Add(new RowStyle(SizeType.Percent, 80F));
-            mainTableLayoutPanel.RowStyles.Add(new RowStyle(SizeType.Percent, 20F));
+            mainTableLayoutPanel.RowStyles.Add(new RowStyle(SizeType.AutoSize));
+            mainTableLayoutPanel.RowStyles.Add(new RowStyle(SizeType.AutoSize));
             Controls.Add(mainTableLayoutPanel);
 
             m_aboutProgramPanel = new AboutProgramPanel(m_core);
@@ -72,9 +73,29 @@ namespace AntiDupl.NET.WinForms
             mainTableLayoutPanel.Controls.Add(okButtonTableLayoutPanel, 0, 1);
 
             m_okButton = new Button();
+            m_okButton.AutoSize = true;
+            m_okButton.AutoSizeMode = AutoSizeMode.GrowAndShrink;
+            m_okButton.Margin = new Padding(12, 5, 12, 5);
             m_okButton.Click += new System.EventHandler(OnOkButtonClick);
             okButtonTableLayoutPanel.Controls.Add(m_okButton, 1, 0);
             CancelButton = m_okButton; // the only button, so Esc closes the window
+
+            // Measure the complete localized content before showing the dialog.
+            InitFactory.Layout.GrowToFit(this, mainTableLayoutPanel);
+            FitToWorkingArea();
+        }
+
+        private void FitToWorkingArea()
+        {
+            System.Drawing.Rectangle workingArea = Screen.FromControl(this).WorkingArea;
+            int nonClientWidth = Math.Max(0, Width - ClientSize.Width);
+            int nonClientHeight = Math.Max(0, Height - ClientSize.Height);
+            int maxClientWidth = Math.Max(1, workingArea.Width - nonClientWidth - 24);
+            int maxClientHeight = Math.Max(1, workingArea.Height - nonClientHeight - 24);
+
+            ClientSize = new System.Drawing.Size(
+                Math.Min(ClientSize.Width, maxClientWidth),
+                Math.Min(ClientSize.Height, maxClientHeight));
         }
 
         private void UpdateStrings()

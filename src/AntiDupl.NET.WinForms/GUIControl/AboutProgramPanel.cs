@@ -1,4 +1,4 @@
-/*
+﻿/*
 * AntiDupl.NET Program (http://ermig1979.github.io/AntiDupl).
 *
 * Copyright (c) 2002-2018 Yermalayeu Ihar.
@@ -43,6 +43,9 @@ namespace AntiDupl.NET.WinForms
         public AboutProgramPanel(CoreLib core)
         {
             m_core = core;
+            AutoSize = true;
+            AutoSizeMode = AutoSizeMode.GrowAndShrink;
+            AutoScroll = true;
             InitializeComponent();
         }
 
@@ -53,16 +56,15 @@ namespace AntiDupl.NET.WinForms
             layout.RowStyles.Add(new RowStyle(SizeType.AutoSize));
             layout.RowStyles.Add(new RowStyle(SizeType.AutoSize));
             layout.RowStyles.Add(new RowStyle(SizeType.AutoSize));
+            layout.RowStyles.Add(new RowStyle(SizeType.AutoSize));
             layout.AutoSize = true;
+            layout.AutoSizeMode = AutoSizeMode.GrowAndShrink;
+            layout.Dock = DockStyle.Top;
 
             layout.Controls.Add(CreateLogotype(new Font(this.Font.FontFamily, this.Font.Size * 2.0f)), 0, 0);
-
             layout.Controls.Add(GetCoopyrightLabel(0), 0, 1);
-
             layout.Controls.Add(GetCoopyrightLabel(1), 0, 2);
-
             layout.Controls.Add(GetCoopyrightLabel(2), 0, 3);
-
             layout.Controls.Add(CreateInfoTable(Font), 0, 4);
 
             Controls.Add(layout);
@@ -90,6 +92,7 @@ namespace AntiDupl.NET.WinForms
             layout.ColumnStyles.Add(new ColumnStyle(SizeType.AutoSize));
             layout.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 50F));
             layout.AutoSize = true;
+            layout.AutoSizeMode = AutoSizeMode.GrowAndShrink;
 
             Bitmap bitmap = Resources.Icons.Get(new Size(LOGO_SIZE, LOGO_SIZE)).ToBitmap();
             PictureBox pictureBox = new PictureBox();
@@ -109,38 +112,34 @@ namespace AntiDupl.NET.WinForms
         private Control CreateInfoTable(Font font)
         {
             TableLayoutPanel table = InitFactory.Layout.Create(2, 9, 0, 0);
-            table.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 50F));
-            table.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 50F));
+            // AutoSize columns are required here: percentage columns can report
+            // a zero preferred width before the parent form has been shown.
+            table.ColumnStyles.Add(new ColumnStyle(SizeType.AutoSize));
+            table.ColumnStyles.Add(new ColumnStyle(SizeType.AutoSize));
             table.CellBorderStyle = TableLayoutPanelCellBorderStyle.Inset;
             table.Dock = DockStyle.Top;
             table.AutoSize = true;
+            table.AutoSizeMode = AutoSizeMode.GrowAndShrink;
 
-            table.Controls.Add(CreateLabel(Resources.Strings.Current.AboutProgramPanel_ComponentLabel_Text, 
+            table.Controls.Add(CreateLabel(Resources.Strings.Current.AboutProgramPanel_ComponentLabel_Text,
                 new Font(font, FontStyle.Bold)), 0, 0);
-            table.Controls.Add(CreateLabel(Resources.Strings.Current.AboutProgramPanel_VersionLabel_Text, 
+            table.Controls.Add(CreateLabel(Resources.Strings.Current.AboutProgramPanel_VersionLabel_Text,
                 new Font(font, FontStyle.Bold)), 1, 0);
 
             table.Controls.Add(CreateLinkLabel(Application.ProductName, Resources.WebLinks.GithubComAntidupl, font), 0, 1);
             table.Controls.Add(CreateLabel(m_core.GetVersion(CoreDll.VersionType.AntiDupl).ToString(), font), 1, 1);
-
             table.Controls.Add(CreateLinkLabel("Simd", Resources.WebLinks.Simd, font), 0, 2);
             table.Controls.Add(CreateLabel(m_core.GetVersion(CoreDll.VersionType.Simd).ToString(), font), 1, 2);
-
             table.Controls.Add(CreateLinkLabel("OpenJPEG", Resources.WebLinks.OpenJpeg, font), 0, 3);
             table.Controls.Add(CreateLabel(m_core.GetVersion(CoreDll.VersionType.OpenJpeg).ToString(), font), 1, 3);
-
             table.Controls.Add(CreateLinkLabel("libwebp", Resources.WebLinks.LibWebp, font), 0, 4);
             table.Controls.Add(CreateLabel(m_core.GetVersion(CoreDll.VersionType.Webp).ToString(), font), 1, 4);
-
             table.Controls.Add(CreateLinkLabel("libjpeg-turbo", Resources.WebLinks.LibJpegTurbo, font), 0, 5);
             table.Controls.Add(CreateLabel(m_core.GetVersion(CoreDll.VersionType.TurboJpeg).ToString(), font), 1, 5);
-
             table.Controls.Add(CreateLinkLabel("libheif", Resources.WebLinks.LibHeif, font), 0, 6);
             table.Controls.Add(CreateLabel(m_core.GetVersion(CoreDll.VersionType.Heif).ToString(), font), 1, 6);
-
             table.Controls.Add(CreateLinkLabel("libavif", Resources.WebLinks.LibAvif, font), 0, 7);
             table.Controls.Add(CreateLabel(m_core.GetVersion(CoreDll.VersionType.Avif).ToString(), font), 1, 7);
-
             table.Controls.Add(CreateLinkLabel("libjxl", Resources.WebLinks.LibJxl, font), 0, 8);
             table.Controls.Add(CreateLabel(m_core.GetVersion(CoreDll.VersionType.Jxl).ToString(), font), 1, 8);
 
