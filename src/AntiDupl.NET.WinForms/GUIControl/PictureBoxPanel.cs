@@ -1,22 +1,22 @@
-﻿/*
+﻿﻿/*
 * AntiDupl.NET Program (http://ermig1979.github.io/AntiDupl).
 *
 * Copyright (c) 2002-2018 Yermalayeu Ihar.
 *
-* Permission is hereby granted, free of charge, to any person obtaining a copy 
+* Permission is hereby granted, free of charge, to any person obtaining a copy
 * of this software and associated documentation files (the "Software"), to deal
 * in the Software without restriction, including without limitation the rights
-* to use, copy, modify, merge, publish, distribute, sublicense, and/or sell 
-* copies of the Software, and to permit persons to whom the Software is 
+* to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
+* copies of the Software, and to permit persons to whom the Software is
 * furnished to do so, subject to the following conditions:
 *
-* The above copyright notice and this permission notice shall be included in 
+* The above copyright notice and this permission notice shall be included in
 * all copies or substantial portions of the Software.
 *
-* THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR 
-* IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY, 
-* FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE 
-* AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER 
+* THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
+* IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
+* FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
+* AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
 * LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
 * OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 * SOFTWARE.
@@ -26,6 +26,7 @@ using System.Collections.Generic;
 using System.Text;
 using System.Windows.Forms;
 using System.Drawing;
+using System.Drawing.Drawing2D;
 using System.Diagnostics;
 using System.IO;
 using System.ComponentModel;
@@ -66,23 +67,19 @@ namespace AntiDupl.NET.WinForms
         private Rectangle m_bitmapRect;
         private MemoryStream m_memoryStream;
         private Bitmap m_bitmap;
+
         /// <summary>
-        /// Изображение загруженное из файла.
+        /// 原始載入的圖片，不包含差異標示覆蓋層。
         /// </summary>
-        public Bitmap Bitmap { get 
+        public Bitmap Bitmap
         {
-            if (m_bitmap != m_originalBitmap && m_originalBitmap != null)
-            {
-                return m_originalBitmap;
-            }
-            return m_bitmap; 
-        } }
+            get { return m_bitmap; }
+        }
+
         private bool m_animationEnable = false;
         private bool m_currentlyAnimating = false;
 
-        private Bitmap m_originalBitmap;
         private Rectangle[] m_rectanglesOfDifferences;
-        private Pen penForDifferences = new Pen(Color.Red, 4);
 
         private ImagePreviewPanel.Position m_position;
         [DesignerSerializationVisibility(DesignerSerializationVisibility.Hidden)]
@@ -207,12 +204,6 @@ namespace AntiDupl.NET.WinForms
             {
                 m_bitmap.Dispose();
                 m_bitmap = null;
-            }
-
-            if (m_originalBitmap != null)
-            {
-                m_originalBitmap.Dispose();
-                m_originalBitmap = null;
             }
 
             DisposeMemoryStream();
@@ -401,11 +392,6 @@ namespace AntiDupl.NET.WinForms
                 HideHoverZoom();
                 CleanNeighbours();
                 ReleaseCurrentImage();
-                if (penForDifferences != null)
-                {
-                    penForDifferences.Dispose();
-                    penForDifferences = null;
-                }
                 if (m_hoverZoomTimer != null)
                 {
                     m_hoverZoomTimer.Stop();
@@ -439,6 +425,7 @@ namespace AntiDupl.NET.WinForms
             if (m_bitmap != null)
             {
                 e.Graphics.DrawImage(m_bitmap, m_bitmapRect);
+                DrawDifferences(e.Graphics);
             }
             if (m_options.resultsOptions.ShowNeighboursImages)
             {
@@ -446,6 +433,87 @@ namespace AntiDupl.NET.WinForms
                     e.Graphics.DrawImage(m_prevBitmap, m_prevBitmapRect);
                 if (m_nextBitmap != null)
                     e.Graphics.DrawImage(m_nextBitmap, m_nextBitmapRect);
+            }
+        }
+
+        /// <summary>
+        /// 在原圖上方繪製差異標示，不修改或複製原始 Bitmap。
+        /// </summary>
+        private void DrawDifferences(Graphics graphics)
+        {
+            if (graphics == null || m_bitmap == null ||
+                m_rectanglesOfDifferences == null || m_rectanglesOfDifferences.Length == 0 ||
+                m_bitmap.Width <= 0 || m_bitmap.Height <= 0 ||
+                m_bitmapRect.Width <= 0 || m_bitmapRect.Height <= 0)
+                return;
+
+            Rectangle visibleImageRectangle = Rectangle.Intersect(ClientRectangle, m_bitmapRect);
+            if (visibleImageRectangle.Width <= 0 || visibleImageRectangle.Height <= 0)
+                return;
+
+            float scaleX = m_bitmapRect.Width / (float)m_bitmap.Width;
+            float scaleY = m_bitmapRect.Height / (float)m_bitmap.Height;
+            float lineScale = Math.Min(scaleX, scaleY);
+
+            int normalizedSize = Math.Max(1, m_options.resultsOptions.NormalizedSizeOfImage);
+            int configuredThickness = Math.Max(1, m_options.resultsOptions.PenThickness);
+            int sourcePenThickness = Math.Max(1,
+                Math.Min(m_bitmap.Width, m_bitmap.Height) * configuredThickness / normalizedSize);
+
+            float innerPenWidth = Math.Max(1.0f, sourcePenThickness * lineScale);
+            float outerPenWidth = innerPenWidth + Math.Max(1.0f, lineScale);
+
+            GraphicsState state = graphics.Save();
+            try
+            {
+                graphics.SetClip(visibleImageRectangle, CombineMode.Intersect);
+                graphics.SmoothingMode = SmoothingMode.AntiAlias;
+                graphics.PixelOffsetMode = PixelOffsetMode.HighQuality;
+
+                using (SolidBrush fillBrush = new SolidBrush(Color.FromArgb(28, 255, 205, 64)))
+                using (Pen outerPen = new Pen(Color.FromArgb(225, 38, 38, 38), outerPenWidth))
+                using (Pen innerPen = new Pen(Color.FromArgb(245, 255, 205, 64), innerPenWidth))
+                {
+                    RectangleF visibleRectangle = new RectangleF(
+                        visibleImageRectangle.X, visibleImageRectangle.Y,
+                        visibleImageRectangle.Width, visibleImageRectangle.Height);
+
+                    for (int i = 0; i < m_rectanglesOfDifferences.Length; ++i)
+                    {
+                        Rectangle source = m_rectanglesOfDifferences[i];
+                        float x = m_bitmapRect.X + source.X * scaleX;
+                        float y = m_bitmapRect.Y + source.Y * scaleY;
+                        float width = source.Width * scaleX;
+                        float height = source.Height * scaleY;
+
+                        if (width < 0)
+                        {
+                            x += width;
+                            width = -width;
+                        }
+                        if (height < 0)
+                        {
+                            y += height;
+                            height = -height;
+                        }
+                        if (width <= 0 || height <= 0)
+                            continue;
+
+                        RectangleF drawRectangle = new RectangleF(x, y, width, height);
+                        if (!drawRectangle.IntersectsWith(visibleRectangle))
+                            continue;
+
+                        graphics.FillRectangle(fillBrush, drawRectangle);
+                        graphics.DrawRectangle(outerPen, drawRectangle.X, drawRectangle.Y,
+                            drawRectangle.Width, drawRectangle.Height);
+                        graphics.DrawRectangle(innerPen, drawRectangle.X, drawRectangle.Y,
+                            drawRectangle.Width, drawRectangle.Height);
+                    }
+                }
+            }
+            finally
+            {
+                graphics.Restore(state);
             }
         }
 
@@ -651,7 +719,7 @@ namespace AntiDupl.NET.WinForms
         }
 
         /// <summary>
-        /// Рисует в храящемся изображение m_bitmap бордюры отличий.
+        /// 設定差異區域；只儲存座標，實際標示由 OnPaint 覆蓋繪製。
         /// </summary>
         public bool SetDifference(List<Rectangle> rectanglesOfDifferenceIn)
         {
@@ -662,42 +730,20 @@ namespace AntiDupl.NET.WinForms
 
             try
             {
-                if (m_originalBitmap == null)
-                    m_originalBitmap = (Bitmap)m_bitmap.Clone();
-                else if (!object.ReferenceEquals(m_bitmap, m_originalBitmap))
-                {
-                    Bitmap replacement = (Bitmap)m_originalBitmap.Clone();
-                    m_bitmap.Dispose();
-                    m_bitmap = replacement;
-                }
-
-                m_rectanglesOfDifferences = new Rectangle[rectanglesOfDifferenceIn.Count];
-                rectanglesOfDifferenceIn.CopyTo(m_rectanglesOfDifferences);
-
                 double multiplierX = m_bitmap.Width / (double)m_options.resultsOptions.NormalizedSizeOfImage;
                 double multiplierY = m_bitmap.Height / (double)m_options.resultsOptions.NormalizedSizeOfImage;
-                for (int i = 0; i < m_rectanglesOfDifferences.Length; ++i)
+                Rectangle[] scaledRectangles = new Rectangle[rectanglesOfDifferenceIn.Count];
+
+                for (int i = 0; i < rectanglesOfDifferenceIn.Count; ++i)
                 {
-                    Rectangle source = m_rectanglesOfDifferences[i];
-                    m_rectanglesOfDifferences[i] = new Rectangle(
+                    Rectangle source = rectanglesOfDifferenceIn[i];
+                    scaledRectangles[i] = new Rectangle(
                         (int)(source.X * multiplierX), (int)(source.Y * multiplierY),
                         (int)(source.Width * multiplierX), (int)(source.Height * multiplierY));
                 }
 
-                int penThickness = Math.Max(1,
-                    Math.Min(m_bitmap.Width, m_bitmap.Height) * m_options.resultsOptions.PenThickness /
-                    m_options.resultsOptions.NormalizedSizeOfImage);
-                if (penForDifferences != null)
-                    penForDifferences.Dispose();
-                penForDifferences = new Pen(Color.Red, penThickness);
-
-                using (Graphics graphics = Graphics.FromImage(m_bitmap))
-                {
-                    for (int i = 0; i < m_rectanglesOfDifferences.Length; ++i)
-                        graphics.DrawRectangle(penForDifferences, m_rectanglesOfDifferences[i]);
-                }
-
-                Invalidate();
+                m_rectanglesOfDifferences = scaledRectangles;
+                Invalidate(m_bitmapRect);
                 return true;
             }
             catch (Exception)
@@ -709,17 +755,8 @@ namespace AntiDupl.NET.WinForms
         public void ClearDifference()
         {
             HideHoverZoom();
-            if (m_originalBitmap != null)
-            {
-                Bitmap restored = (Bitmap)m_originalBitmap.Clone();
-                if (m_bitmap != null && !object.ReferenceEquals(m_bitmap, m_originalBitmap))
-                    m_bitmap.Dispose();
-                m_bitmap = restored;
-                m_originalBitmap.Dispose();
-                m_originalBitmap = null;
-            }
             m_rectanglesOfDifferences = null;
-            Invalidate();
+            Invalidate(m_bitmapRect);
         }
 
         private void ShowNeighboursImages(bool forceLoad)
