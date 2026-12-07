@@ -1,34 +1,43 @@
 ﻿/*
-* English defaults for additional algorithm descriptions.
+* English defaults for additional algorithm descriptions and the eye-care theme label.
 */
 namespace AntiDupl.NET.WinForms
 {
+    public partial class Strings
+    {
+        public string ColorModeMenuItem_EyeCareMenuItem_Text;
+    }
+
     internal static class StringsDefaultEnglishAdditional
     {
         internal static void CopyTo(Strings s)
         {
+            s.ColorModeMenuItem_EyeCareMenuItem_Text = "Eye-care (soft green)";
             s.CoreOptionsForm_AlgorithmComparingLabeledComboBox_SSIM = "SSIM";
             s.CoreOptionsForm_AlgorithmComparingSquaredSumDescription =
                 "Mean square difference (MSD)\r\n" +
-                "Calculates the mean squared pixel difference between downscaled grayscale images. Depending on the number of images and the selected threshold, the program chooses a fast 0D, 1D, or 3D candidate-grouping method. Suitable for general-purpose, fast similar-image searches.";
+                "Calculates the mean squared pixel difference between downscaled grayscale images. It is a fast whole-image screening method. Because it uses grayscale, hue-only or saturation-only changes with similar brightness may be understated.\r\n\r\n" +
+                "Illustration example: quickly find alternate JPEG-compressed or resized exports of the same artwork. For small text, watermark, or colour edits, prefer Block SSIM, Local colour, or Hybrid.";
             s.CoreOptionsForm_AlgorithmComparingSSIMDescription =
                 "SSIM (Structural Similarity)\r\n" +
-                "Compares downscaled grayscale images using luminance, contrast, and structural information derived from their means, variances, and covariance. Suitable when overall visual structure matters.";
+                "Compares downscaled grayscale images using luminance, contrast, and structural information derived from their means, variances, and covariance. Shift compensation is supported. Small local edits can be diluted by the whole-image score.\r\n\r\n" +
+                "Illustration example: find the same character illustration saved with different compression, mild brightness, or contrast changes. For small watermarks or edited text, use Block SSIM.";
             s.CoreOptionsForm_AlgorithmComparingLocalColorDescription =
                 "Local colour difference\r\n" +
-                "Compares downscaled colour images in regions using RGB squared differences, then uses the region with the largest difference. Detects local colour changes but does not support shift compensation.";
+                "Compares downscaled colour images in regions using RGB squared differences, then uses the region with the largest difference. It is sensitive to local colour changes but does not support shift compensation.\r\n\r\n" +
+                "Illustration example: find images where hair, clothing, eye, or skin colours were recoloured while the overall composition remains similar. Small position shifts can increase the difference.";
             s.CoreOptionsForm_AlgorithmComparingThresholdDescription =
-                "Threshold values use different scales for different algorithms. When you change the algorithm, its threshold range and default value are updated.";
-            s.CoreOptionsForm_AlgorithmComparingLabeledComboBox_BlockSSIM = "區塊 SSIM（Block SSIM）";
-            s.CoreOptionsForm_AlgorithmComparingLabeledComboBox_Hybrid = "混合 SSIM + 局部色彩（Hybrid）";
+                "Thresholds use different scales for each algorithm and cannot be compared numerically. Higher thresholds generally allow larger differences. Start with the default, then raise it gradually when too few similar images are found, or lower it when unrelated images are included. Defaults: MSD 5/15, SSIM 20/50, Local colour 4/50, Block SSIM 20/50, Hybrid 5/50.";
+            s.CoreOptionsForm_AlgorithmComparingLabeledComboBox_BlockSSIM = "Block SSIM";
+            s.CoreOptionsForm_AlgorithmComparingLabeledComboBox_Hybrid = "Hybrid (SSIM + local colour)";
             s.CoreOptionsForm_AlgorithmComparingBlockSSIMDescription =
-                "區塊 SSIM（4 × 4 區域結構相似度）\r\n" +
-                "將縮小後的灰階影像分成 16 個區域，分別計算 SSIM，再以 80% 面積加權平均差異及 20% 最大區域差異組合分數。可降低局部結構差異被整張圖片平均值掩蓋的情況。支援位移補償。\r\n\r\n" +
-                "Block SSIM calculates structural similarity independently for sixteen regions and combines the area-weighted mean (80%) with the worst region (20%). Shift compensation is supported.";
+                "Block SSIM (4 × 4 regional structural similarity)\r\n" +
+                "Splits the downscaled grayscale image into 16 regions, calculates SSIM for each region, then combines 80% area-weighted mean difference and 20% worst-region difference. This reduces the chance that a small local edit is hidden by the whole-image average. Shift compensation is supported.\r\n\r\n" +
+                "Illustration example: locate a small changed caption, signature, logo, or watermark while most of the artwork remains identical.";
             s.CoreOptionsForm_AlgorithmComparingHybridDescription =
-                "混合 SSIM + 局部色彩\r\n" +
-                "必須同時通過整張灰階 SSIM 與既有局部 RGB 區塊色彩比較；最終差異採兩者較大值。可同時檢查整體結構與局部色彩變化。不支援位移補償。\r\n\r\n" +
-                "Hybrid comparison requires both whole-image SSIM and local RGB block comparison to pass. Its difference is the larger score; shift compensation is not supported.";
+                "Hybrid (whole-image SSIM + local RGB colour)\r\n" +
+                "Requires both whole-image grayscale SSIM and the local RGB block comparison to pass; the final difference is the larger of the two scores. It checks overall structure and local colour together. Shift compensation is not supported.\r\n\r\n" +
+                "Illustration example: screen for recoloured clothing, hair, or overlays while rejecting candidates whose overall structure is too different. It is stricter than using either comparison alone.";
         }
     }
 }

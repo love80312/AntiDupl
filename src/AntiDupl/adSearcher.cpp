@@ -3,24 +3,27 @@
 *
 * Copyright (c) 2002-2023 Yermalayeu Ihar.
 *
-* Permission is hereby granted, free of charge, to any person obtaining a copy 
+* Permission is hereby granted, free of charge, to any person obtaining a copy
 * of this software and associated documentation files (the "Software"), to deal
 * in the Software without restriction, including without limitation the rights
-* to use, copy, modify, merge, publish, distribute, sublicense, and/or sell 
-* copies of the Software, and to permit persons to whom the Software is 
+* to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
+* copies of the Software, and to permit persons to whom the Software is
 * furnished to do so, subject to the following conditions:
 *
-* The above copyright notice and this permission notice shall be included in 
+* The above copyright notice and this permission notice shall be included in
 * all copies or substantial portions of the Software.
 *
-* THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR 
-* IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY, 
-* FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE 
-* AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER 
+* THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
+* IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
+* FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
+* AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
 * LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
 * OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 * SOFTWARE.
 */
+#include <algorithm>
+#include <tchar.h>
+
 #include "adImage.h"
 #include "adThreads.h"
 #include "adFileUtils.h"
@@ -33,6 +36,19 @@
 
 namespace ad
 {
+    // The extension list is normalized and sorted once per search. This lets
+    // IsWanted use binary_search instead of scanning every enabled extension
+    // for every file in a large directory tree.
+    static bool ExtensionLess(const TString& left, const TString& right)
+    {
+        return _tcscmp(left.c_str(), right.c_str()) < 0;
+    }
+
+    static bool ExtensionEqual(const TString& left, const TString& right)
+    {
+        return _tcscmp(left.c_str(), right.c_str()) == 0;
+    }
+
     TSearcher::TSearcher(TEngine *pEngine, TImageDataPtrs *pImageDataPtrs)
         : m_pImageDataPtrs(pImageDataPtrs)
         , m_pStatus(pEngine->Status())
@@ -49,10 +65,9 @@ namespace ad
         m_searchedImageSize = 0;
         InitExtensions();
 
-        // Compile the regular expression once per search. The previous code
-        // compiled it for every candidate image, which was needless overhead
-        // on large collections. An invalid expression keeps the old behavior:
-        // it disables filtering rather than rejecting all files.
+        // Compile the regular expression once per search, not once per file.
+        // An invalid expression keeps the established behaviour: it disables
+        // filename filtering rather than rejecting every candidate.
         m_filenameFilterValid = false;
         if (!m_pOptions->ignoreFilenameFilter.empty())
         {
@@ -67,18 +82,21 @@ namespace ad
             }
         }
 
-        if(!m_extensions.empty())
+        if (!m_extensions.empty())
         {
-            for(size_t i = 0; i < m_pOptions->searchPaths.Size(); i++)
+            for (size_t i = 0; i < m_pOptions->searchPaths.Size(); i++)
             {
+                if (m_pStatus->Stopped())
+                    break;
+
                 TString path = CreatePath(m_pOptions->searchPaths[i].Original());
-                if(IsForbidden(path))
+                if (IsForbidden(path))
                     continue;
-                if(IsDirectoryExists(path.c_str()))
+                if (IsDirectoryExists(path.c_str()))
                 {
                     SearchImages(path, m_pOptions->searchPaths[i].EnableSubFolder());
                 }
-                else if(IsWanted(path))
+                else if (IsWanted(path))
                 {
                     m_pImageDataPtrs->push_back(m_pImageDataStorage->Get(TImageInfo(m_pOptions->searchPaths[i].Original())));
                 }
@@ -89,42 +107,47 @@ namespace ad
 
     void TSearcher::SearchImages(const TString& directory, bool enableSubFolder)
     {
-        TString path;
         HANDLE hFind;
         WIN32_FIND_DATA findData;
 
-        if(m_pOptions->ignorePaths.IsHasPath(directory) != AD_IS_NOT_EXIST)
+        if (m_pStatus->Stopped())
+            return;
+        if (m_pOptions->ignorePaths.IsHasPath(directory) != AD_IS_NOT_EXIST)
             return;
 
         TString searchPath = CreatePath(directory, TEXT("*"));
-
         hFind = FindFirstFile(searchPath.c_str(), &findData);
-        if(hFind != INVALID_HANDLE_VALUE)
+        if (hFind != INVALID_HANDLE_VALUE)
         {
             do
             {
+                if (m_pStatus->Stopped())
+                    break;
+
                 TString name = findData.cFileName;
-                if(name == TEXT(".") || name == TEXT(".."))
+                if (name == TEXT(".") || name == TEXT(".."))
                     continue;
-                if(m_pOptions->search.system == FALSE &&
-                    (findData.dwFileAttributes&FILE_ATTRIBUTE_SYSTEM) != 0)
+                if (m_pOptions->search.system == FALSE &&
+                    (findData.dwFileAttributes & FILE_ATTRIBUTE_SYSTEM) != 0)
                     continue;
-                if(m_pOptions->search.hidden == FALSE &&
-                    (findData.dwFileAttributes&FILE_ATTRIBUTE_HIDDEN) != 0)
+                if (m_pOptions->search.hidden == FALSE &&
+                    (findData.dwFileAttributes & FILE_ATTRIBUTE_HIDDEN) != 0)
                     continue;
 
                 TString path = CreatePath(directory, name);
-                if((findData.dwFileAttributes&FILE_ATTRIBUTE_DIRECTORY) != 0 && enableSubFolder)
+                if ((findData.dwFileAttributes & FILE_ATTRIBUTE_DIRECTORY) != 0 && enableSubFolder)
                 {
                     SearchImages(path, true);
                 }
-                else if(IsWanted(path.c_str()) && m_pOptions->ignorePaths.IsHasPath(path) == AD_IS_NOT_EXIST)
+                else if (IsWanted(path) && m_pOptions->ignorePaths.IsHasPath(path) == AD_IS_NOT_EXIST)
                 {
-                    adUInt64 imageSize = adUInt64(findData.nFileSizeLow) + adUInt64(findData.nFileSizeHigh) * adUInt64(0x100000000);
-                    m_pImageDataPtrs->push_back(m_pImageDataStorage->Get(TImageInfo(path, imageSize, *(TUInt64*)&findData.ftLastWriteTime)));
+                    adUInt64 imageSize = adUInt64(findData.nFileSizeLow) +
+                        adUInt64(findData.nFileSizeHigh) * adUInt64(0x100000000);
+                    m_pImageDataPtrs->push_back(m_pImageDataStorage->Get(
+                        TImageInfo(path, imageSize, *(TUInt64*)&findData.ftLastWriteTime)));
                     m_searchedImageSize += imageSize;
                 }
-            } while(FindNextFile(hFind, &findData) != 0 && !m_pStatus->Stopped());
+            } while (FindNextFile(hFind, &findData) != 0 && !m_pStatus->Stopped());
             FindClose(hFind);
         }
         m_pStatus->Search(directory.c_str(), m_pImageDataPtrs->size(), m_searchedImageSize);
@@ -132,19 +155,18 @@ namespace ad
 
     bool TSearcher::IsForbidden(const TString& path)
     {
-        DWORD attributes;
-        attributes = GetFileAttributes(path.c_str());
-        if(attributes == INVALID_FILE_ATTRIBUTES)
+        DWORD attributes = GetFileAttributes(path.c_str());
+        if (attributes == INVALID_FILE_ATTRIBUTES)
             return true;
-        if(m_pOptions->search.system == FALSE &&
-            (attributes&FILE_ATTRIBUTE_SYSTEM) != 0)
+        if (m_pOptions->search.system == FALSE &&
+            (attributes & FILE_ATTRIBUTE_SYSTEM) != 0)
             return true;
-        if(m_pOptions->search.hidden == FALSE &&
-            (attributes&FILE_ATTRIBUTE_HIDDEN) != 0)
+        if (m_pOptions->search.hidden == FALSE &&
+            (attributes & FILE_ATTRIBUTE_HIDDEN) != 0)
             return true;
-        if(m_pOptions->ignorePaths.IsHasSubPath(path) != AD_IS_NOT_EXIST)
+        if (m_pOptions->ignorePaths.IsHasSubPath(path) != AD_IS_NOT_EXIST)
             return true;
-        if(m_pOptions->ignorePaths.IsHasPath(path) != AD_IS_NOT_EXIST)
+        if (m_pOptions->ignorePaths.IsHasPath(path) != AD_IS_NOT_EXIST)
             return true;
         return false;
     }
@@ -153,20 +175,17 @@ namespace ad
     {
         TString extension = GetFileExtension(path);
         extension.ToUpper();
-        for(size_t i = 0; i < m_extensions.size(); ++i)
+
+        if (!std::binary_search(m_extensions.begin(), m_extensions.end(), extension, ExtensionLess))
+            return false;
+
+        if (m_filenameFilterValid)
         {
-            if(extension == m_extensions[i])
-            {
-                if(m_filenameFilterValid)
-                {
-                    TString filename = GetFileName(path);
-                    if(std::regex_match(filename, m_filenameFilter))
-                        return false;
-                }
-                return true;
-            }
+            TString filename = GetFileName(path);
+            if (std::regex_match(filename, m_filenameFilter))
+                return false;
         }
-        return false;
+        return true;
     }
 
     void TSearcher::InitExtensions()
@@ -189,13 +208,20 @@ namespace ad
         AddExtensions(AD_IMAGE_HEIF, m_pOptions->search.HEIF);
         AddExtensions(AD_IMAGE_AVIF, m_pOptions->search.AVIF);
         AddExtensions(AD_IMAGE_JXL, m_pOptions->search.JXL);
+
+        std::sort(m_extensions.begin(), m_extensions.end(), ExtensionLess);
+        m_extensions.erase(
+            std::unique(m_extensions.begin(), m_extensions.end(), ExtensionEqual),
+            m_extensions.end());
     }
 
     void TSearcher::AddExtensions(TImageType imageType, adBool enable)
     {
-        if(enable == TRUE)
+        if (enable == TRUE)
         {
             TStrings extensions = TImage::Extensions((TImage::TFormat)imageType);
+            for (size_t i = 0; i < extensions.size(); ++i)
+                extensions[i].ToUpper();
             m_extensions.insert(m_extensions.end(), extensions.begin(), extensions.end());
         }
     }

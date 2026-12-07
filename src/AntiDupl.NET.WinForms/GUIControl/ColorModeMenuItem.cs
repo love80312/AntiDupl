@@ -28,9 +28,8 @@ using System.Windows.Forms;
 namespace AntiDupl.NET.WinForms
 {
     /// <summary>
-    /// View → Theme: System, Light or Dark. The color mode can only be set
-    /// before the first window is created, so a change applies at the next
-    /// start.
+    /// View → Theme: System, Light, Dark or Eye-care. A theme change applies
+    /// after restarting because WinForms chooses its renderer at start-up.
     /// </summary>
     public class ColorModeMenuItem : ToolStripMenuItem
     {
@@ -39,6 +38,7 @@ namespace AntiDupl.NET.WinForms
         private ToolStripMenuItem m_systemMenuItem;
         private ToolStripMenuItem m_lightMenuItem;
         private ToolStripMenuItem m_darkMenuItem;
+        private ToolStripMenuItem m_eyeCareMenuItem;
 
         private Image m_trueIcon;
         private Image m_falseIcon;
@@ -60,18 +60,36 @@ namespace AntiDupl.NET.WinForms
             m_systemMenuItem = InitFactory.MenuItem.Create(null, SystemColorMode.System, OnClick);
             m_lightMenuItem = InitFactory.MenuItem.Create(null, SystemColorMode.Classic, OnClick);
             m_darkMenuItem = InitFactory.MenuItem.Create(null, SystemColorMode.Dark, OnClick);
+            m_eyeCareMenuItem = new ToolStripMenuItem();
+            m_eyeCareMenuItem.Click += OnClick;
 
             DropDownItems.Add(m_systemMenuItem);
             DropDownItems.Add(m_lightMenuItem);
             DropDownItems.Add(m_darkMenuItem);
+            DropDownItems.Add(new ToolStripSeparator());
+            DropDownItems.Add(m_eyeCareMenuItem);
         }
 
         private void OnClick(object sender, EventArgs e)
         {
-            SystemColorMode colorMode = (SystemColorMode)((ToolStripMenuItem)sender).Tag;
-            if (colorMode == m_options.colorMode)
+            bool changed;
+            if (sender == m_eyeCareMenuItem)
+            {
+                changed = !m_options.eyeCareMode || m_options.colorMode != SystemColorMode.Classic;
+                m_options.eyeCareMode = true;
+                m_options.colorMode = SystemColorMode.Classic;
+            }
+            else
+            {
+                SystemColorMode colorMode = (SystemColorMode)((ToolStripMenuItem)sender).Tag;
+                changed = m_options.eyeCareMode || colorMode != m_options.colorMode;
+                m_options.eyeCareMode = false;
+                m_options.colorMode = colorMode;
+            }
+
+            if (!changed)
                 return;
-            m_options.colorMode = colorMode;
+
             UpdateIcons();
             MessageBox.Show(Resources.Strings.Current.ColorModeMenuItem_RestartMessage, Resources.ProductName,
                 MessageBoxButtons.OK, MessageBoxIcon.Information);
@@ -85,13 +103,15 @@ namespace AntiDupl.NET.WinForms
             m_systemMenuItem.Text = s.ColorModeMenuItem_SystemMenuItem_Text;
             m_lightMenuItem.Text = s.ColorModeMenuItem_LightMenuItem_Text;
             m_darkMenuItem.Text = s.ColorModeMenuItem_DarkMenuItem_Text;
+            m_eyeCareMenuItem.Text = s.ColorModeMenuItem_EyeCareMenuItem_Text;
         }
 
         private void UpdateIcons()
         {
-            m_systemMenuItem.Image = m_options.colorMode == SystemColorMode.System ? m_trueIcon : m_falseIcon;
-            m_lightMenuItem.Image = m_options.colorMode == SystemColorMode.Classic ? m_trueIcon : m_falseIcon;
-            m_darkMenuItem.Image = m_options.colorMode == SystemColorMode.Dark ? m_trueIcon : m_falseIcon;
+            m_systemMenuItem.Image = !m_options.eyeCareMode && m_options.colorMode == SystemColorMode.System ? m_trueIcon : m_falseIcon;
+            m_lightMenuItem.Image = !m_options.eyeCareMode && m_options.colorMode == SystemColorMode.Classic ? m_trueIcon : m_falseIcon;
+            m_darkMenuItem.Image = !m_options.eyeCareMode && m_options.colorMode == SystemColorMode.Dark ? m_trueIcon : m_falseIcon;
+            m_eyeCareMenuItem.Image = m_options.eyeCareMode ? m_trueIcon : m_falseIcon;
         }
     }
 }

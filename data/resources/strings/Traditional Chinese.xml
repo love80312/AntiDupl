@@ -107,7 +107,7 @@
   <CorePathsForm_ChangeButton_Text>變更</CorePathsForm_ChangeButton_Text>
   <CorePathsForm_RemoveButton_Text>移除</CorePathsForm_RemoveButton_Text>
   <CorePathsForm_IgnoreFilenameFilter_Text>檔名篩選：</CorePathsForm_IgnoreFilenameFilter_Text>
-  <CorePathsForm_IgnoreFilenameFilter_ToolTip_Text>輸入正規表示式以篩選要忽略的檔名。</CorePathsForm_IgnoreFilenameFilter_ToolTip_Text>
+  <CorePathsForm_IgnoreFilenameFilter_ToolTip_Text>輸入正規表示式，符合的檔名會從搜尋中排除（不是只搜尋符合的檔案）。例如：.*_thumb\.jpg$ 會忽略檔名以「_thumb.jpg」結尾的圖片；留白表示不依檔名排除。</CorePathsForm_IgnoreFilenameFilter_ToolTip_Text>
   <CorePathsForm_SearchCheckedListBox_ToolTip_Text>勾選方塊表示在此目錄的子目錄中搜尋。</CorePathsForm_SearchCheckedListBox_ToolTip_Text>
   <ProgressUtils_Completed>已完成 {0}%</ProgressUtils_Completed>
   <ProgressUtils_5HoursRemaining>剩餘 {0} 小時</ProgressUtils_5HoursRemaining>
@@ -293,10 +293,15 @@
   <ColorModeMenuItem_SystemMenuItem_Text>依照 Windows 設定</ColorModeMenuItem_SystemMenuItem_Text>
   <ColorModeMenuItem_LightMenuItem_Text>淺色</ColorModeMenuItem_LightMenuItem_Text>
   <ColorModeMenuItem_DarkMenuItem_Text>深色</ColorModeMenuItem_DarkMenuItem_Text>
+  <ColorModeMenuItem_EyeCareMenuItem_Text>護眼（柔和綠）</ColorModeMenuItem_EyeCareMenuItem_Text>
   <ColorModeMenuItem_RestartMessage>佈景主題變更將於下次啟動程式時生效。</ColorModeMenuItem_RestartMessage>
   <CoreOptionsForm_AlgorithmComparingLabeledComboBox_SSIM>SSIM（結構相似度）</CoreOptionsForm_AlgorithmComparingLabeledComboBox_SSIM>
-  <CoreOptionsForm_AlgorithmComparingSquaredSumDescription>均方差（MSD）&#xA;以縮小後的灰階影像計算像素的平均平方差。系統會依搜尋圖片數量與差異閾值，自動選擇 0D、1D 或 3D 快速候選分組方式。適合一般快速相似圖片搜尋。</CoreOptionsForm_AlgorithmComparingSquaredSumDescription>
-  <CoreOptionsForm_AlgorithmComparingSSIMDescription>SSIM（結構相似度）&#xA;以縮小後的灰階影像計算整體平均值、變異數與共變異數，再估算結構相似度。適合比較整體亮度、對比與結構相近的圖片。</CoreOptionsForm_AlgorithmComparingSSIMDescription>
-  <CoreOptionsForm_AlgorithmComparingLocalColorDescription>局部色彩差異&#xA;以縮小後的彩色影像分區塊計算 RGB 平方差，並以差異最大的區塊作為判斷依據。可檢查局部色彩差異，但不支援位移補償。</CoreOptionsForm_AlgorithmComparingLocalColorDescription>
-  <CoreOptionsForm_AlgorithmComparingThresholdDescription>不同演算法的差異閾值代表不同的計算尺度。切換演算法時，系統會改用該演算法的閾值範圍及預設值。</CoreOptionsForm_AlgorithmComparingThresholdDescription>
+  <CoreOptionsForm_AlgorithmComparingLabeledComboBox_BlockSSIM>區塊 SSIM（Block SSIM）</CoreOptionsForm_AlgorithmComparingLabeledComboBox_BlockSSIM>
+  <CoreOptionsForm_AlgorithmComparingLabeledComboBox_Hybrid>混合 SSIM + 局部色彩（Hybrid）</CoreOptionsForm_AlgorithmComparingLabeledComboBox_Hybrid>
+  <CoreOptionsForm_AlgorithmComparingSquaredSumDescription>均方差（MSD）&#xA;以縮小後的灰階影像計算像素平均平方差；搜尋時會依圖片數量與閾值選擇 0D、1D 或 3D 候選分組方式，適合大量圖片的快速初步篩選。它主要比較亮度，不直接比較 RGB 色彩；只有頭髮、服裝、眼睛或膚色改變、但灰階亮度接近時，可能不夠敏感。&#xA;二次元圖片範例：同一張插圖以不同 JPEG 品質儲存、略微縮放時，可先用此法快速找候選；若要找局部上色或水印變更，改用局部色彩或 Hybrid。&#xA;建議：先用預設差異閾值 5；候選太少可逐步提高，誤判太多則降低。</CoreOptionsForm_AlgorithmComparingSquaredSumDescription>
+  <CoreOptionsForm_AlgorithmComparingSSIMDescription>SSIM（結構相似度）&#xA;以縮小後的灰階影像計算整體亮度、對比與結構資訊，綜合平均值、變異數及共變異數估算相似程度。支援位移補償，適合整體構圖相同、但壓縮、尺寸或輕微亮度有差異的圖片。整張圖片的分數可能稀釋小面積修改，因此不適合單獨用來找很小的文字、水印或局部上色。&#xA;二次元圖片範例：同一張角色立繪經過 JPEG 壓縮、輕微縮放或整體亮度調整，通常可先用 SSIM 找出相近版本。&#xA;建議：預設差異閾值 20；若想抓出細微局部變更，改用 Block SSIM 或 Hybrid。</CoreOptionsForm_AlgorithmComparingSSIMDescription>
+  <CoreOptionsForm_AlgorithmComparingLocalColorDescription>局部色彩差異&#xA;將縮小後的彩色影像分區塊計算 RGB 平方差，並以差異最大的區塊作為判斷依據。對局部顏色變更敏感，例如只改變頭髮、服裝、眼睛、膚色或背景色；不支援位移補償，圖片稍微錯位也可能提高差異。&#xA;二次元圖片範例：同一張角色圖只有髮色、瞳色或服裝配色不同時，可用此演算法找出色彩差異。&#xA;建議：預設差異閾值 4；若顏色改動漏掉，可逐步提高；若錯位或壓縮造成太多結果，降低閾值或改用支援位移補償的演算法。</CoreOptionsForm_AlgorithmComparingLocalColorDescription>
+  <CoreOptionsForm_AlgorithmComparingBlockSSIMDescription>區塊 SSIM（4 × 4 區域結構相似度）&#xA;將縮小後的灰階影像分成 16 個區域，各自計算 SSIM，再以 80% 區域加權平均差異及 20% 最大區域差異組合分數，降低小範圍結構變更被整張圖片平均值掩蓋的機會。支援位移補償。&#xA;二次元圖片範例：同一張插圖只有台詞、簽名、Logo、水印或一小塊背景被修改，適合用 Block SSIM 優先檢查局部結構差異。&#xA;建議：預設差異閾值 20；比對結果太少再逐步提高。</CoreOptionsForm_AlgorithmComparingBlockSSIMDescription>
+  <CoreOptionsForm_AlgorithmComparingHybridDescription>混合 SSIM + 局部色彩（Hybrid）&#xA;必須同時通過整張灰階 SSIM 與局部 RGB 區塊色彩比較，並以兩者較大的差異值作為最終結果。兼顧整體結構與局部色彩變化，條件較嚴格；不支援位移補償。&#xA;二次元圖片範例：希望同時找出構圖相近、但局部衣服顏色、眼睛顏色、背景色或小型彩色裝飾不同的版本，可使用 Hybrid。&#xA;建議：預設差異閾值 5；先以預設值搜尋，再依誤判或漏判情況微調。</CoreOptionsForm_AlgorithmComparingHybridDescription>
+  <CoreOptionsForm_AlgorithmComparingThresholdDescription>差異閾值只在同一種演算法內比較，不同演算法的數值不能直接互換。切換演算法時會套用該演算法自己的範圍與預設值：均方差預設 5（範圍上限 15）；SSIM 預設 20；局部色彩預設 4；區塊 SSIM 預設 20；Hybrid 預設 5（後四者範圍上限 50）。通常閾值越高越寬鬆、納入越多候選；越低越嚴格。建議先使用預設值，再依結果逐步調整。</CoreOptionsForm_AlgorithmComparingThresholdDescription>
 </Strings>

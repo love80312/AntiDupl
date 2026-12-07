@@ -73,6 +73,8 @@ namespace AntiDupl.NET.WinForms
         public string imageDiff2ExecutableArguments = "";
         /// <summary>Light (Classic), Dark or as Windows is set (System); applied at start-up.</summary>
         public SystemColorMode colorMode = SystemColorMode.Classic;
+        /// <summary>Uses the application's soft-green eye-care palette instead of the framework theme.</summary>
+        public bool eyeCareMode = false;
 
         /// <summary>Last normal size of the core options dialog.</summary>
         public System.Drawing.Size coreOptionsFormSize = System.Drawing.Size.Empty;
@@ -151,6 +153,7 @@ namespace AntiDupl.NET.WinForms
             imageDiff2ExecutablePath = options.imageDiff2ExecutablePath;
             imageDiff2ExecutableArguments = options.imageDiff2ExecutableArguments;
             colorMode = options.colorMode;
+            eyeCareMode = options.eyeCareMode;
             coreOptionsFormSize = options.coreOptionsFormSize;
         }
 
@@ -195,6 +198,7 @@ namespace AntiDupl.NET.WinForms
             options.imageDiff2ExecutablePath = imageDiff2ExecutablePath;
             options.imageDiff2ExecutableArguments = imageDiff2ExecutableArguments;
             options.colorMode = colorMode;
+            options.eyeCareMode = eyeCareMode;
             options.coreOptionsFormSize = coreOptionsFormSize;
         }
 
@@ -268,6 +272,10 @@ namespace AntiDupl.NET.WinForms
             if (imageDiff2ExecutableArguments != options.imageDiff2ExecutableArguments)
                 return false;
             if (m_language != options.m_language)
+                return false;
+            if (colorMode != options.colorMode)
+                return false;
+            if (eyeCareMode != options.eyeCareMode)
                 return false;
             if (!resultsOptions.Equals(options.resultsOptions))
                 return false;

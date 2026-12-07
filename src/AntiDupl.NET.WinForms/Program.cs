@@ -73,11 +73,11 @@ namespace AntiDupl.NET.WinForms
                     FontStyle.Regular,
                     GraphicsUnit.Point));
 
-            // The color mode can't change once a window exists,
-            // so the options are read here, before the main window.
+            // The framework theme must be chosen before the first window.
+            // Eye-care uses the classic control renderer plus the app palette.
             Options options = Options.Load();
-
-            Application.SetColorMode(options.colorMode);
+            ThemeColors.SetEyeCareMode(options.eyeCareMode);
+            Application.SetColorMode(options.eyeCareMode ? SystemColorMode.Classic : options.colorMode);
 
             Application.Run(
                 new MainForm(options, commandLine));

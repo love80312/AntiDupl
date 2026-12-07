@@ -1,4 +1,4 @@
-﻿﻿/*
+﻿/*
 * AntiDupl.NET Program (http://ermig1979.github.io/AntiDupl).
 *
 * Copyright (c) 2002-2018 Yermalayeu Ihar.
@@ -876,29 +876,64 @@ namespace AntiDupl.NET.WinForms
 
         private void GetNeighboursFileNames(string filePreview, ref string m_prevFile, ref string m_nextFile)
         {
-            if (m_prevFile == null && m_nextFile == null)
+            if (m_prevFile != null || m_nextFile != null || String.IsNullOrEmpty(filePreview))
+                return;
+
+            try
             {
-                DirectoryInfo directoryInfo = new DirectoryInfo(Path.GetDirectoryName(filePreview));
-                if (directoryInfo.Exists)
+                string directory = Path.GetDirectoryName(filePreview);
+                if (String.IsNullOrEmpty(directory) || !Directory.Exists(directory))
+                    return;
+
+                string target = Path.GetFullPath(filePreview);
+                if (!File.Exists(target))
+                    return;
+                string fullDirectory = Path.GetFullPath(directory);
+
+                // Stream directory entries instead of allocating and sorting a
+                // FileInfo[] for every preview. Only the nearest previous and
+                // next paths are retained, so temporary memory remains O(1).
+                StringComparer comparer = StringComparer.CurrentCulture;
+
+                foreach (string candidate in Directory.EnumerateFiles(fullDirectory))
                 {
-                    FileInfo[] filesInfos = directoryInfo.GetFiles();
-
-                    Array.Sort(filesInfos, new Comparison<FileInfo>((f, f2) => f.FullName.CompareTo(f2.FullName)));
-
-                    for (int i = 0; i < filesInfos.Length; i++)
+                    int comparison = comparer.Compare(candidate, target);
+                    if (comparison < 0)
                     {
-                        if (filesInfos[i].FullName == filePreview)
-                        {
-                            if (i > 0)  //previos
-                                if (File.Exists(filesInfos[i - 1].FullName))
-                                    m_prevFile = filesInfos[i - 1].FullName;
-                            if (i < filesInfos.Length - 1) //next
-                                if (File.Exists(filesInfos[i + 1].FullName))
-                                    m_nextFile = filesInfos[i + 1].FullName;
-                            break;
-                        }
+                        if (m_prevFile == null || comparer.Compare(candidate, m_prevFile) > 0)
+                            m_prevFile = candidate;
+                    }
+                    else if (comparison > 0)
+                    {
+                        if (m_nextFile == null || comparer.Compare(candidate, m_nextFile) < 0)
+                            m_nextFile = candidate;
                     }
                 }
+
+                if (m_prevFile != null && !File.Exists(m_prevFile))
+                    m_prevFile = null;
+                if (m_nextFile != null && !File.Exists(m_nextFile))
+                    m_nextFile = null;
+            }
+            catch (IOException)
+            {
+                m_prevFile = null;
+                m_nextFile = null;
+            }
+            catch (UnauthorizedAccessException)
+            {
+                m_prevFile = null;
+                m_nextFile = null;
+            }
+            catch (ArgumentException)
+            {
+                m_prevFile = null;
+                m_nextFile = null;
+            }
+            catch (NotSupportedException)
+            {
+                m_prevFile = null;
+                m_nextFile = null;
             }
         }
     }

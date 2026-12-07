@@ -1,4 +1,4 @@
-/*
+﻿/*
 * AntiDupl.NET Program (http://ermig1979.github.io/AntiDupl).
 *
 * Copyright (c) 2002-2018 Yermalayeu Ihar.
@@ -30,51 +30,144 @@ namespace AntiDupl.NET.WinForms
 {
     /// <summary>
     /// Colours with a meaning that the system colours don't cover, and
-    /// borders, for the light and the dark color mode. The light ones are
-    /// what the program always used, so the light mode looks as before.
+    /// borders, for the light, dark and soft-green eye-care modes.
     /// </summary>
     static public class ThemeColors
     {
+        static private bool m_eyeCareMode;
         static private bool Dark { get { return Application.IsDarkModeEnabled; } }
+        static private bool EyeCare { get { return m_eyeCareMode && !Dark; } }
+        static private bool Themed { get { return Dark || EyeCare; } }
 
-        /// <summary>
-        /// Text. In dark mode the framework mixes pure white (ControlText)
-        /// and #F0F0F0 (WindowText, MenuText); all text uses #F8F8F8.
-        /// </summary>
-        static public Color Text { get { return Dark ? Color.FromArgb(0xF8, 0xF8, 0xF8) : SystemColors.ControlText; } }
+        static private readonly Color EyeCareWindow = Color.FromArgb(0xE9, 0xEF, 0xE4);
+        static private readonly Color EyeCareSurface = Color.FromArgb(0xE3, 0xEB, 0xDE);
+        static private readonly Color EyeCareInput = Color.FromArgb(0xF6, 0xF8, 0xF2);
+        static private readonly Color EyeCareText = Color.FromArgb(0x2B, 0x3A, 0x2E);
+        static private readonly Color EyeCareBorder = Color.FromArgb(0xB7, 0xC5, 0xB2);
+        static private readonly Color EyeCareSelection = Color.FromArgb(0xC9, 0xDD, 0xC2);
+        static private readonly Color EyeCarePreview = Color.FromArgb(0xDB, 0xE4, 0xD7);
+        static private readonly Color EyeCareToolStrip = Color.FromArgb(0xE0, 0xE9, 0xDB);
 
-        /// <summary>
-        /// Selected rows of the results table. The dark-mode highlight is a
-        /// darker blue than the system one, for the light text on it (the
-        /// system pairs it with black text).
-        /// </summary>
-        static public Color Selection { get { return Dark ? Color.FromArgb(0x1E, 0x4C, 0x8A) : SystemColors.Highlight; } }
-        static public Color SelectionText { get { return Dark ? Text : SystemColors.HighlightText; } }
+        static public bool IsEyeCareModeEnabled { get { return EyeCare; } }
 
-        /// <summary>
-        /// Selected rows of the results table, in both themes the dark
-        /// theme's highlight and text (user's choice), so coloured values
-        /// keep their dark-theme colours there (OnSelection).
-        /// </summary>
-        static public Color GridSelection { get { return Color.FromArgb(0x1E, 0x4C, 0x8A); } }
-        static public Color GridSelectionText { get { return Color.FromArgb(0xF8, 0xF8, 0xF8); } }
+        /// <summary>Choose the application palette before the first Form is created.</summary>
+        static public void SetEyeCareMode(bool enabled)
+        {
+            m_eyeCareMode = enabled;
+        }
 
-        /// <summary>The dotted outline of the current row: light mode only.</summary>
+        static private Color BorderColor { get { return EyeCare ? EyeCareBorder : SystemColors.ControlDark; } }
+        static public Color ToolStripBackground { get { return EyeCare ? EyeCareToolStrip : (Dark ? Color.FromArgb(0x2B, 0x2B, 0x2B) : SystemColors.Control); } }
+
+        /// <summary>Text colour for themed controls.</summary>
+        static public Color Text { get { return EyeCare ? EyeCareText : (Dark ? Color.FromArgb(0xF8, 0xF8, 0xF8) : SystemColors.ControlText); } }
+
+        /// <summary>Selected rows and controls.</summary>
+        static public Color Selection { get { return EyeCare ? EyeCareSelection : (Dark ? Color.FromArgb(0x1E, 0x4C, 0x8A) : SystemColors.Highlight); } }
+        static public Color SelectionText { get { return EyeCare ? EyeCareText : (Dark ? Text : SystemColors.HighlightText); } }
+
+        /// <summary>Selected rows of the results table.</summary>
+        static public Color GridSelection { get { return EyeCare ? EyeCareSelection : Color.FromArgb(0x1E, 0x4C, 0x8A); } }
+        static public Color GridSelectionText { get { return EyeCare ? EyeCareText : Color.FromArgb(0xF8, 0xF8, 0xF8); } }
+
         static public bool CurrentRowOutline { get { return !Dark; } }
 
-        /// <summary>
-        /// The form's text colour, which its controls inherit unless they
-        /// set their own, the style of its buttons, the theme of the
-        /// drop-down lists on its tab pages, and no white flash when it
-        /// opens.
-        /// </summary>
+        /// <summary>Apply the selected app palette to a completed Form.</summary>
         static public void Apply(Form form)
         {
+            if (EyeCare)
+            {
+                form.BackColor = EyeCareWindow;
+                form.ForeColor = Text;
+                ApplyEyeCareToControls(form);
+                return;
+            }
+
             if (!Dark)
                 return;
             form.ForeColor = Text;
             ApplyToControls(form);
             HideUntilPainted(form);
+        }
+
+        static private void ApplyEyeCareToControls(Control parent)
+        {
+            foreach (Control control in parent.Controls)
+            {
+                control.ForeColor = Text;
+
+                // ContextMenuStrip is a component associated with a control,
+                // not necessarily a child in Controls. Theme it explicitly.
+                if (control.ContextMenuStrip != null)
+                {
+                    control.ContextMenuStrip.BackColor = ToolStripBackground;
+                    control.ContextMenuStrip.ForeColor = Text;
+                    ThemedToolStripRenderer.Set(control.ContextMenuStrip);
+                }
+
+                if (control is ToolStrip toolStrip)
+                {
+                    toolStrip.BackColor = ToolStripBackground;
+                    toolStrip.ForeColor = Text;
+                    ThemedToolStripRenderer.Set(toolStrip);
+                }
+                else if (control is PictureBoxPanel)
+                {
+                    control.BackColor = PreviewBackground;
+                }
+                else if (control is TextBoxBase || control is ComboBox || control is NumericUpDown || control is ListBox)
+                {
+                    control.BackColor = EyeCareInput;
+                    if (control is ComboBox comboBox)
+                        comboBox.FlatStyle = FlatStyle.Flat;
+                }
+                else if (control is DataGridView grid)
+                {
+                    grid.BackgroundColor = EyeCareSurface;
+                    grid.GridColor = EyeCareBorder;
+                    grid.DefaultCellStyle.BackColor = EyeCareInput;
+                    grid.DefaultCellStyle.ForeColor = Text;
+                    grid.DefaultCellStyle.SelectionBackColor = Selection;
+                    grid.DefaultCellStyle.SelectionForeColor = SelectionText;
+                    grid.AlternatingRowsDefaultCellStyle.BackColor = EyeCareWindow;
+                    grid.ColumnHeadersDefaultCellStyle.BackColor = EyeCareSurface;
+                    grid.ColumnHeadersDefaultCellStyle.ForeColor = Text;
+                    grid.RowHeadersDefaultCellStyle.BackColor = EyeCareSurface;
+                    grid.RowHeadersDefaultCellStyle.ForeColor = Text;
+                    grid.EnableHeadersVisualStyles = false;
+                }
+                else if (control is ListView listView)
+                {
+                    listView.BackColor = EyeCareInput;
+                }
+                else if (control is Button button)
+                {
+                    button.BackColor = EyeCareSurface;
+                    button.FlatStyle = FlatStyle.Flat;
+                    button.UseVisualStyleBackColor = false;
+                    button.FlatAppearance.BorderColor = EyeCareBorder;
+                }
+                else if (control is CheckBox || control is RadioButton)
+                {
+                    control.BackColor = control.Parent == null ? EyeCareWindow : control.Parent.BackColor;
+                    if (control is CheckBox checkBox)
+                        checkBox.UseVisualStyleBackColor = false;
+                    if (control is RadioButton radioButton)
+                        radioButton.UseVisualStyleBackColor = false;
+                }
+                else if (control is Form || control is Panel || control is TabPage ||
+                    control is TabControl || control is SplitContainer || control is UserControl || control is GroupBox)
+                {
+                    control.BackColor = EyeCareSurface;
+                }
+                else if (control is Label && control.BackColor != Color.Transparent)
+                {
+                    control.BackColor = EyeCareSurface;
+                }
+
+                if (control.HasChildren)
+                    ApplyEyeCareToControls(control);
+            }
         }
 
         [DllImport("dwmapi.dll")]
@@ -86,12 +179,7 @@ namespace AntiDupl.NET.WinForms
         private const int DWMWA_CLOAK = 13;
         private const uint RDW_INVALIDATE = 0x0001, RDW_ALLCHILDREN = 0x0080, RDW_UPDATENOW = 0x0100;
 
-        // A new window shows each of its controls as a white box until the
-        // control has painted itself once, a white flash on a dark window.
-        // The window manager keeps the window hidden (cloaked) from its
-        // creation until it and all its controls have been painted. Only
-        // before it is first shown: a window created again later stays
-        // visible, since nothing would uncloak it.
+        // Avoid a white flash before a dark window and all its controls have painted.
         static private void HideUntilPainted(Form form)
         {
             bool shown = false;
@@ -123,10 +211,6 @@ namespace AntiDupl.NET.WinForms
         {
             foreach (Control control in parent.Controls)
             {
-                // In dark mode Windows draws a standard button with a white
-                // frame when it has the focus or is the default button;
-                // .NET's flat style has a grey one, and marks the default
-                // button with a second line.
                 if (control is Button button)
                     button.FlatStyle = FlatStyle.Flat;
                 if (control is TabControl tabControl)
@@ -138,10 +222,6 @@ namespace AntiDupl.NET.WinForms
         [DllImport("uxtheme.dll", CharSet = CharSet.Unicode)]
         static private extern int SetWindowTheme(System.IntPtr hwnd, string appName, string idList);
 
-        // Once its handle is created, .NET's TabControl gives every window on
-        // its selected page Explorer's dark theme. The drop-down lists there
-        // already have the dark combo-box theme, which this replaces, and
-        // they draw light; it is set again once the tab control is done.
         static private void OnTabControlHandleCreated(object sender, System.EventArgs e)
         {
             TabControl tabControl = (TabControl)sender;
@@ -161,34 +241,19 @@ namespace AntiDupl.NET.WinForms
             }
         }
 
-        /// <summary>Text of the value that is worse than the other image's.</summary>
-        static public Color Worse { get { return Dark ? Color.FromArgb(0xFF, 0x70, 0x70) : Color.Red; } }
+        static public Color Worse { get { return EyeCare ? Color.FromArgb(0xB4, 0x4F, 0x48) : (Dark ? Color.FromArgb(0xFF, 0x70, 0x70) : Color.Red); } }
 
-        /// <summary>
-        /// A coloured text on a selected row of the results table
-        /// (GridSelection): the light theme's own colours become their dark
-        /// versions; any other keeps its hue and saturation, its lightness
-        /// moved away from the highlight only as far as a contrast of
-        /// SELECTION_CONTRAST needs. Color.Empty for a grey
-        /// (white, black or between): it takes the selection's own text
-        /// colour.
-        /// </summary>
         static public Color OnSelection(Color color)
         {
             if (color.IsEmpty || color.GetSaturation() < 0.25f || IsGreyish(color))
                 return Color.Empty;
-            // The light theme's colours for worse values and identical
-            // pairs become their dark-theme versions on the shared highlight.
-            // Both sides of each pair must match Worse and
-            // DifferenceFormat.GetColor, or the colour falls through to the
-            // contrast search below.
             int argb = color.ToArgb();
             if (argb == Color.Red.ToArgb())
-                return Color.FromArgb(0xFF, 0x70, 0x70);
+                return EyeCare ? Color.FromArgb(0xA8, 0x4A, 0x43) : Color.FromArgb(0xFF, 0x70, 0x70);
             if (argb == Color.Green.ToArgb())
-                return Color.LightGreen;
+                return EyeCare ? Color.FromArgb(0x3C, 0x70, 0x4A) : Color.LightGreen;
             if (argb == Color.FromArgb(0xB3, 0x59, 0x00).ToArgb())
-                return Color.FromArgb(0xFF, 0xB3, 0x66);
+                return EyeCare ? Color.FromArgb(0x8D, 0x5B, 0x2B) : Color.FromArgb(0xFF, 0xB3, 0x66);
             Color back = GridSelection;
             if (Contrast(color, back) >= SELECTION_CONTRAST)
                 return color;
@@ -205,7 +270,6 @@ namespace AntiDupl.NET.WinForms
             return candidate;
         }
 
-        // WCAG's minimum for large text and for graphics.
         const double SELECTION_CONTRAST = 3.0;
 
         static bool IsGreyish(Color c)
@@ -241,20 +305,13 @@ namespace AntiDupl.NET.WinForms
             return Color.FromArgb(to(r), to(g), to(b));
         }
 
-        /// <summary>Background around the previewed images.</summary>
-        static public Color PreviewBackground { get { return Dark ? Color.FromArgb(0x2B, 0x2B, 0x2B) : Color.DarkGray; } }
+        static public Color PreviewBackground { get { return EyeCare ? EyeCarePreview : (Dark ? Color.FromArgb(0x2B, 0x2B, 0x2B) : Color.DarkGray); } }
+        static public Color CellSeparator { get { return EyeCare ? EyeCareBorder : (Dark ? SystemColors.ControlDark : Color.LightGray); } }
+        static public Color Link { get { return EyeCare ? Color.FromArgb(0x4C, 0x70, 0x53) : (Dark ? Color.FromArgb(0x4D, 0xA3, 0xFF) : Color.Empty); } }
 
-        /// <summary>Line between the two values of a vertical-table cell.</summary>
-        static public Color CellSeparator { get { return Dark ? SystemColors.ControlDark : Color.LightGray; } }
-
-        /// <summary>Links; empty means the WinForms default (light mode).</summary>
-        static public Color Link { get { return Dark ? Color.FromArgb(0x4D, 0xA3, 0xFF) : Color.Empty; } }
-
-        // The 3D border is drawn with light edge colours in dark mode, so
-        // there a plain 1 px line in ControlDark replaces it.
         static public void SetBorder(Label label)
         {
-            if (Dark)
+            if (Themed)
                 SetLine(label);
             else
                 label.BorderStyle = BorderStyle.Fixed3D;
@@ -262,9 +319,8 @@ namespace AntiDupl.NET.WinForms
 
         static public void SetBorder(Panel panel)
         {
-            if (Dark)
+            if (Themed)
             {
-                // Keeps docked children off the line.
                 panel.Padding = new Padding(1);
                 SetLine(panel);
             }
@@ -274,7 +330,7 @@ namespace AntiDupl.NET.WinForms
 
         static public void SetBorder(PictureBox pictureBox)
         {
-            if (Dark)
+            if (Themed)
                 SetLine(pictureBox);
             else
                 pictureBox.BorderStyle = BorderStyle.Fixed3D;
@@ -289,34 +345,23 @@ namespace AntiDupl.NET.WinForms
         static private void OnPaintLine(object sender, PaintEventArgs e)
         {
             Control control = (Control)sender;
-            using (Pen pen = new Pen(SystemColors.ControlDark))
+            using (Pen pen = new Pen(BorderColor))
                 e.Graphics.DrawRectangle(pen, 0, 0, control.Width - 1, control.Height - 1);
         }
 
-        // Without a full repaint on resize the old line stays where the
-        // edge used to be.
         static private void OnResizeLine(object sender, System.EventArgs e)
         {
             ((Control)sender).Invalidate();
         }
 
-        /// <summary>The border of the main window's split area: none in dark mode.</summary>
-        static public BorderStyle SplitContainerBorder { get { return Dark ? BorderStyle.None : BorderStyle.Fixed3D; } }
+        static public BorderStyle SplitContainerBorder { get { return Themed ? BorderStyle.None : BorderStyle.Fixed3D; } }
+        static public BorderStyle ResultsTableBorder { get { return Themed ? BorderStyle.None : BorderStyle.FixedSingle; } }
 
-        /// <summary>The results table's frame: none in dark mode.</summary>
-        static public BorderStyle ResultsTableBorder { get { return Dark ? BorderStyle.None : BorderStyle.FixedSingle; } }
-
-        /// <summary>
-        /// A sunken box in light mode; in dark mode, where that box is drawn
-        /// light, a 1 px ControlDark divider on the right.
-        /// </summary>
         static public void SetBorder(ToolStripStatusLabel label)
         {
-            if (Dark)
+            if (Themed)
             {
                 label.BorderSides = ToolStripStatusLabelBorderSides.None;
-                // The dark status bar draws item text in a low-contrast grey
-                // whatever ForeColor says, so the label draws its own text.
                 label.DisplayStyle = ToolStripItemDisplayStyle.None;
                 label.Paint += new PaintEventHandler(OnPaintStatusLabel);
             }
@@ -333,51 +378,36 @@ namespace AntiDupl.NET.WinForms
             Rectangle text = new Rectangle(2, 0, item.Width - 5, item.Height);
             TextRenderer.DrawText(e.Graphics, item.Text, item.Font, text, Text,
                 TextFormatFlags.Left | TextFormatFlags.VerticalCenter | TextFormatFlags.SingleLine | TextFormatFlags.EndEllipsis);
-            using (Pen pen = new Pen(SystemColors.ControlDark))
+            using (Pen pen = new Pen(BorderColor))
                 e.Graphics.DrawLine(pen, item.Width - 1, 2, item.Width - 1, item.Height - 3);
         }
 
-        /// <summary>
-        /// The control to add to a layout for a text box: the box itself in
-        /// light mode; in dark mode, where its own border is drawn thick and
-        /// light, the box without a border inside a FrameHost.
-        /// </summary>
         static public Control Framed(TextBox textBox)
         {
-            if (!Dark)
+            if (!Themed)
                 return textBox;
-            // Read before the border goes: the frame keeps the bordered
-            // height, so the layouts around it don't change.
             int height = textBox.PreferredHeight;
             textBox.BorderStyle = BorderStyle.None;
             return new FrameHost(textBox, height);
         }
 
-        /// <summary>The same for a number box.</summary>
         static public Control Framed(NumericUpDown numericUpDown)
         {
-            if (!Dark)
+            if (!Themed)
                 return numericUpDown;
             int height = numericUpDown.PreferredHeight;
             numericUpDown.BorderStyle = BorderStyle.None;
             return new FrameHost(numericUpDown, height);
         }
 
-        /// <summary>The same for a list, which fills its frame.</summary>
         static public Control Framed(ListBox listBox)
         {
-            if (!Dark)
+            if (!Themed)
                 return listBox;
             listBox.BorderStyle = BorderStyle.None;
             return new FrameHost(listBox, listBox.Height);
         }
 
-        /// <summary>
-        /// A panel in the inner control's background colour with a 1 px
-        /// ControlDark line, taking over the inner control's place (size,
-        /// margin, dock, anchor) in the layout. A list fills it; the
-        /// borderless text or number box sits in it vertically centred.
-        /// </summary>
         private class FrameHost : Panel
         {
             private readonly Control m_inner;
@@ -399,7 +429,6 @@ namespace AntiDupl.NET.WinForms
                 inner.Margin = new Padding(0);
                 inner.Dock = DockStyle.None;
                 inner.Anchor = AnchorStyles.Left | AnchorStyles.Top;
-                // The hot-key boxes change their background while the window is open.
                 inner.BackColorChanged += new System.EventHandler(OnInnerBackColorChanged);
                 Controls.Add(inner);
             }
@@ -417,15 +446,10 @@ namespace AntiDupl.NET.WinForms
                     m_inner.SetBounds(1, 1, Width - 2, Height - 2);
                     return;
                 }
-                // Both boxes draw their text line at the top of their text
-                // part. Capitals and digits sit a pixel high in the line, so
-                // an odd pixel of room goes above it.
                 int line = m_inner.Font.Height;
                 int lineTop = (Height - line + 1) / 2;
                 if (m_textPart != null)
                 {
-                    // The number box keeps its own height, its arrows
-                    // centred; only its text part is moved.
                     m_inner.SetBounds(3, (Height - m_inner.Height) / 2, Width - 5, m_inner.Height);
                     m_textPart.Place(lineTop - m_inner.Top, line);
                 }
@@ -433,12 +457,6 @@ namespace AntiDupl.NET.WinForms
                     m_inner.SetBounds(3, lineTop, Width - 5, line);
             }
 
-            /// <summary>
-            /// Keeps a number box's text part at the given top and one text
-            /// line tall. The number box lays it out at its own full height
-            /// with the text at the top, on every resize, font change and
-            /// layout, so the position is changed on its way to the window.
-            /// </summary>
             private class TextPartPlacer : NativeWindow
             {
                 private const int WM_WINDOWPOSCHANGING = 0x0046;
@@ -493,7 +511,7 @@ namespace AntiDupl.NET.WinForms
             protected override void OnPaint(PaintEventArgs e)
             {
                 base.OnPaint(e);
-                using (Pen pen = new Pen(SystemColors.ControlDark))
+                using (Pen pen = new Pen(BorderColor))
                     e.Graphics.DrawRectangle(pen, 0, 0, Width - 1, Height - 1);
             }
         }
