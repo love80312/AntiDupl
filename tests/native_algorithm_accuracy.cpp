@@ -1,0 +1,780 @@
+#define WIN32_LEAN_AND_MEAN
+#define NOMINMAX
+
+#include <Windows.h>
+
+#include <algorithm>
+#include <array>
+#include <cstddef>
+#include <cstdint>
+#include <cstring>
+#include <cwchar>
+#include <filesystem>
+#include <fstream>
+#include <iostream>
+#include <stdexcept>
+#include <string>
+#include <vector>
+
+#include "AntiDupl.h"
+
+namespace
+{
+    using CreateWFunction = adEngineHandle(__cdecl*)(const adCharW*);
+    using ReleaseFunction = adError(__cdecl*)(adEngineHandle);
+    using SearchFunction = adError(__cdecl*)(adEngineHandle);
+    using PathSetWFunction = adError(__cdecl*)(adEngineHandle, adPathType, adPathPtrW, adSize);
+    using PathWithSubFolderSetWFunction = adError(__cdecl*)(adEngineHandle, adPathType, adPathWSFPtr, adSize);
+    using OptionsGetFunction = adError(__cdecl*)(adEngineHandle, adOptionsType, void*);
+    using OptionsSetFunction = adError(__cdecl*)(adEngineHandle, adOptionsType, void*);
+    using StatisticGetFunction = adError(__cdecl*)(adEngineHandle, adStatisticPtr);
+    using ResultApplyFunction = adError(__cdecl*)(adEngineHandle, adGlobalActionType);
+    using GroupGetFunction = adError(__cdecl*)(adEngineHandle, adSizePtr, adGroupPtr, adSizePtr);
+    using ImageInfoGetWFunction = adError(__cdecl*)(adEngineHandle, adSize, adSizePtr, adImageInfoPtrW, adSizePtr);
+
+    struct Api
+    {
+        HMODULE module = nullptr;
+        CreateWFunction createW = nullptr;
+        ReleaseFunction release = nullptr;
+        SearchFunction search = nullptr;
+        PathSetWFunction pathSetW = nullptr;
+        PathWithSubFolderSetWFunction pathWithSubFolderSetW = nullptr;
+        OptionsGetFunction optionsGet = nullptr;
+        OptionsSetFunction optionsSet = nullptr;
+        StatisticGetFunction statisticGet = nullptr;
+        ResultApplyFunction resultApply = nullptr;
+        GroupGetFunction groupGet = nullptr;
+        ImageInfoGetWFunction imageInfoGetW = nullptr;
+
+        explicit Api(const std::filesystem::path& dllDirectory)
+        {
+            const std::filesystem::path dllPath = dllDirectory / L"AntiDupl.dll";
+            if (!std::filesystem::is_regular_file(dllPath))
+                throw std::runtime_error("AntiDupl.dll was not found in the portable package.");
+
+            if (!SetDllDirectoryW(dllDirectory.c_str()))
+                throw std::runtime_error("SetDllDirectoryW failed; Win32 error=" + std::to_string(GetLastError()));
+
+            module = LoadLibraryW(dllPath.c_str());
+            if (module == nullptr)
+                throw std::runtime_error("LoadLibraryW failed; Win32 error=" + std::to_string(GetLastError()));
+
+            try
+            {
+                createW = Resolve<CreateWFunction>("adCreateW");
+                release = Resolve<ReleaseFunction>("adRelease");
+                search = Resolve<SearchFunction>("adSearch");
+                pathSetW = Resolve<PathSetWFunction>("adPathSetW");
+                pathWithSubFolderSetW = Resolve<PathWithSubFolderSetWFunction>("adPathWithSubFolderSetW");
+                optionsGet = Resolve<OptionsGetFunction>("adOptionsGet");
+                optionsSet = Resolve<OptionsSetFunction>("adOptionsSet");
+                statisticGet = Resolve<StatisticGetFunction>("adStatisticGet");
+                resultApply = Resolve<ResultApplyFunction>("adResultApply");
+                groupGet = Resolve<GroupGetFunction>("adGroupGet");
+                imageInfoGetW = Resolve<ImageInfoGetWFunction>("adImageInfoGetW");
+            }
+            catch (...)
+            {
+                FreeLibrary(module);
+                module = nullptr;
+                throw;
+            }
+        }
+
+        Api(const Api&) = delete;
+        Api& operator=(const Api&) = delete;
+
+        ~Api()
+        {
+            if (module != nullptr)
+                FreeLibrary(module);
+        }
+
+    private:
+        template <typename Function>
+        Function Resolve(const char* name)
+        {
+            const FARPROC address = GetProcAddress(module, name);
+            if (address == nullptr)
+                throw std::runtime_error(std::string("Missing AntiDupl export: ") + name);
+
+            static_assert(sizeof(Function) == sizeof(FARPROC), "Unexpected Windows function-pointer size.");
+            Function function = nullptr;
+            std::memcpy(&function, &address, sizeof(function));
+            return function;
+        }
+    };
+
+#pragma pack(push, 1)
+    struct BitmapFileHeader
+    {
+        std::uint16_t signature;
+        std::uint32_t fileSize;
+        std::uint16_t reserved1;
+        std::uint16_t reserved2;
+        std::uint32_t pixelOffset;
+    };
+
+    struct BitmapInfoHeader
+    {
+        std::uint32_t headerSize;
+        std::int32_t width;
+        std::int32_t height;
+        std::uint16_t planes;
+        std::uint16_t bitsPerPixel;
+        std::uint32_t compression;
+        std::uint32_t imageSize;
+        std::int32_t horizontalResolution;
+        std::int32_t verticalResolution;
+        std::uint32_t colorsUsed;
+        std::uint32_t importantColors;
+    };
+#pragma pack(pop)
+
+    struct Pixel
+    {
+        std::uint8_t red;
+        std::uint8_t green;
+        std::uint8_t blue;
+    };
+
+    void Require(bool condition, const std::string& message)
+    {
+        if (!condition)
+            throw std::runtime_error(message);
+    }
+
+    void CreateDirectory(const std::filesystem::path& path)
+    {
+        std::error_code error;
+        std::filesystem::create_directories(path, error);
+        Require(!error, "Could not create fixture directory: " + path.string() + " (" + error.message() + ")");
+    }
+
+    template <typename PixelFactory>
+    void WriteBitmap(const std::filesystem::path& path, std::uint32_t width,
+        std::uint32_t height, PixelFactory pixelFactory)
+    {
+        CreateDirectory(path.parent_path());
+
+        const std::uint32_t rowBytes = (width * 3u + 3u) & ~3u;
+        const std::size_t pixelBytes = static_cast<std::size_t>(rowBytes) * height;
+
+        BitmapFileHeader fileHeader{};
+        fileHeader.signature = 0x4D42;
+        fileHeader.fileSize = static_cast<std::uint32_t>(
+            sizeof(BitmapFileHeader) + sizeof(BitmapInfoHeader) + pixelBytes);
+        fileHeader.pixelOffset = static_cast<std::uint32_t>(
+            sizeof(BitmapFileHeader) + sizeof(BitmapInfoHeader));
+
+        BitmapInfoHeader infoHeader{};
+        infoHeader.headerSize = static_cast<std::uint32_t>(sizeof(BitmapInfoHeader));
+        infoHeader.width = static_cast<std::int32_t>(width);
+        infoHeader.height = static_cast<std::int32_t>(height);
+        infoHeader.planes = 1;
+        infoHeader.bitsPerPixel = 24;
+        infoHeader.compression = 0;
+        infoHeader.imageSize = static_cast<std::uint32_t>(pixelBytes);
+        infoHeader.horizontalResolution = 2835;
+        infoHeader.verticalResolution = 2835;
+
+        std::vector<std::uint8_t> pixels(pixelBytes, 0);
+        // A positive BMP height is bottom-up. Write logical rows in reverse so
+        // the decoded pixels have the same orientation as the PNG fixtures.
+        for (std::uint32_t fileY = 0; fileY < height; ++fileY)
+        {
+            const std::uint32_t logicalY = height - 1u - fileY;
+            for (std::uint32_t x = 0; x < width; ++x)
+            {
+                const Pixel pixel = pixelFactory(x, logicalY);
+                const std::size_t offset = static_cast<std::size_t>(fileY) * rowBytes +
+                    static_cast<std::size_t>(x) * 3u;
+                pixels[offset] = pixel.blue;
+                pixels[offset + 1u] = pixel.green;
+                pixels[offset + 2u] = pixel.red;
+            }
+        }
+
+        std::ofstream output(path, std::ios::binary | std::ios::trunc);
+        Require(output.is_open(), "Could not create BMP fixture: " + path.string());
+        output.write(reinterpret_cast<const char*>(&fileHeader),
+            static_cast<std::streamsize>(sizeof(fileHeader)));
+        output.write(reinterpret_cast<const char*>(&infoHeader),
+            static_cast<std::streamsize>(sizeof(infoHeader)));
+        output.write(reinterpret_cast<const char*>(pixels.data()),
+            static_cast<std::streamsize>(pixels.size()));
+        Require(output.good(), "Could not finish writing BMP fixture: " + path.string());
+    }
+
+    void AppendBigEndian(std::vector<std::uint8_t>& target, std::uint32_t value)
+    {
+        target.push_back(static_cast<std::uint8_t>((value >> 24) & 0xFFu));
+        target.push_back(static_cast<std::uint8_t>((value >> 16) & 0xFFu));
+        target.push_back(static_cast<std::uint8_t>((value >> 8) & 0xFFu));
+        target.push_back(static_cast<std::uint8_t>(value & 0xFFu));
+    }
+
+    std::uint32_t Crc32(const std::uint8_t* data, std::size_t size)
+    {
+        std::uint32_t crc = 0xFFFFFFFFu;
+        for (std::size_t i = 0; i < size; ++i)
+        {
+            crc ^= data[i];
+            for (unsigned int bit = 0; bit < 8u; ++bit)
+                crc = (crc >> 1) ^ (0xEDB88320u & (0u - (crc & 1u)));
+        }
+        return ~crc;
+    }
+
+    void AppendPngChunk(std::vector<std::uint8_t>& png, const char type[4],
+        const std::vector<std::uint8_t>& data)
+    {
+        AppendBigEndian(png, static_cast<std::uint32_t>(data.size()));
+
+        std::vector<std::uint8_t> checksumInput;
+        checksumInput.reserve(4u + data.size());
+        for (unsigned int i = 0; i < 4u; ++i)
+        {
+            const auto character = static_cast<unsigned char>(type[i]);
+            png.push_back(character);
+            checksumInput.push_back(character);
+        }
+
+        png.insert(png.end(), data.begin(), data.end());
+        checksumInput.insert(checksumInput.end(), data.begin(), data.end());
+        AppendBigEndian(png, Crc32(checksumInput.data(), checksumInput.size()));
+    }
+
+    template <typename PixelFactory>
+    void WritePng(const std::filesystem::path& path, std::uint32_t width,
+        std::uint32_t height, PixelFactory pixelFactory)
+    {
+        CreateDirectory(path.parent_path());
+
+        // A standards-compliant RGB PNG using zlib stored DEFLATE blocks.
+        // This keeps the fixture encoder independent of third-party codecs.
+        std::vector<std::uint8_t> raw;
+        raw.reserve((static_cast<std::size_t>(width) * 3u + 1u) * height);
+        for (std::uint32_t y = 0; y < height; ++y)
+        {
+            raw.push_back(0); // PNG filter: None
+            for (std::uint32_t x = 0; x < width; ++x)
+            {
+                const Pixel pixel = pixelFactory(x, y);
+                raw.push_back(pixel.red);
+                raw.push_back(pixel.green);
+                raw.push_back(pixel.blue);
+            }
+        }
+
+        std::vector<std::uint8_t> zlib;
+        zlib.push_back(0x78);
+        zlib.push_back(0x01);
+        std::size_t offset = 0;
+        while (offset < raw.size())
+        {
+            const std::size_t blockSize = std::min<std::size_t>(65535u, raw.size() - offset);
+            const bool finalBlock = offset + blockSize == raw.size();
+            zlib.push_back(finalBlock ? 0x01 : 0x00);
+
+            const auto length = static_cast<std::uint16_t>(blockSize);
+            const auto inverseLength = static_cast<std::uint16_t>(~length);
+            zlib.push_back(static_cast<std::uint8_t>(length & 0xFFu));
+            zlib.push_back(static_cast<std::uint8_t>((length >> 8) & 0xFFu));
+            zlib.push_back(static_cast<std::uint8_t>(inverseLength & 0xFFu));
+            zlib.push_back(static_cast<std::uint8_t>((inverseLength >> 8) & 0xFFu));
+            zlib.insert(zlib.end(), raw.begin() + static_cast<std::ptrdiff_t>(offset),
+                raw.begin() + static_cast<std::ptrdiff_t>(offset + blockSize));
+            offset += blockSize;
+        }
+
+        std::uint32_t adlerA = 1u;
+        std::uint32_t adlerB = 0u;
+        for (const std::uint8_t value : raw)
+        {
+            adlerA = (adlerA + value) % 65521u;
+            adlerB = (adlerB + adlerA) % 65521u;
+        }
+        AppendBigEndian(zlib, (adlerB << 16) | adlerA);
+
+        std::vector<std::uint8_t> png = {
+            0x89, 0x50, 0x4E, 0x47, 0x0D, 0x0A, 0x1A, 0x0A
+        };
+
+        std::vector<std::uint8_t> header;
+        AppendBigEndian(header, width);
+        AppendBigEndian(header, height);
+        header.push_back(8); // bit depth
+        header.push_back(2); // truecolour RGB
+        header.push_back(0); // compression
+        header.push_back(0); // filter
+        header.push_back(0); // interlace
+        AppendPngChunk(png, "IHDR", header);
+        AppendPngChunk(png, "IDAT", zlib);
+        AppendPngChunk(png, "IEND", std::vector<std::uint8_t>{});
+
+        std::ofstream output(path, std::ios::binary | std::ios::trunc);
+        Require(output.is_open(), "Could not create PNG fixture: " + path.string());
+        output.write(reinterpret_cast<const char*>(png.data()),
+            static_cast<std::streamsize>(png.size()));
+        Require(output.good(), "Could not finish writing PNG fixture: " + path.string());
+    }
+
+    Pixel Grey(std::uint8_t value)
+    {
+        return Pixel{ value, value, value };
+    }
+
+    Pixel TexturePixel(std::uint32_t x, std::uint32_t y)
+    {
+        // A deterministic, non-periodic pattern of 4x4 source-pixel cells.
+        // Each 2x2-cell block contains the same four luminance values, so the
+        // localized inversion fixture preserves the whole-image mean/variance.
+        static constexpr std::array<std::uint8_t, 4> values = { 64, 96, 160, 192 };
+        const std::uint32_t cellX = x / 4u;
+        const std::uint32_t cellY = y / 4u;
+        const std::uint32_t groupX = cellX / 2u;
+        const std::uint32_t groupY = cellY / 2u;
+        const std::uint32_t localIndex = (cellX & 1u) + ((cellY & 1u) * 2u);
+        const std::uint32_t hash = groupX * 73856093u ^
+            groupY * 19349663u ^ (groupX * groupY * 83492791u);
+        const std::uint32_t shift = hash & 3u;
+        const bool reverse = ((hash >> 2) & 1u) != 0u;
+        const std::uint32_t index = reverse ? (3u - localIndex) : localIndex;
+        const std::uint8_t value = values[(index + shift) & 3u];
+        return Grey(value);
+    }
+
+    Pixel LowContrastPixel(std::uint32_t x, std::uint32_t y)
+    {
+        const std::uint32_t cellX = x / 4u;
+        const std::uint32_t cellY = y / 4u;
+        return Grey(((cellX + cellY) & 1u) == 0u ? 123u : 133u);
+    }
+
+    Pixel ChromaOnly(Pixel pixel)
+    {
+        // Native grayscale weights are approximately 0.299 R + 0.587 G +
+        // 0.114 B. The channel adjustment below keeps luminance within rounding
+        // noise while creating a large, measurable RGB colour difference.
+        return Pixel{
+            static_cast<std::uint8_t>(pixel.red + 59u),
+            static_cast<std::uint8_t>(pixel.green - 30u),
+            pixel.blue
+        };
+    }
+
+    Pixel Invert(Pixel pixel)
+    {
+        return Grey(static_cast<std::uint8_t>(256u - pixel.red));
+    }
+
+    Pixel ShiftedTexturePixel(std::uint32_t x, std::uint32_t y)
+    {
+        constexpr std::uint32_t shift = 16u;
+        if (x < shift || y < shift)
+            return Grey(128);
+        return TexturePixel(x - shift, y - shift);
+    }
+
+    void WritePair(const std::filesystem::path& root, const std::string& firstName,
+        const std::string& secondName)
+    {
+        WriteBitmap(root / L"first" / firstName, 128, 128, TexturePixel);
+        WriteBitmap(root / L"second" / secondName, 128, 128, TexturePixel);
+    }
+
+    void ConfigureEngine(Api& api, adEngineHandle engine,
+        const std::filesystem::path& userDirectory,
+        const std::filesystem::path& searchDirectory,
+        adAlgorithmComparing algorithm, double threshold,
+        bool shiftedImage, bool compareSameFileName)
+    {
+        CreateDirectory(userDirectory);
+
+        adSearchOptions searchOptions{};
+        Require(api.optionsGet(engine, AD_OPTIONS_SEARCH, &searchOptions) == AD_OK,
+            "adOptionsGet(AD_OPTIONS_SEARCH) failed.");
+        searchOptions.system = FALSE;
+        searchOptions.hidden = FALSE;
+        searchOptions.JPEG = FALSE;
+        searchOptions.BMP = TRUE;
+        searchOptions.GIF = FALSE;
+        searchOptions.PNG = TRUE;
+        searchOptions.TIFF = FALSE;
+        searchOptions.EMF = FALSE;
+        searchOptions.WMF = FALSE;
+        searchOptions.EXIF = FALSE;
+        searchOptions.ICON = FALSE;
+        searchOptions.JP2 = FALSE;
+        searchOptions.PSD = FALSE;
+        searchOptions.DDS = FALSE;
+        searchOptions.TGA = FALSE;
+        searchOptions.WEBP = FALSE;
+        searchOptions.HEIF = FALSE;
+        searchOptions.AVIF = FALSE;
+        searchOptions.JXL = FALSE;
+        Require(api.optionsSet(engine, AD_OPTIONS_SEARCH, &searchOptions) == AD_OK,
+            "adOptionsSet(AD_OPTIONS_SEARCH) failed.");
+
+        adCompareOptions compareOptions{};
+        Require(api.optionsGet(engine, AD_OPTIONS_COMPARE, &compareOptions) == AD_OK,
+            "adOptionsGet(AD_OPTIONS_COMPARE) failed.");
+        compareOptions.checkOnEquality = TRUE;
+        compareOptions.transformedImage = FALSE;
+        compareOptions.shiftedImage = shiftedImage ? TRUE : FALSE;
+        compareOptions.sizeControl = TRUE;
+        compareOptions.typeControl = FALSE;
+        compareOptions.ratioControl = FALSE;
+        compareOptions.thresholdDifference = threshold;
+        compareOptions.compareInsideOneFolder = TRUE;
+        compareOptions.compareInsideOneSearchPath = TRUE;
+        compareOptions.algorithmComparing = algorithm;
+        compareOptions.skipHardlinks = FALSE;
+        compareOptions.compareSameFileName = compareSameFileName ? TRUE : FALSE;
+        Require(api.optionsSet(engine, AD_OPTIONS_COMPARE, &compareOptions) == AD_OK,
+            "adOptionsSet(AD_OPTIONS_COMPARE) failed.");
+
+        adDefectOptions defectOptions{};
+        Require(api.optionsGet(engine, AD_OPTIONS_DEFECT, &defectOptions) == AD_OK,
+            "adOptionsGet(AD_OPTIONS_DEFECT) failed.");
+        defectOptions.checkOnDefect = FALSE;
+        defectOptions.checkOnBlockiness = FALSE;
+        defectOptions.checkOnBlurring = FALSE;
+        Require(api.optionsSet(engine, AD_OPTIONS_DEFECT, &defectOptions) == AD_OK,
+            "adOptionsSet(AD_OPTIONS_DEFECT) failed.");
+
+        adAdvancedOptions advancedOptions{};
+        Require(api.optionsGet(engine, AD_OPTIONS_ADVANCED, &advancedOptions) == AD_OK,
+            "adOptionsGet(AD_OPTIONS_ADVANCED) failed.");
+        advancedOptions.collectThreadCount = 1;
+        advancedOptions.compareThreadCount = 2;
+        advancedOptions.reducedImageSize = 32;
+        advancedOptions.ignoreFrameWidth = 0;
+        advancedOptions.resultCountMax = 1000;
+        Require(api.optionsSet(engine, AD_OPTIONS_ADVANCED, &advancedOptions) == AD_OK,
+            "adOptionsSet(AD_OPTIONS_ADVANCED) failed.");
+
+        Require(api.pathSetW(engine, AD_PATH_IGNORE, nullptr, 0) == AD_OK,
+            "Could not clear ignored paths.");
+
+        const std::wstring searchPath = searchDirectory.wstring();
+        Require(!searchPath.empty() && searchPath.size() + 1u <= MAX_PATH_EX,
+            "Algorithm fixture path is empty or exceeds MAX_PATH_EX.");
+        adPathWSF searchPaths[1]{};
+        std::wmemcpy(searchPaths[0], searchPath.c_str(), searchPath.size() + 1u);
+        searchPaths[0][MAX_PATH_EX] = TRUE;
+        Require(api.pathWithSubFolderSetW(engine, AD_PATH_SEARCH, searchPaths, 1) == AD_OK,
+            "Could not set the recursive algorithm fixture search path.");
+    }
+
+    adStatistic RunSearch(Api& api, adEngineHandle engine,
+        const std::filesystem::path& userDirectory,
+        const std::filesystem::path& searchDirectory,
+        adAlgorithmComparing algorithm, double threshold,
+        bool shiftedImage, bool compareSameFileName,
+        adSize expectedImages, adSize expectedPairs,
+        const std::string& label)
+    {
+        ConfigureEngine(api, engine, userDirectory, searchDirectory,
+            algorithm, threshold, shiftedImage, compareSameFileName);
+        Require(api.search(engine) == AD_OK, "adSearch failed: " + label);
+
+        adStatistic statistics{};
+        Require(api.statisticGet(engine, &statistics) == AD_OK,
+            "adStatisticGet failed: " + label);
+        Require(statistics.searchedImageNumber == expectedImages,
+            "Unexpected searched-image count for " + label + ": " +
+            std::to_string(statistics.searchedImageNumber));
+        Require(statistics.collectedImageNumber == expectedImages,
+            "Unexpected collected-image count for " + label + ": " +
+            std::to_string(statistics.collectedImageNumber));
+        Require(statistics.duplImagePairNumber == expectedPairs,
+            "Unexpected duplicate-pair count for " + label + ": expected " +
+            std::to_string(expectedPairs) + ", got " +
+            std::to_string(statistics.duplImagePairNumber));
+
+        std::cout << "PASS " << label << ": searched=" << statistics.searchedImageNumber
+            << ", compared=" << statistics.comparedImageNumber
+            << ", duplicatePairs=" << statistics.duplImagePairNumber << '\n';
+        return statistics;
+    }
+
+    void RunExactDuplicateTests(Api& api, adEngineHandle engine,
+        const std::filesystem::path& userDirectory,
+        const std::filesystem::path& root)
+    {
+        struct AlgorithmCase
+        {
+            adAlgorithmComparing algorithm;
+            double threshold;
+            const char* name;
+        };
+
+        const std::array<AlgorithmCase, 5> cases = {{
+            { AD_COMPARING_SQUARED_SUM, 1.0, "SquaredSum exact duplicate" },
+            { AD_COMPARING_SSIM, 1.0, "SSIM exact duplicate" },
+            { AD_COMPARING_LOCAL_COLOR, 4.0, "LocalColor exact duplicate" },
+            { AD_COMPARING_BLOCK_SSIM, 1.0, "BlockSSIM exact duplicate" },
+            { AD_COMPARING_HYBRID, 4.0, "Hybrid exact duplicate" }
+        }};
+
+        for (const AlgorithmCase& test : cases)
+        {
+            const std::filesystem::path directory = root / test.name;
+            WritePair(directory, "image_a.bmp", "image_b.bmp");
+            RunSearch(api, engine, userDirectory, directory, test.algorithm,
+                test.threshold, false, false, 2, 1, test.name);
+        }
+    }
+
+    void RunLocalColorTests(Api& api, adEngineHandle engine,
+        const std::filesystem::path& userDirectory,
+        const std::filesystem::path& root)
+    {
+        const std::filesystem::path fullImageDirectory = root / L"local-color-chroma";
+        WriteBitmap(fullImageDirectory / L"first" / L"neutral.bmp", 128, 128, TexturePixel);
+        WriteBitmap(fullImageDirectory / L"second" / L"chroma.bmp", 128, 128,
+            [](std::uint32_t x, std::uint32_t y)
+            {
+                return ChromaOnly(TexturePixel(x, y));
+            });
+        RunSearch(api, engine, userDirectory, fullImageDirectory,
+            AD_COMPARING_LOCAL_COLOR, 4.0, false, false, 2, 0,
+            "LocalColor rejects luminance-matched RGB change");
+
+        const std::filesystem::path localPatchDirectory = root / L"local-color-patch";
+        WriteBitmap(localPatchDirectory / L"first" / L"base.bmp", 128, 128, TexturePixel);
+        WriteBitmap(localPatchDirectory / L"second" / L"local-change.bmp", 128, 128,
+            [](std::uint32_t x, std::uint32_t y)
+            {
+                Pixel pixel = TexturePixel(x, y);
+                if (x < 16u && y < 16u)
+                    pixel = ChromaOnly(pixel);
+                return pixel;
+            });
+        RunSearch(api, engine, userDirectory, localPatchDirectory,
+            AD_COMPARING_LOCAL_COLOR, 4.0, false, false, 2, 0,
+            "LocalColor detects a localized RGB change");
+    }
+
+    void RunBlockSsimTests(Api& api, adEngineHandle engine,
+        const std::filesystem::path& userDirectory,
+        const std::filesystem::path& root)
+    {
+        const std::filesystem::path localizedDirectory = root / L"block-ssim-localized";
+        WriteBitmap(localizedDirectory / L"first" / L"base.bmp", 128, 128, TexturePixel);
+        WriteBitmap(localizedDirectory / L"second" / L"changed.bmp", 128, 128,
+            [](std::uint32_t x, std::uint32_t y)
+            {
+                const Pixel pixel = TexturePixel(x, y);
+                return (x < 32u && y < 32u) ? Invert(pixel) : pixel;
+            });
+
+        // The changed 1/16 region preserves the whole-image mean and variance.
+        // Whole-image SSIM should pass at 16%, while the worst 4x4 region should fail.
+        RunSearch(api, engine, userDirectory, localizedDirectory,
+            AD_COMPARING_SSIM, 16.0, false, false, 2, 1,
+            "SSIM accepts the localized-change control pair");
+        RunSearch(api, engine, userDirectory, localizedDirectory,
+            AD_COMPARING_BLOCK_SSIM, 16.0, false, false, 2, 0,
+            "BlockSSIM rejects a localized structural change");
+
+        const std::filesystem::path shiftedDirectory = root / L"block-ssim-shifted";
+        WriteBitmap(shiftedDirectory / L"first" / L"original.bmp", 128, 128, TexturePixel);
+        WriteBitmap(shiftedDirectory / L"second" / L"translated.bmp", 128, 128, ShiftedTexturePixel);
+
+        RunSearch(api, engine, userDirectory, shiftedDirectory,
+            AD_COMPARING_BLOCK_SSIM, 2.0, false, false, 2, 0,
+            "BlockSSIM without shift compensation");
+        RunSearch(api, engine, userDirectory, shiftedDirectory,
+            AD_COMPARING_BLOCK_SSIM, 2.0, true, false, 2, 1,
+            "BlockSSIM with horizontal and vertical shift compensation");
+    }
+
+    void RunHybridTests(Api& api, adEngineHandle engine,
+        const std::filesystem::path& userDirectory,
+        const std::filesystem::path& root)
+    {
+        const std::filesystem::path chromaDirectory = root / L"hybrid-chroma";
+        WriteBitmap(chromaDirectory / L"first" / L"neutral.bmp", 128, 128, TexturePixel);
+        WriteBitmap(chromaDirectory / L"second" / L"chroma.bmp", 128, 128,
+            [](std::uint32_t x, std::uint32_t y)
+            {
+                return ChromaOnly(TexturePixel(x, y));
+            });
+        RunSearch(api, engine, userDirectory, chromaDirectory,
+            AD_COMPARING_HYBRID, 5.0, false, false, 2, 0,
+            "Hybrid rejects RGB differences with matched luminance");
+
+        const std::filesystem::path grayGateDirectory = root / L"hybrid-gray-gate";
+        WriteBitmap(grayGateDirectory / L"first" / L"low-contrast.bmp", 128, 128, LowContrastPixel);
+        WriteBitmap(grayGateDirectory / L"second" / L"inverted-low-contrast.bmp", 128, 128,
+            [](std::uint32_t x, std::uint32_t y)
+            {
+                return Invert(LowContrastPixel(x, y));
+            });
+        RunSearch(api, engine, userDirectory, grayGateDirectory,
+            AD_COMPARING_LOCAL_COLOR, 16.0, false, false, 2, 1,
+            "LocalColor control accepts RGB differences below its block threshold");
+        RunSearch(api, engine, userDirectory, grayGateDirectory,
+            AD_COMPARING_HYBRID, 16.0, false, false, 2, 0,
+            "Hybrid rejects a pair that fails its grayscale SSIM gate");
+
+        const std::filesystem::path shiftedDirectory = root / L"hybrid-shifted";
+        WriteBitmap(shiftedDirectory / L"first" / L"original.bmp", 128, 128, TexturePixel);
+        WriteBitmap(shiftedDirectory / L"second" / L"translated.bmp", 128, 128, ShiftedTexturePixel);
+        RunSearch(api, engine, userDirectory, shiftedDirectory,
+            AD_COMPARING_HYBRID, 2.0, true, false, 2, 0,
+            "Hybrid does not apply grayscale-only shift compensation");
+    }
+
+    void RunSameFilenameTests(Api& api, adEngineHandle engine,
+        const std::filesystem::path& userDirectory,
+        const std::filesystem::path& root)
+    {
+        const std::filesystem::path caseDirectory = root / L"same-name-case";
+        WriteBitmap(caseDirectory / L"folder-a" / L"Photo.BMP", 128, 128, TexturePixel);
+        WriteBitmap(caseDirectory / L"folder-b" / L"photo.bmp", 128, 128, TexturePixel);
+        RunSearch(api, engine, userDirectory, caseDirectory,
+            AD_COMPARING_SSIM, 1.0, false, true, 2, 1,
+            "Same filename is case-insensitive and ignores directories");
+
+        const std::filesystem::path extensionDirectory = root / L"same-name-extension";
+        WriteBitmap(extensionDirectory / L"folder-a" / L"photo.bmp", 128, 128, TexturePixel);
+        WritePng(extensionDirectory / L"folder-b" / L"photo.png", 128, 128, TexturePixel);
+        RunSearch(api, engine, userDirectory, extensionDirectory,
+            AD_COMPARING_SSIM, 1.0, false, false, 2, 1,
+            "BMP and PNG pixel-equivalence control pair");
+        RunSearch(api, engine, userDirectory, extensionDirectory,
+            AD_COMPARING_SSIM, 1.0, false, true, 2, 0,
+            "Same filename requires the same extension");
+
+        const std::filesystem::path differentStemDirectory = root / L"same-name-stem";
+        WriteBitmap(differentStemDirectory / L"folder-a" / L"photo_a.bmp", 128, 128, TexturePixel);
+        WriteBitmap(differentStemDirectory / L"folder-b" / L"photo_b.bmp", 128, 128, TexturePixel);
+        RunSearch(api, engine, userDirectory, differentStemDirectory,
+            AD_COMPARING_SSIM, 1.0, false, true, 2, 0,
+            "Same filename rejects a different basename");
+    }
+
+    void RunRefreshTest(Api& api, adEngineHandle engine,
+        const std::filesystem::path& userDirectory,
+        const std::filesystem::path& root)
+    {
+        const std::filesystem::path directory = root / L"refresh";
+        WriteBitmap(directory / L"folder-a" / L"keep.bmp", 128, 128, TexturePixel);
+        WriteBitmap(directory / L"folder-b" / L"keep.bmp", 128, 128, TexturePixel);
+        WriteBitmap(directory / L"folder-a" / L"skip_a.bmp", 128, 128,
+            [](std::uint32_t, std::uint32_t) { return Grey(220); });
+        WriteBitmap(directory / L"folder-b" / L"skip_b.bmp", 128, 128,
+            [](std::uint32_t, std::uint32_t) { return Grey(220); });
+
+        RunSearch(api, engine, userDirectory, directory,
+            AD_COMPARING_SSIM, 1.0, false, false, 4, 2,
+            "Refresh fixture starts with two duplicate pairs");
+
+        adCompareOptions compareOptions{};
+        Require(api.optionsGet(engine, AD_OPTIONS_COMPARE, &compareOptions) == AD_OK,
+            "Could not read comparison options before Refresh.");
+        compareOptions.compareSameFileName = TRUE;
+        Require(api.optionsSet(engine, AD_OPTIONS_COMPARE, &compareOptions) == AD_OK,
+            "Could not enable same-filename filtering before Refresh.");
+
+        Require(api.resultApply(engine, AD_GLOBAL_ACTION_REFRESH) == AD_OK,
+            "adResultApply(AD_GLOBAL_ACTION_REFRESH) failed.");
+
+        adStatistic statistics{};
+        Require(api.statisticGet(engine, &statistics) == AD_OK,
+            "adStatisticGet failed after Refresh.");
+        Require(statistics.duplImagePairNumber == 1,
+            "Refresh did not retain exactly the filename-matching pair; remaining pairs=" +
+            std::to_string(statistics.duplImagePairNumber));
+
+        std::vector<adGroup> groups(8);
+        adSize groupStart = 0;
+        adSize groupCount = static_cast<adSize>(groups.size());
+        Require(api.groupGet(engine, &groupStart, groups.data(), &groupCount) == AD_OK,
+            "adGroupGet failed after Refresh.");
+        Require(groupCount == 1,
+            "Refresh did not rebuild exactly one result group; groups=" +
+            std::to_string(groupCount));
+
+        std::vector<adImageInfoW> images(4);
+        adSize imageStart = 0;
+        adSize imageCount = static_cast<adSize>(images.size());
+        Require(api.imageInfoGetW(engine, groups[0].id, &imageStart,
+            images.data(), &imageCount) == AD_OK,
+            "adImageInfoGetW failed after Refresh.");
+        Require(imageCount == 2 && groups[0].size == 2,
+            "Refresh result group does not contain the two retained images.");
+
+        std::cout << "PASS Refresh reapplies filename filtering and rebuilds groups: "
+            << "duplicatePairs=" << statistics.duplImagePairNumber
+            << ", groups=" << groupCount << ", imagesInGroup=" << imageCount << '\n';
+    }
+}
+
+int wmain(int argc, wchar_t* argv[])
+{
+    try
+    {
+        Require(argc >= 3,
+            "Usage: AntiDuplAlgorithmAccuracy.exe <portable-package-directory> <fixture-root>");
+
+        const std::filesystem::path dllDirectory(argv[1]);
+        const std::filesystem::path fixtureRoot(argv[2]);
+        std::error_code cleanupError;
+        std::filesystem::remove_all(fixtureRoot, cleanupError);
+        Require(!cleanupError, "Could not clear the previous algorithm fixture directory.");
+        CreateDirectory(fixtureRoot);
+
+        const std::filesystem::path userDirectory = fixtureRoot / L"user";
+        CreateDirectory(userDirectory);
+
+        Api api(dllDirectory);
+        adEngineHandle engine = api.createW(userDirectory.c_str());
+        Require(engine != nullptr, "adCreateW failed for algorithm accuracy tests.");
+
+        try
+        {
+            std::cout << "AntiDupl native algorithm accuracy tests\n";
+            std::cout << "DLL directory: " << dllDirectory.string() << '\n';
+            std::cout << "Fixture root: " << fixtureRoot.string() << '\n';
+
+            RunExactDuplicateTests(api, engine, userDirectory, fixtureRoot);
+            RunLocalColorTests(api, engine, userDirectory, fixtureRoot);
+            RunBlockSsimTests(api, engine, userDirectory, fixtureRoot);
+            RunHybridTests(api, engine, userDirectory, fixtureRoot);
+            RunSameFilenameTests(api, engine, userDirectory, fixtureRoot);
+            RunRefreshTest(api, engine, userDirectory, fixtureRoot);
+        }
+        catch (...)
+        {
+            (void)api.release(engine);
+            throw;
+        }
+
+        Require(api.release(engine) == AD_OK,
+            "adRelease failed after algorithm accuracy tests.");
+        SetDllDirectoryW(nullptr);
+
+        std::filesystem::remove_all(fixtureRoot, cleanupError);
+        if (cleanupError)
+            std::cout << "NOTICE fixture cleanup returned: " << cleanupError.message() << '\n';
+
+        std::cout << "ALL ALGORITHM ACCURACY TESTS PASSED\n";
+        return 0;
+    }
+    catch (const std::exception& exception)
+    {
+        std::cerr << "ALGORITHM ACCURACY TEST FAILED: " << exception.what() << '\n';
+        return 1;
+    }
+    catch (...)
+    {
+        std::cerr << "ALGORITHM ACCURACY TEST FAILED: unexpected non-standard exception.\n";
+        return 2;
+    }
+}
