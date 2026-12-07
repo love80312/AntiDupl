@@ -19,5 +19,9 @@
         Dinov2 = 2,
         /// <summary>The worst 4 × 4 block of 64 × 64 colour thumbnails (core: AD_COMPARING_LOCAL_COLOR).</summary>
         LocalColor = 3,
+        /// <summary>SSIM calculated independently over a 4 × 4 grid.</summary>
+        BlockSSIM = 4,
+        /// <summary>Requires both whole-image SSIM and local RGB block comparison to pass.</summary>
+        Hybrid = 5,
     };
 }

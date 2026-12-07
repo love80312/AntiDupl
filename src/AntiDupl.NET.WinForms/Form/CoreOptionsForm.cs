@@ -41,6 +41,14 @@ namespace AntiDupl.NET.WinForms
         static public int THRESHOLD_DIFFERENCE_DEFAULT_SSIM = 20;
         static public int THRESHOLD_DIFFERENCE_MAX_LOCAL_COLOR = 50;
         static public int THRESHOLD_DIFFERENCE_DEFAULT_LOCAL_COLOR = 4;
+        /// <summary>Maximum threshold offered by the block-based SSIM comparer.</summary>
+        static public int THRESHOLD_DIFFERENCE_MAX_BLOCK_SSIM = 50;
+        /// <summary>Maximum threshold offered by the combined SSIM and local-colour comparer.</summary>
+        static public int THRESHOLD_DIFFERENCE_MAX_HYBRID = 50;
+        /// <summary>Default starting threshold for the regional SSIM comparer.</summary>
+        static public int THRESHOLD_DIFFERENCE_DEFAULT_BLOCK_SSIM = 20;
+        /// <summary>Default starting threshold for the combined SSIM and local-colour comparer.</summary>
+        static public int THRESHOLD_DIFFERENCE_DEFAULT_HYBRID = 5;
 
         /// <summary>The highest threshold the lists offer for an algorithm.</summary>
         static public int ThresholdMax(AlgorithmComparing algorithm)
@@ -49,6 +57,10 @@ namespace AntiDupl.NET.WinForms
                 return THRESHOLD_DIFFERENCE_MAX_SQUARED_SUM;
             if (algorithm == AlgorithmComparing.LocalColor)
                 return THRESHOLD_DIFFERENCE_MAX_LOCAL_COLOR;
+            if (algorithm == AlgorithmComparing.BlockSSIM)
+                return THRESHOLD_DIFFERENCE_MAX_BLOCK_SSIM;
+            if (algorithm == AlgorithmComparing.Hybrid)
+                return THRESHOLD_DIFFERENCE_MAX_HYBRID;
             return THRESHOLD_DIFFERENCE_MAX_SSIM;
         }
 
@@ -59,6 +71,10 @@ namespace AntiDupl.NET.WinForms
                 return THRESHOLD_DIFFERENCE_DEFAULT_SQUARED_SUM;
             if (algorithm == AlgorithmComparing.LocalColor)
                 return THRESHOLD_DIFFERENCE_DEFAULT_LOCAL_COLOR;
+            if (algorithm == AlgorithmComparing.BlockSSIM)
+                return THRESHOLD_DIFFERENCE_DEFAULT_BLOCK_SSIM;
+            if (algorithm == AlgorithmComparing.Hybrid)
+                return THRESHOLD_DIFFERENCE_DEFAULT_HYBRID;
             return THRESHOLD_DIFFERENCE_DEFAULT_SSIM;
         }
 
@@ -385,6 +401,8 @@ namespace AntiDupl.NET.WinForms
             m_algorithmComparingLabeledComboBox.comboBox.Items.Add(new LabeledComboBox.Value((int)AlgorithmComparing.SquaredSum, strings.CoreOptionsForm_AlgorithmComparingLabeledComboBox_SquaredSum));
             m_algorithmComparingLabeledComboBox.comboBox.Items.Add(new LabeledComboBox.Value((int)AlgorithmComparing.SSIM, strings.CoreOptionsForm_AlgorithmComparingLabeledComboBox_SSIM));
             m_algorithmComparingLabeledComboBox.comboBox.Items.Add(new LabeledComboBox.Value((int)AlgorithmComparing.LocalColor, strings.CoreOptionsForm_AlgorithmComparingLabeledComboBox_LocalColor));
+            m_algorithmComparingLabeledComboBox.comboBox.Items.Add(new LabeledComboBox.Value((int)AlgorithmComparing.BlockSSIM, strings.CoreOptionsForm_AlgorithmComparingLabeledComboBox_BlockSSIM));
+            m_algorithmComparingLabeledComboBox.comboBox.Items.Add(new LabeledComboBox.Value((int)AlgorithmComparing.Hybrid, strings.CoreOptionsForm_AlgorithmComparingLabeledComboBox_Hybrid));
             checkTableLayoutPanel.Controls.Add(m_algorithmComparingLabeledComboBox, 0, 6);
 
             m_thresholdDifferenceLabeledComboBox = new LabeledComboBox(COMBO_BOX_WIDTH, COMBO_BOX_HEIGHT, OnOptionChanged);
@@ -894,6 +912,8 @@ namespace AntiDupl.NET.WinForms
             m_algorithmComparingLabeledComboBox.SetDescription(0, s.CoreOptionsForm_AlgorithmComparingLabeledComboBox_SquaredSum);
             m_algorithmComparingLabeledComboBox.SetDescription(1, s.CoreOptionsForm_AlgorithmComparingLabeledComboBox_SSIM);
             m_algorithmComparingLabeledComboBox.SetDescription(2, s.CoreOptionsForm_AlgorithmComparingLabeledComboBox_LocalColor);
+            m_algorithmComparingLabeledComboBox.SetDescription(3, s.CoreOptionsForm_AlgorithmComparingLabeledComboBox_BlockSSIM);
+            m_algorithmComparingLabeledComboBox.SetDescription(4, s.CoreOptionsForm_AlgorithmComparingLabeledComboBox_Hybrid);
             m_thresholdDifferenceLabeledComboBox.Text = s.CoreOptionsForm_ThresholdDifferenceLabeledComboBox_Text;
             m_minimalImageSizeLabeledIntegerEdit.Text = s.CoreOptionsForm_MinimalImageSizeLabeledIntegerEdit_Text;
             m_maximalImageSizeLabeledIntegerEdit.Text = s.CoreOptionsForm_MaximalImageSizeLabeledIntegerEdit_Text;
@@ -997,6 +1017,10 @@ namespace AntiDupl.NET.WinForms
                 description = s.CoreOptionsForm_AlgorithmComparingSSIMDescription;
             else if (algorithm == AlgorithmComparing.LocalColor)
                 description = s.CoreOptionsForm_AlgorithmComparingLocalColorDescription;
+            else if (algorithm == AlgorithmComparing.BlockSSIM)
+                description = s.CoreOptionsForm_AlgorithmComparingBlockSSIMDescription;
+            else if (algorithm == AlgorithmComparing.Hybrid)
+                description = s.CoreOptionsForm_AlgorithmComparingHybridDescription;
             else
                 description = string.Empty;
 
@@ -1048,11 +1072,12 @@ namespace AntiDupl.NET.WinForms
 
             m_transformedImageCheckBox.Enabled = m_newCoreOptions.compareOptions.checkOnEquality;
 
-            // Only these two have it: local colour's differences aren't the
-            // mean square the shift is measured in.
+            // Block SSIM measures the same aligned grayscale regions and supports shift compensation.
+            // Local Color and Hybrid also depend on spatially anchored RGB thumbnails.
             m_shiftedImageCheckBox.Enabled = m_newCoreOptions.compareOptions.checkOnEquality &&
               (m_newCoreOptions.compareOptions.algorithmComparing == AlgorithmComparing.SquaredSum ||
-               m_newCoreOptions.compareOptions.algorithmComparing == AlgorithmComparing.SSIM);
+               m_newCoreOptions.compareOptions.algorithmComparing == AlgorithmComparing.SSIM ||
+               m_newCoreOptions.compareOptions.algorithmComparing == AlgorithmComparing.BlockSSIM);
 
             m_sizeControlCheckBox.Enabled = m_newCoreOptions.compareOptions.checkOnEquality;
             m_typeControlCheckBox.Enabled = m_newCoreOptions.compareOptions.checkOnEquality;

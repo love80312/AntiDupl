@@ -1,4 +1,4 @@
-/*
+﻿/*
 * AntiDupl.NET Program (http://ermig1979.github.io/AntiDupl).
 *
 * Copyright (c) 2002-2018 Yermalayeu Ihar, 2013-2018 Borisov Dmitry.
@@ -389,7 +389,9 @@ extern "C"
         // 2 is AlgorithmComparing.Dinov2 in AntiDupl.NET.Core, a search the
         // .NET side runs itself; the core compares it as SSIM.
         AD_COMPARING_LOCAL_COLOR = 3,
-        AD_COMPARING_SIZE
+        AD_COMPARING_BLOCK_SSIM = 4,
+        AD_COMPARING_HYBRID = 5,
+        AD_COMPARING_SIZE = 6
     };
 
     /*------------Structures-----------------------------------------------------*/

@@ -117,6 +117,14 @@ namespace AntiDupl.NET.WinForms
         /// <summary>Localized note explaining algorithm-specific threshold scales.</summary>
         public string CoreOptionsForm_AlgorithmComparingThresholdDescription;
         public string CoreOptionsForm_AlgorithmComparingLabeledComboBox_LocalColor;
+        /// <summary>Localized display name for the block-based SSIM algorithm.</summary>
+        public string CoreOptionsForm_AlgorithmComparingLabeledComboBox_BlockSSIM;
+        /// <summary>Localized display name for the combined SSIM and local-colour algorithm.</summary>
+        public string CoreOptionsForm_AlgorithmComparingLabeledComboBox_Hybrid;
+        /// <summary>Localized explanation of the block-based SSIM algorithm.</summary>
+        public string CoreOptionsForm_AlgorithmComparingBlockSSIMDescription;
+        /// <summary>Localized explanation of the combined SSIM and local-colour algorithm.</summary>
+        public string CoreOptionsForm_AlgorithmComparingHybridDescription;
         public string CoreOptionsForm_ThresholdDifferenceLabeledComboBox_Text;
         public string CoreOptionsForm_MinimalImageSizeLabeledIntegerEdit_Text;
         public string CoreOptionsForm_MaximalImageSizeLabeledIntegerEdit_Text;

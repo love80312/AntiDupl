@@ -1,4 +1,4 @@
-/*
+﻿/*
 * AntiDupl.NET Program (http://ermig1979.github.io/AntiDupl).
 *
 * Copyright (c) 2002-2018 Yermalayeu Ihar, 2013-2018 Borisov Dmitry.
@@ -730,6 +730,209 @@ namespace ad
     }
 
     //-------------------------------------------------------------------------
+    // SSIM for a rectangular region of the existing reduced grayscale image.
+    // No image decoding, allocation, or persistent per-image cache is required.
+    static double CalculateSsimRegionDifference(TImageDataPtr pFirst, TImageDataPtr pSecond,
+        int x0, int y0, int width, int height, int secondOffsetX = 0, int secondOffsetY = 0)
+    {
+        if(width <= 0 || height <= 0)
+            return 100.0;
+
+        const size_t stride = pFirst->data->side;
+        const double area = double(width) * height;
+        uint64_t sum1 = 0, sum2 = 0, squareSum1 = 0, squareSum2 = 0, correlationSum = 0, row = 0;
+        for(int y = y0; y < y0 + height; ++y)
+        {
+            const TUInt8 *pRow1 = pFirst->data->main + size_t(y) * stride + x0;
+            const TUInt8 *pRow2 = pSecond->data->main + size_t(y + secondOffsetY) * stride + x0 + secondOffsetX;
+            SimdValueSum(pRow1, stride, width, 1, &row); sum1 += row;
+            SimdValueSum(pRow2, stride, width, 1, &row); sum2 += row;
+            SimdSquareSum(pRow1, stride, width, 1, &row); squareSum1 += row;
+            SimdSquareSum(pRow2, stride, width, 1, &row); squareSum2 += row;
+            SimdCorrelationSum(pRow1, stride, pRow2, stride, width, 1, &row); correlationSum += row;
+        }
+
+        // Preserve exact zero for identical reduced regions despite floating-point rounding.
+        if(correlationSum == squareSum1 && correlationSum == squareSum2)
+            return 0.0;
+
+        const double average1 = double(sum1) / area;
+        const double average2 = double(sum2) / area;
+        const double variance1 = std::max(0.0, double(squareSum1) / area - average1 * average1);
+        const double variance2 = std::max(0.0, double(squareSum2) / area - average2 * average2);
+        const double covariance = double(correlationSum) / area - average1 * average2;
+        const double c1 = pow(0.01 * PIXEL_MAX_DIFFERENCE, 2);
+        const double c2 = pow(0.03 * PIXEL_MAX_DIFFERENCE, 2);
+        const double denominator = (average1 * average1 + average2 * average2 + c1) *
+            (variance1 + variance2 + c2);
+        if(denominator <= 0.0)
+            return 100.0;
+
+        const double ssim = (2 * average1 * average2 + c1) * (2 * covariance + c2) / denominator;
+        return std::max(0.0, 100.0 * (1.0 - ssim));
+    }
+
+    // 4 × 4 grid: 80% area-weighted average plus 20% worst-region difference.
+    static double CalculateBlockSsimDifference(TImageDataPtr pFirst, TImageDataPtr pSecond,
+        int x0, int y0, int width, int height, int secondOffsetX = 0, int secondOffsetY = 0)
+    {
+        double weightedDifference = 0.0;
+        double totalArea = 0.0;
+        double worstDifference = 0.0;
+        for(int by = 0; by < 4; ++by)
+        {
+            const int top = y0 + height * by / 4;
+            const int bottom = y0 + height * (by + 1) / 4;
+            for(int bx = 0; bx < 4; ++bx)
+            {
+                const int left = x0 + width * bx / 4;
+                const int right = x0 + width * (bx + 1) / 4;
+                const int blockWidth = right - left;
+                const int blockHeight = bottom - top;
+                if(blockWidth <= 0 || blockHeight <= 0)
+                    continue;
+                const double blockArea = double(blockWidth) * blockHeight;
+                const double difference = CalculateSsimRegionDifference(
+                    pFirst, pSecond, left, top, blockWidth, blockHeight, secondOffsetX, secondOffsetY);
+                weightedDifference += difference * blockArea;
+                totalArea += blockArea;
+                worstDifference = std::max(worstDifference, difference);
+            }
+        }
+        if(totalArea <= 0.0)
+            return 100.0;
+        return 0.8 * (weightedDifference / totalArea) + 0.2 * worstDifference;
+    }
+
+    class TImageComparer_BlockSSIM : public TImageComparer_SSIM
+    {
+    public:
+        TImageComparer_BlockSSIM(TEngine *pEngine) : TImageComparer_SSIM(pEngine) {}
+
+    protected:
+        virtual bool IsDuplPair(TImageDataPtr pFirst, TImageDataPtr pSecond, double *pDifference)
+        {
+            if(!PassControls(pFirst, pSecond))
+                return false;
+            const int side = int(pFirst->data->side);
+            double difference = CalculateBlockSsimDifference(pFirst, pSecond, 0, 0, side, side);
+            difference = PixelDifference(pFirst, pSecond, difference);
+            if(difference > m_pOptions->compare.thresholdDifference)
+                return false;
+            *pDifference = difference;
+            if(pFirst->crc32c != pSecond->crc32c)
+                *pDifference += ADDITIONAL_DIFFERENCE_FOR_DIFFERENT_CRC32;
+            return true;
+        }
+
+        virtual bool ShiftedDifference(TImageDataPtr pFirst, TImageDataPtr pSecond, double *pDifference)
+        {
+            int dx, dy;
+            if(!FindShift(pFirst, pSecond, dx, dy))
+                return false;
+            const int side = int(m_pOptions->advanced.reducedImageSize);
+            const int frame = m_pOptions->GetIgnoreWidthFrame();
+            const int x0 = std::max(frame, frame - dx);
+            const int y0 = std::max(frame, frame - dy);
+            const int x1 = std::min(side - frame, side - frame - dx);
+            const int y1 = std::min(side - frame, side - frame - dy);
+            const int width = x1 - x0;
+            const int height = y1 - y0;
+            if(width <= 0 || height <= 0)
+                return false;
+            double difference = CalculateBlockSsimDifference(pFirst, pSecond, x0, y0, width, height, dx, dy);
+            difference = PixelDifference(pFirst, pSecond, difference);
+            if(difference > m_pOptions->compare.thresholdDifference)
+                return false;
+            *pDifference = difference;
+            return true;
+        }
+    };
+
+    class TImageComparer_Hybrid : public TImageComparer_SSIM
+    {
+    public:
+        TImageComparer_Hybrid(TEngine *pEngine) : TImageComparer_SSIM(pEngine)
+        {
+            const double threshold = m_pOptions->compare.thresholdDifference *
+                double(PIXEL_MAX_DIFFERENCE) / DENOMINATOR;
+            m_blockThreshold = uint64_t(floor(COLOR_BLOCK_SIZE * COLOR_BLOCK_SIZE * 3 * threshold * threshold));
+            m_fastCellThreshold = m_pOptions->advanced.ignoreFrameWidth > 0 ?
+                INT_MAX : int(ceil(1.158 * threshold)) + 3;
+            const size_t framePixels = (size_t)ceil(COLOR_IMAGE_SIZE *
+                m_pOptions->advanced.ignoreFrameWidth / double(DENOMINATOR));
+            m_frameBlocks = (framePixels + COLOR_BLOCK_SIZE - 1) / COLOR_BLOCK_SIZE;
+        }
+
+    protected:
+        virtual bool IsDuplPair(TImageDataPtr pFirst, TImageDataPtr pSecond, double *pDifference)
+        {
+            if(!PassControls(pFirst, pSecond))
+                return false;
+
+            const int side = int(pFirst->data->side);
+            double grayDifference = PixelDifference(pFirst, pSecond,
+                CalculateSsimRegionDifference(pFirst, pSecond, 0, 0, side, side));
+            if(grayDifference > m_pOptions->compare.thresholdDifference)
+                return false;
+
+            // Match Local Color's conservative 4 × 4 grayscale prefilter.
+            for(size_t i = 0; i < FAST_DATA_SIZE; ++i)
+            {
+                if(abs(int(pFirst->data->fast[i]) - int(pSecond->data->fast[i])) > m_fastCellThreshold)
+                    return false;
+            }
+
+            const size_t blocks = COLOR_IMAGE_SIZE / COLOR_BLOCK_SIZE;
+            const size_t stride = COLOR_IMAGE_SIZE * 3;
+            const size_t blockWidth = COLOR_BLOCK_SIZE * 3;
+            uint64_t worst = 0;
+            for(size_t by = m_frameBlocks; by < blocks - m_frameBlocks; ++by)
+            {
+                for(size_t bx = m_frameBlocks; bx < blocks - m_frameBlocks; ++bx)
+                {
+                    uint64_t sum = 0;
+                    for(size_t y = by * COLOR_BLOCK_SIZE; y < (by + 1) * COLOR_BLOCK_SIZE; ++y)
+                    {
+                        const TUInt8 *a = pFirst->data->color + y * stride + bx * blockWidth;
+                        const TUInt8 *b = pSecond->data->color + y * stride + bx * blockWidth;
+                        for(size_t i = 0; i < blockWidth; ++i)
+                        {
+                            const int d = int(a[i]) - int(b[i]);
+                            sum += uint64_t(d * d);
+                        }
+                    }
+                    if(sum > m_blockThreshold)
+                        return false;
+                    worst = std::max(worst, sum);
+                }
+            }
+
+            const double rms = sqrt(double(worst) / (COLOR_BLOCK_SIZE * COLOR_BLOCK_SIZE * 3));
+            const double colorDifference = PixelDifference(pFirst, pSecond,
+                rms * DENOMINATOR / PIXEL_MAX_DIFFERENCE);
+            const double difference = std::max(grayDifference, colorDifference);
+            if(difference > m_pOptions->compare.thresholdDifference)
+                return false;
+            *pDifference = difference;
+            if(pFirst->crc32c != pSecond->crc32c)
+                *pDifference += ADDITIONAL_DIFFERENCE_FOR_DIFFERENT_CRC32;
+            return true;
+        }
+
+        // The colour thumbnail is spatially anchored; grey-only shift compensation is invalid.
+        virtual bool ShiftedDifference(TImageDataPtr, TImageDataPtr, double *)
+        {
+            return false;
+        }
+
+    private:
+        size_t m_frameBlocks;
+        uint64_t m_blockThreshold;
+        int m_fastCellThreshold;
+    };
+
+    //-------------------------------------------------------------------------
     // Фабрика возврашает движок
     TImageComparer* CreateImageComparer(TEngine *pEngine)
     {
@@ -753,6 +956,10 @@ namespace ad
         }
         else if(pEngine->Options()->compare.algorithmComparing == AD_COMPARING_LOCAL_COLOR)
             return new TImageComparer_LocalColor(pEngine);
+        else if(pEngine->Options()->compare.algorithmComparing == AD_COMPARING_BLOCK_SSIM)
+            return new TImageComparer_BlockSSIM(pEngine);
+        else if(pEngine->Options()->compare.algorithmComparing == AD_COMPARING_HYBRID)
+            return new TImageComparer_Hybrid(pEngine);
         else
             return new TImageComparer_SSIM(pEngine);
     }
