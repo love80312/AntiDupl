@@ -25,10 +25,27 @@
 #include "adIO.h"
 #include "adDds.h"
 
+#include <limits>
+#include <new>
+#include <stdexcept>
+
 namespace ad
 {
 	namespace Dds
 	{
+		// Keep a single decoded DDS image set bounded. The output stores four
+		// bytes per pixel; checking before resize prevents overflow and huge allocations.
+		static const size_t DDS_MAX_DECODED_BYTES = 512u * 1024u * 1024u;
+		static const size_t DDS_MAX_MIP_LEVELS = 33;
+
+		static bool SafeMultiply(size_t left, size_t right, size_t &result)
+		{
+			if (left != 0 && right > (std::numeric_limits<size_t>::max)() / left)
+				return false;
+			result = left * right;
+			return true;
+		}
+
 		const size_t DDSD_CAPS = 0x00000001;
 		const size_t DDSD_HEIGHT = 0x00000002;
 		const size_t DDSD_WIDTH = 0x00000004;
@@ -188,109 +205,161 @@ namespace ad
 			void SkipRGBMipmaps(IStream *pStream, int pixel_size) const;
 		};
 
-		bool TImage::Load(IStream* pStream)
-		{
-			bool cubemap = false, volume = false;
+        bool TImage::Load(IStream* pStream)
+        {
+            if (pStream == NULL || !LoadInfo(pStream))
+                return false;
 
-			if(!LoadInfo(pStream))
-				return false;
+            const bool cubemap = (info.ddscaps2 & DDSCAPS2_CUBEMAP) != 0;
+            const bool volumeFlag = (info.ddscaps2 & DDSCAPS2_VOLUME) != 0;
+            if (cubemap && volumeFlag)
+                return false;
+            if (volumeFlag && info.depth == 0)
+                return false;
 
-			if (info.ddscaps2 & DDSCAPS2_CUBEMAP)
-				cubemap = true;
+            size_t num_images = 1;
+            if (cubemap)
+            {
+                num_images = 0;
+                if (info.ddscaps2 & DDSCAPS2_CUBEMAP_POSITIVEX) ++num_images;
+                if (info.ddscaps2 & DDSCAPS2_CUBEMAP_NEGATIVEX) ++num_images;
+                if (info.ddscaps2 & DDSCAPS2_CUBEMAP_POSITIVEY) ++num_images;
+                if (info.ddscaps2 & DDSCAPS2_CUBEMAP_NEGATIVEY) ++num_images;
+                if (info.ddscaps2 & DDSCAPS2_CUBEMAP_POSITIVEZ) ++num_images;
+                if (info.ddscaps2 & DDSCAPS2_CUBEMAP_NEGATIVEZ) ++num_images;
+                if (num_images == 0)
+                    return false;
+            }
+            else if (volumeFlag)
+            {
+                num_images = info.depth;
+            }
 
-			if (info.ddscaps2 & DDSCAPS2_VOLUME && info.depth > 0)
-				volume = true;
+            if (num_images == 0 || info.width == 0 || info.height == 0 ||
+                info.mimMapCount > DDS_MAX_MIP_LEVELS)
+                return false;
 
-			size_t num_images = 1;
-			if (cubemap)
-			{
-				num_images = 0;
-				if (info.ddscaps2 & DDSCAPS2_CUBEMAP_POSITIVEX) num_images++;
-				if (info.ddscaps2 & DDSCAPS2_CUBEMAP_NEGATIVEX) num_images++;
-				if (info.ddscaps2 & DDSCAPS2_CUBEMAP_POSITIVEY) num_images++;
-				if (info.ddscaps2 & DDSCAPS2_CUBEMAP_NEGATIVEY) num_images++;
-				if (info.ddscaps2 & DDSCAPS2_CUBEMAP_POSITIVEZ) num_images++;
-				if (info.ddscaps2 & DDSCAPS2_CUBEMAP_NEGATIVEZ) num_images++;
-			}
+            const bool rgb = (info.pixelFormat.flags & DDPF_RGB) != 0;
+            const bool fourcc = (info.pixelFormat.flags & DDPF_FOURCC) != 0;
+            if (rgb == fourcc)
+                return false;
+            if (rgb && info.pixelFormat.rgbBitCount != 24 && info.pixelFormat.rgbBitCount != 32)
+                return false;
+            if (rgb && (info.pixelFormat.flags & DDPF_ALPHAPIXELS) &&
+                info.pixelFormat.rgbBitCount != 32)
+                return false;
+            if (fourcc && info.pixelFormat.fourcc != FOURCC_DXT1 &&
+                info.pixelFormat.fourcc != FOURCC_DXT3 &&
+                info.pixelFormat.fourcc != FOURCC_DXT5)
+                return false;
 
-			if (volume)
-				num_images = info.depth;
+            size_t imagePixels = 0;
+            size_t totalPixels = 0;
+            size_t outputBytes = 0;
+            if (!SafeMultiply(info.width, info.height, imagePixels) ||
+                !SafeMultiply(imagePixels, num_images, totalPixels) ||
+                !SafeMultiply(totalPixels, sizeof(TPixel), outputBytes) ||
+                outputBytes == 0 || outputBytes > DDS_MAX_DECODED_BYTES ||
+                totalPixels > data.max_size())
+                return false;
 
-			data.resize(info.width*info.height*num_images);
+            try
+            {
+                data.resize(totalPixels);
+            }
+            catch (const std::bad_alloc &)
+            {
+                data.clear();
+                return false;
+            }
+            catch (const std::length_error &)
+            {
+                data.clear();
+                return false;
+            }
 
-			for (size_t n = 0; n < num_images; n++)
-			{
-				if (info.pixelFormat.flags & DDPF_RGB)
-				{
-					if (info.pixelFormat.flags & DDPF_ALPHAPIXELS)
-						ReadUncompressedRGBA(pStream, n);
-					else
-						ReadUncompressedRGB(pStream, n);
-				}
-				else if (info.pixelFormat.flags & DDPF_FOURCC)
-				{
-					switch (info.pixelFormat.fourcc)
-					{
-					case FOURCC_DXT1:
-							ReadDXT1(pStream, n);
-							break;
-					case FOURCC_DXT3:
-							ReadDXT3(pStream, n);
-							break;
-					case FOURCC_DXT5:
-							ReadDXT5(pStream, n);
-							break;
-					default:
-						return false;
-					}
-				}
-				else
-				{
-					return false;
-				}
-			}
-
-			return true;
-		}
+            for (size_t n = 0; n < num_images; ++n)
+            {
+                if (rgb)
+                {
+                    if (info.pixelFormat.flags & DDPF_ALPHAPIXELS)
+                    {
+                        if (!ReadUncompressedRGBA(pStream, n))
+                            return false;
+                    }
+                    else if (!ReadUncompressedRGB(pStream, n))
+                    {
+                        return false;
+                    }
+                }
+                else
+                {
+                    bool decoded = false;
+                    switch (info.pixelFormat.fourcc)
+                    {
+                    case FOURCC_DXT1:
+                        decoded = ReadDXT1(pStream, n);
+                        break;
+                    case FOURCC_DXT3:
+                        decoded = ReadDXT3(pStream, n);
+                        break;
+                    case FOURCC_DXT5:
+                        decoded = ReadDXT5(pStream, n);
+                        break;
+                    default:
+                        return false;
+                    }
+                    if (!decoded)
+                        return false;
+                }
+            }
+            return true;
+        }
 		
-		bool TImage::LoadInfo(IStream *pStream)
-		{
-			ReadStubBuffer(pStream, 4);
-			size_t headerSize = ReadLittleEndianLong(pStream);
-			if (headerSize != 124)
-				return false;
+        bool TImage::LoadInfo(IStream *pStream)
+        {
+            if (pStream == NULL)
+                return false;
 
-			info.flags = ReadLittleEndianLong(pStream);
-			size_t required = (size_t) (DDSD_WIDTH | DDSD_HEIGHT | DDSD_PIXELFORMAT);
-			if ((info.flags & required) != required)
-				return false;
+            ReadStubBuffer(pStream, 4);
+            size_t headerSize = ReadLittleEndianLong(pStream);
+            if (headerSize != 124)
+                return false;
 
-			info.height = ReadLittleEndianLong(pStream);
-			info.width = ReadLittleEndianLong(pStream);
-			info.pitchOrLinearSize = ReadLittleEndianLong(pStream);
-			info.depth = ReadLittleEndianLong(pStream);
-			info.mimMapCount = ReadLittleEndianLong(pStream);
+            info.flags = ReadLittleEndianLong(pStream);
+            const size_t required = (size_t)(DDSD_WIDTH | DDSD_HEIGHT | DDSD_PIXELFORMAT);
+            if ((info.flags & required) != required)
+                return false;
 
-			ReadStubBuffer(pStream, 44);
-			headerSize = ReadLittleEndianLong(pStream);
-			if (headerSize != 32)
-				return false;
+            info.height = ReadLittleEndianLong(pStream);
+            info.width = ReadLittleEndianLong(pStream);
+            info.pitchOrLinearSize = ReadLittleEndianLong(pStream);
+            info.depth = ReadLittleEndianLong(pStream);
+            info.mimMapCount = ReadLittleEndianLong(pStream);
 
-			info.pixelFormat.flags = ReadLittleEndianLong(pStream);
-			info.pixelFormat.fourcc = ReadLittleEndianLong(pStream);
-			info.pixelFormat.rgbBitCount = ReadLittleEndianLong(pStream);
-			info.pixelFormat.redBitMask = ReadLittleEndianLong(pStream);
-			info.pixelFormat.greenBitMask =  ReadLittleEndianLong(pStream);
-			info.pixelFormat.blueBitMask = ReadLittleEndianLong(pStream);
-			info.pixelFormat.alphaBitMask = ReadLittleEndianLong(pStream);
+            ReadStubBuffer(pStream, 44);
+            headerSize = ReadLittleEndianLong(pStream);
+            if (headerSize != 32)
+                return false;
 
-			info.ddscaps1 = ReadLittleEndianLong(pStream);
-			info.ddscaps2 = ReadLittleEndianLong(pStream);
+            info.pixelFormat.flags = ReadLittleEndianLong(pStream);
+            info.pixelFormat.fourcc = ReadLittleEndianLong(pStream);
+            info.pixelFormat.rgbBitCount = ReadLittleEndianLong(pStream);
+            info.pixelFormat.redBitMask = ReadLittleEndianLong(pStream);
+            info.pixelFormat.greenBitMask = ReadLittleEndianLong(pStream);
+            info.pixelFormat.blueBitMask = ReadLittleEndianLong(pStream);
+            info.pixelFormat.alphaBitMask = ReadLittleEndianLong(pStream);
 
-			ReadStubBuffer(pStream, 12);
+            info.ddscaps1 = ReadLittleEndianLong(pStream);
+            info.ddscaps2 = ReadLittleEndianLong(pStream);
+            ReadStubBuffer(pStream, 12);
 
-			return true;
-		}
+            if (info.width == 0 || info.height == 0 ||
+                info.mimMapCount > DDS_MAX_MIP_LEVELS)
+                return false;
+
+            return true;
+        }
 
 		bool TImage::ReadDXT1(IStream *pStream, size_t n)
 		{
@@ -452,15 +521,33 @@ namespace ad
 			return true;
 		}
 
-		TView TImage::GetView(size_t x, size_t y, size_t width, size_t height, size_t n)
-		{
-			TView view;
-			view.width = Simd::Min(width, info.width - x);
-			view.height = Simd::Min(height, info.height - y);
-			view.stride = info.width;
-			view.data = (&data[0]) + y*info.width + x + n*info.width*info.height;
-			return view;
-		}
+        TView TImage::GetView(size_t x, size_t y, size_t width, size_t height, size_t n)
+        {
+            TView view = {};
+            if (x >= info.width || y >= info.height || data.empty())
+                return view;
+
+            size_t imagePixels = 0;
+            size_t imageOffset = 0;
+            size_t rowOffset = 0;
+            if (!SafeMultiply(info.width, info.height, imagePixels) || imagePixels == 0 ||
+                n >= data.size() / imagePixels ||
+                !SafeMultiply(n, imagePixels, imageOffset) ||
+                !SafeMultiply(y, info.width, rowOffset) ||
+                imageOffset > data.size() || rowOffset > data.size() - imageOffset ||
+                x > data.size() - imageOffset - rowOffset)
+                return view;
+
+            const size_t offset = imageOffset + rowOffset + x;
+            if (offset >= data.size())
+                return view;
+
+            view.width = Simd::Min(width, info.width - x);
+            view.height = Simd::Min(height, info.height - y);
+            view.stride = info.width;
+            view.data = data.data() + offset;
+            return view;
+        }
 
 		void TImage::SkipDXTMipmaps(IStream *pStream, int texel_size) const
 		{
@@ -496,66 +583,95 @@ namespace ad
 		}
 	}
 
-	TDds* TDds::Load(HGLOBAL hGlobal)
-	{
-		AD_FUNCTION_PERFORMANCE_TEST
+    TDds* TDds::Load(HGLOBAL hGlobal)
+    {
+        AD_FUNCTION_PERFORMANCE_TEST
+        if (hGlobal == NULL)
+            return NULL;
 
-		TDds* pDds = NULL;
-		if(hGlobal)
-		{
-			IStream* pStream = NULL;
-			if(::CreateStreamOnHGlobal(hGlobal, FALSE, &pStream) == S_OK)
-			{
-				Dds::TImage image;
-				bool result = false;
-				try
-				{
-					result = image.Load(pStream);
-				}
-				catch (...)
-				{
-				}
-				if(result)
-				{
-					size_t width = image.info.width;
-					size_t height = image.info.height;
-					TView *pView = new TView(width, height, width*TView::PixelSize(TView::Bgra32), TView::Bgra32, NULL); 
-					if(pView)
-					{
-						for(size_t row = 0; row < height; ++row)
-						{
-							for(size_t col = 0; col < width; ++col)
-							{
-								Dds::TPixel & src = image.data[row*width + col];
-								unsigned char * dst = pView->data + row*pView->stride + col*4;
-								dst[0] = src.blue;
-								dst[1] = src.green;
-								dst[2] = src.red;
-								dst[3] = 0xFF;
-							}
-						}
-						pDds= new TDds();
-						pDds->m_pView = pView;
-						pDds->m_format = TImage::Dds;
-						AD_PERFORMANCE_TEST_SET_SIZE(height*width)
-					}
-				}
-				pStream->Release();
-			}
-		}
-		return pDds;
-	}
+        IStream* pStream = NULL;
+        if (::CreateStreamOnHGlobal(hGlobal, FALSE, &pStream) != S_OK || pStream == NULL)
+            return NULL;
 
-	bool TDds::Supported(HGLOBAL hGlobal)
-	{
-		if(hGlobal)
-		{
-			unsigned char *data = (unsigned char*)::GlobalLock(hGlobal);
-			size_t size = ::GlobalSize(hGlobal);
-			bool supported = (size >= 4 && memcmp(data, "DDS ", 4) == 0);
-			::GlobalUnlock(hGlobal);
-			return supported;
-		}
-		return false;
-	}
+        Dds::TImage image;
+        bool result = false;
+        try
+        {
+            result = image.Load(pStream);
+        }
+        catch (...)
+        {
+            result = false;
+        }
+        pStream->Release();
+
+        if (!result || image.data.empty())
+            return NULL;
+
+        const size_t width = image.info.width;
+        const size_t height = image.info.height;
+        size_t requiredStride = 0;
+        size_t requiredBytes = 0;
+        if (!Dds::SafeMultiply(width, TView::PixelSize(TView::Bgra32), requiredStride) ||
+            !Dds::SafeMultiply(requiredStride, height, requiredBytes) ||
+            requiredBytes > Dds::DDS_MAX_DECODED_BYTES)
+            return NULL;
+
+        TView* pView = NULL;
+        try
+        {
+            pView = new TView(width, height, requiredStride, TView::Bgra32, NULL);
+        }
+        catch (...)
+        {
+            delete pView;
+            return NULL;
+        }
+        if (pView == NULL || pView->data == NULL || pView->stride <= 0 ||
+            static_cast<size_t>(pView->stride) < requiredStride ||
+            height > Dds::DDS_MAX_DECODED_BYTES / static_cast<size_t>(pView->stride))
+        {
+            delete pView;
+            return NULL;
+        }
+
+        for (size_t row = 0; row < height; ++row)
+        {
+            for (size_t col = 0; col < width; ++col)
+            {
+                Dds::TPixel &src = image.data[row * width + col];
+                unsigned char *dst = pView->data + row * pView->stride + col * 4;
+                dst[0] = src.blue;
+                dst[1] = src.green;
+                dst[2] = src.red;
+                dst[3] = 0xFF;
+            }
+        }
+
+        TDds* pDds = new (std::nothrow) TDds();
+        if (pDds == NULL)
+        {
+            delete pView;
+            return NULL;
+        }
+        pDds->m_pView = pView;
+        pDds->m_format = TImage::Dds;
+        AD_PERFORMANCE_TEST_SET_SIZE(height * width)
+        return pDds;
+    }
+
+    bool TDds::Supported(HGLOBAL hGlobal)
+    {
+        if (hGlobal == NULL)
+            return false;
+
+        unsigned char *data = static_cast<unsigned char *>(::GlobalLock(hGlobal));
+        if (data == NULL)
+            return false;
+
+        const size_t size = static_cast<size_t>(::GlobalSize(hGlobal));
+        const bool supported = size >= 4 && memcmp(data, "DDS ", 4) == 0;
+        ::GlobalUnlock(hGlobal);
+        return supported;
+    }
 }

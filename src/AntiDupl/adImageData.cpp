@@ -24,6 +24,7 @@
 #include "adOptions.h"
 #include "adImageData.h"
 #include "adIO.h"
+#include "adFileUtils.h"
 
 namespace ad
 {
@@ -56,6 +57,7 @@ namespace ad
 		data = NULL;
 		m_owner = false;
 		hGlobal = NULL;
+		hGlobalSize = 0;
 	}
 
 	void TImageData::SetData(size_t reducedImageSize)
@@ -197,10 +199,10 @@ namespace ad
 
 	void TImageData::FreeGlobal()
 	{
-		if(hGlobal)
+		if (hGlobal && FreeFileMemory(hGlobal, hGlobalSize))
 		{
-			::GlobalFree(hGlobal);
 			hGlobal = NULL;
+			hGlobalSize = 0;
 		}
 	}
 

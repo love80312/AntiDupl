@@ -23,6 +23,7 @@
 */
 #include <algorithm>
 #include <vector>
+#include <memory>
 
 #include "adPerformance.h"
 #include "adEngine.h"
@@ -257,58 +258,102 @@ namespace ad
     void TDataCollector::FillPixelData(TImageData* pImageData)
     {
         AD_FUNCTION_PERFORMANCE_TEST
-        TImage *pImage = TImage::Load(pImageData->hGlobal, m_pOptions);
-        if(pImage)
+        // A full-resolution gray copy is created below in addition to the
+        // decoded source. Reject dimensions that would make either allocation
+        // unreasonable, including extreme one-row panoramas.
+        static const size_t MAX_COLLECT_IMAGE_PIXELS = 64u * 1024u * 1024u;
+        static const size_t MAX_COLLECT_IMAGE_DIMENSION = 32768u;
+        static const size_t MAX_COLLECT_IMAGE_BYTES = 256u * 1024u * 1024u;
+
+        if (pImageData->data == NULL || pImageData->hGlobal == NULL || m_pGrayBuffers.empty())
         {
-            pImageData->height = (TUInt32)pImage->View()->height; 
-            pImageData->width = (TUInt32)pImage->View()->width;
-            pImageData->type = (TImageType)pImage->Format();
-
-			TView gray(pImage->View()->width, pImage->View()->height, TView::Gray8, NULL);
-            if (pImage->View()->format == TView::Format::Rgb24)
-            {
-                Simd::RgbToGray(*pImage->View(), gray);
-            }
-            else if (pImage->View()->format == TView::Format::Rgba32)
-            {
-                Simd::RgbaToGray(*pImage->View(), gray);
-            }
-            else
-            {
-                Simd::BgraToGray(*pImage->View(), gray);
-            }
-
-			pImageData->blockiness = GetBlockiness(gray);
-
-			TBlurringDetector blurringDetector;
-			pImageData->blurring = blurringDetector.Detect(gray);
-
-			pImageData->imageExif = pImage->ImageExif();
-
-			AreaResize(gray, *m_pGrayBuffers.front());
-            for(size_t i = 1; i < m_pGrayBuffers.size(); ++i)
-				Simd::ReduceGray2x2(*m_pGrayBuffers[i - 1], *m_pGrayBuffers[i]);
-			TPixelData & data = *pImageData->data;
-            TView reducedView(data.side, data.side, data.side, TView::Gray8, data.main);
-            ReduceGray2x2(*m_pGrayBuffers.back(), reducedView);
-            data.pixelHash = GetPixelHash(*pImage->View());
-            FillColor(*pImage->View(), data.color);
-            data.filled = true;
-
-			delete pImage;
-        }
-        else
-        {
-            pImageData->height = 0; 
+            pImageData->height = 0;
             pImageData->width = 0;
             pImageData->type = AD_IMAGE_NONE;
+            pImageData->defect = AD_DEFECT_UNKNOWN;
+            return;
         }
+
+        std::unique_ptr<TImage> image(TImage::Load(pImageData->hGlobal, m_pOptions));
+        if (!image)
+        {
+            pImageData->height = 0;
+            pImageData->width = 0;
+            pImageData->type = AD_IMAGE_NONE;
+            pImageData->defect = AD_DEFECT_UNKNOWN;
+            return;
+        }
+
+        TView* sourceView = image->View();
+        if (sourceView == NULL || sourceView->data == NULL ||
+            sourceView->width == 0 || sourceView->height == 0 ||
+            sourceView->stride == 0 ||
+            sourceView->width > MAX_COLLECT_IMAGE_DIMENSION ||
+            sourceView->height > MAX_COLLECT_IMAGE_DIMENSION ||
+            sourceView->width > MAX_COLLECT_IMAGE_PIXELS / sourceView->height)
+        {
+            pImageData->height = 0;
+            pImageData->width = 0;
+            pImageData->type = AD_IMAGE_NONE;
+            pImageData->defect = AD_DEFECT_UNKNOWN;
+            return;
+        }
+
+        const size_t sourceStride = static_cast<size_t>(sourceView->stride);
+        if (sourceStride == 0 || sourceView->height > MAX_COLLECT_IMAGE_BYTES / sourceStride)
+        {
+            pImageData->height = 0;
+            pImageData->width = 0;
+            pImageData->type = AD_IMAGE_NONE;
+            pImageData->defect = AD_DEFECT_UNKNOWN;
+            return;
+        }
+
+        pImageData->height = static_cast<TUInt32>(sourceView->height);
+        pImageData->width = static_cast<TUInt32>(sourceView->width);
+        pImageData->type = static_cast<TImageType>(image->Format());
+
+        TView gray(sourceView->width, sourceView->height, TView::Gray8, NULL);
+        if (gray.data == NULL || gray.stride == 0)
+        {
+            pImageData->height = 0;
+            pImageData->width = 0;
+            pImageData->type = AD_IMAGE_NONE;
+            pImageData->defect = AD_DEFECT_UNKNOWN;
+            return;
+        }
+
+        if (sourceView->format == TView::Format::Rgb24)
+            Simd::RgbToGray(*sourceView, gray);
+        else if (sourceView->format == TView::Format::Rgba32)
+            Simd::RgbaToGray(*sourceView, gray);
+        else
+            Simd::BgraToGray(*sourceView, gray);
+
+        pImageData->blockiness = GetBlockiness(gray);
+        TBlurringDetector blurringDetector;
+        pImageData->blurring = blurringDetector.Detect(gray);
+        pImageData->imageExif = image->ImageExif();
+
+        AreaResize(gray, *m_pGrayBuffers.front());
+        for (size_t i = 1; i < m_pGrayBuffers.size(); ++i)
+            Simd::ReduceGray2x2(*m_pGrayBuffers[i - 1], *m_pGrayBuffers[i]);
+
+        TPixelData& data = *pImageData->data;
+        TView reducedView(data.side, data.side, data.side, TView::Gray8, data.main);
+        ReduceGray2x2(*m_pGrayBuffers.back(), reducedView);
+        data.pixelHash = GetPixelHash(*sourceView);
+        FillColor(*sourceView, data.color);
+        data.filled = true;
     }
 
     void TDataCollector::CheckOnDefect(TImageData* pImageData)
     {
         if(pImageData->type == AD_IMAGE_NONE || pImageData->hGlobal == NULL)
         {
+            pImageData->height = 0;
+            pImageData->width = 0;
+            pImageData->type = AD_IMAGE_NONE;
             pImageData->defect = AD_DEFECT_UNKNOWN;
             return;
         }
@@ -316,7 +361,15 @@ namespace ad
         if(pImageData->type == AD_IMAGE_JPEG || pImageData->type == AD_IMAGE_JP2)
         {
             unsigned char *data = (unsigned char*)::GlobalLock(pImageData->hGlobal);
-            size_t size = ::GlobalSize(pImageData->hGlobal);
+            if (data == NULL)
+            {
+                pImageData->height = 0;
+                pImageData->width = 0;
+                pImageData->type = AD_IMAGE_NONE;
+                pImageData->defect = AD_DEFECT_UNKNOWN;
+                return;
+            }
+            size_t size = pImageData->hGlobalSize;
             bool isJpegEndMarkerAbsent = true;
             for(size_t i = size; i > 1; i--)
             {
@@ -343,9 +396,16 @@ namespace ad
         if(pImageData->hGlobal)
         {
             void *data = ::GlobalLock(pImageData->hGlobal);
-            size_t size = ::GlobalSize(pImageData->hGlobal);
-            pImageData->crc32c = SimdCrc32c(data, size);
-            ::GlobalUnlock(pImageData->hGlobal);
+            if (data != NULL)
+            {
+                size_t size = pImageData->hGlobalSize;
+                pImageData->crc32c = size > 0 ? SimdCrc32c(data, size) : -1;
+                ::GlobalUnlock(pImageData->hGlobal);
+            }
+            else
+            {
+                pImageData->crc32c = -1;
+            }
         }
         else
         {

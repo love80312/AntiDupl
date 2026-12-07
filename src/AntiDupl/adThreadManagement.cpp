@@ -300,6 +300,17 @@ namespace ad
         else
             threadCount = m_pOptions->advanced.collectThreadCount;
 
+        // A user-supplied value can be as high as 256. Collection workers
+        // retain full input buffers and decode images, so bound the worker
+        // count by available logical processors and a conservative hard cap.
+        const size_t processorCount = GetProcessorCount();
+        const size_t safeThreadLimit = processorCount == 0 ? 1 :
+            (processorCount < 4 ? processorCount : 4);
+        if (threadCount == 0)
+            threadCount = 1;
+        if (threadCount > safeThreadLimit)
+            threadCount = safeThreadLimit;
+
         m_pThreads = new TThreads(threadCount);
         m_pEngine->Status()->SetThreadCount(AD_THREAD_TYPE_COLLECT, threadCount);
 
@@ -318,7 +329,8 @@ namespace ad
     {
         if(pImageData->DefectCheckingNeed(m_pOptions) || pImageData->PixelDataFillingNeed(m_pOptions) || pImageData->crc32c == 0)
         {
-            pImageData->hGlobal = LoadFileToMemory(pImageData->path.Original().c_str());
+            pImageData->hGlobal = LoadFileToMemory(
+                pImageData->path.Original().c_str(), &pImageData->hGlobalSize);
             size_t threadId = GetThreadId();
             m_pThreads->at(threadId).task->Queue()->Push(pImageData, threadId);
             m_pEngine->Status()->Assign(AD_THREAD_TYPE_COLLECT, threadId);

@@ -64,7 +64,8 @@ namespace ad
 
     TString CreatePath(const TString& path1, const TString& path2 = TString());
     
-    HGLOBAL LoadFileToMemory(const TChar* path);
+    HGLOBAL LoadFileToMemory(const TChar* path, size_t* reservedSize);
+    bool FreeFileMemory(HGLOBAL hGlobal, size_t reservedSize);
 
 	bool SearchFiles(const TString& directory, TStrings & files, bool subFolders = true, const TString & mask = TString("*"));
 

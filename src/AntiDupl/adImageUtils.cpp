@@ -33,12 +33,13 @@ namespace ad
     // Декод файла в нативное изображение (TImage::Load); NULL = файл не открылся/не декодировался.
     static TImage * DecodeImage(const TString & fileName, const TOptions * pOptions)
     {
-        HGLOBAL hGlobal = LoadFileToMemory(fileName.c_str());
+        size_t reservedSize = 0;
+        HGLOBAL hGlobal = LoadFileToMemory(fileName.c_str(), &reservedSize);
         if(!hGlobal)
             return NULL;
 
         TImage *pImage = TImage::Load(hGlobal, pOptions);
-        ::GlobalFree(hGlobal);
+        FreeFileMemory(hGlobal, reservedSize);
         return pImage;
     }
 

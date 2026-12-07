@@ -29,6 +29,8 @@
 #include "adIO.h"
 #include "adFileStream.h"
 #include "adException.h"
+#include <limits>
+#include <memory>
 
 namespace ad
 {
@@ -39,6 +41,35 @@ namespace ad
 
 	const char INDEX_CONTROL_BYTES[] = "adii";
 	const char DATA_CONTROL_BYTES[] = "adid";
+
+    // Data files use signed short keys and the writer allocates keys from zero.
+    static const size_t IMAGE_DATA_INDEX_RECORD_COUNT_MAX = 32768;
+    static const size_t IMAGE_DATA_DATABASE_MEMORY_MAX = 1024u * 1024u * 1024u;
+
+    static size_t MaxImageDataRecordsPerFile(size_t reducedImageSize)
+    {
+        if (reducedImageSize < REDUCED_IMAGE_SIZE_MIN ||
+            reducedImageSize % REDUCED_IMAGE_SIZE_MIN != 0)
+            return 0;
+        const size_t ratio = reducedImageSize / REDUCED_IMAGE_SIZE_MIN;
+        if (ratio == 0 || ratio > (std::numeric_limits<size_t>::max)() / ratio)
+            return 0;
+        const size_t area = ratio * ratio;
+        return area == 0 ? 0 : IMAGE_DATA_FILE_SIZE_MAX / area;
+    }
+
+    static size_t MaxImageDataRecordsInMemory(size_t reducedImageSize)
+    {
+        if (reducedImageSize != 0 &&
+            reducedImageSize > (std::numeric_limits<size_t>::max)() / reducedImageSize)
+            return 0;
+        size_t bytesPerRecord = reducedImageSize * reducedImageSize;
+        const size_t overhead = FAST_DATA_SIZE + COLOR_DATA_SIZE + sizeof(TImageData) + 256;
+        if (bytesPerRecord > (std::numeric_limits<size_t>::max)() - overhead)
+            return 0;
+        bytesPerRecord += overhead;
+        return bytesPerRecord == 0 ? 0 : IMAGE_DATA_DATABASE_MEMORY_MAX / bytesPerRecord;
+    }
 
     //-------------------------------------------------------------------------
 
@@ -127,9 +158,17 @@ namespace ad
 			LoadIndex(index, CreatePath(path, TString(BACKUP_FILE_NAME) + FILE_EXTENSION).c_str(), allLoad))
 		{
 			size_t size = 0;
+            const size_t totalRecordLimit = MaxImageDataRecordsInMemory(
+                m_pOptions->advanced.reducedImageSize);
+            if (totalRecordLimit == 0)
+                return AD_ERROR_INVALID_FILE_FORMAT;
 			for(TIndex::iterator it = index.begin(); it != index.end(); ++it)
 				if(it->second.type == TData::Old)
+                {
+                    if (it->second.size > totalRecordLimit - size)
+                        return AD_ERROR_INVALID_FILE_FORMAT;
 					size += it->second.size;
+                }
 
 			m_pStatus->Reset();
 			size_t i = 0;
@@ -393,25 +432,37 @@ namespace ad
 			TInputFileStream inputFile(fileName, INDEX_CONTROL_BYTES);
 
 			inputFile.Check<TUInt32>(m_pOptions->advanced.reducedImageSize);
-			size_t size = inputFile.LoadSizeChecked(SIZE_CHECK_LIMIT);
+            const size_t maxDataRecords = MaxImageDataRecordsPerFile(
+                m_pOptions->advanced.reducedImageSize);
+            if (maxDataRecords == 0)
+                throw TException(AD_ERROR_INVALID_FILE_FORMAT);
+			size_t size = inputFile.LoadSizeChecked(IMAGE_DATA_INDEX_RECORD_COUNT_MAX);
 
 			index.clear();
 			for(size_t i = 0; i < size; i++)
 			{
 				TData data;
 				inputFile.Load(data.key);
+                if (data.key < 0 || index.find(data.key) != index.end())
+                    throw TException(AD_ERROR_INVALID_FILE_FORMAT);
 				inputFile.Load(data.first);
 				inputFile.Load(data.last);
-				inputFile.LoadSize(data.size);
-				index[data.key] = data;
+                inputFile.LoadSizeChecked(data.size, maxDataRecords);
+				index.insert(TIndex::value_type(data.key, data));
 			}
 
 			SetOld(index, allLoad);
 		}
 		catch (TException e)
 		{
+            index.clear();
 			return e.Error == AD_OK;
 		}
+        catch (...)
+        {
+            index.clear();
+            return false;
+        }
 		return true;
 	}
 
@@ -428,14 +479,25 @@ namespace ad
 			inputFile.LoadChecked(data.key, key, key);
 			inputFile.Load(data.first);
 			inputFile.Load(data.last);
-			inputFile.LoadSizeChecked(data.size, SIZE_CHECK_LIMIT);
+            const size_t maxDataRecords = MaxImageDataRecordsPerFile(
+                m_pOptions->advanced.reducedImageSize);
+            if (maxDataRecords == 0)
+                throw TException(AD_ERROR_INVALID_FILE_FORMAT);
+            const size_t expectedRecordCount = data.size;
+            const size_t actualRecordCount = inputFile.LoadSizeChecked(maxDataRecords);
+            if (actualRecordCount != expectedRecordCount)
+                throw TException(AD_ERROR_INVALID_FILE_FORMAT);
 
 			TImageData imageData(m_pOptions->advanced.reducedImageSize);
 			for(size_t i = 0; i < data.size; i++)
 			{
 				inputFile.Load(imageData);
 				if(Find(imageData) == m_storage.end())
-					Insert(new TImageData(imageData));
+                {
+                    std::unique_ptr<TImageData> loadedImage(new TImageData(imageData));
+                    Insert(loadedImage.get());
+                    loadedImage.release();
+                }
 			}
 			// Records of an older format are filled again during the search
 			// (TInputFileStream::Load). Unless the database is saved then, it
@@ -448,6 +510,10 @@ namespace ad
 		{
 			return e.Error == AD_OK;
 		}
+        catch (...)
+        {
+            return false;
+        }
 		return true;
 	}
 

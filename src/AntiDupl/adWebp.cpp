@@ -110,8 +110,8 @@ namespace ad
         }
 
         pView->Recreate(width, height, TView::Bgra32);
-        if (!pView->data || pView->stride == 0 ||
-            pView->stride > static_cast<size_t>(std::numeric_limits<int>::max()) ||
+        if (!pView->data || pView->stride <= 0 ||
+            pView->stride > std::numeric_limits<int>::max() ||
             pView->DataSize() > static_cast<size_t>(std::numeric_limits<int>::max()))
         {
             delete pView;

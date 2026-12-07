@@ -41,6 +41,7 @@ namespace ad
 		TUInt32 crc32c;
 		TPixelDataPtr data;
 		HGLOBAL hGlobal; 
+		size_t hGlobalSize; // Bytes reserved by LoadFileToMemory.
 
 		TImageData(size_t reducedImageSize);
 		TImageData(const TImageInfo& fileInfo, size_t reducedImageSize);

@@ -25,6 +25,8 @@
 #include <list>
 #include <vector>
 #include <map>
+#include <memory>
+#include <new>
 
 #include <math.h>
 
@@ -46,6 +48,10 @@
 namespace ad
 {
 	const char RESULT_CONTROL_BYTES[] = "adr";
+
+    // A damaged result database must not request a multi-billion-entry vector.
+    // This cap aligns with the image-info database record limit.
+    static const size_t RESULT_RECORD_COUNT_MAX = 1000000;
 
     //-------------------------------------------------------------------------
     TResultStorage::TResultStorage(TEngine *pEngine)
@@ -341,7 +347,7 @@ namespace ad
 
 			m_pImageInfoStorage->Load(inputFile, check);
 
-			size_t size = inputFile.LoadSizeChecked(SIZE_CHECK_LIMIT);
+			size_t size = inputFile.LoadSizeChecked(RESULT_RECORD_COUNT_MAX);
 			TResultPtrVector &results = m_pUndoRedoEngine->Current()->results;
 			results.reserve(size);
 			TResult result;
@@ -349,9 +355,15 @@ namespace ad
 			{
 				m_pStatus->SetProgress(i, size);
 				inputFile.Load(result);
+                if (result.type != AD_RESULT_DEFECT_IMAGE &&
+                    result.type != AD_RESULT_DUPL_IMAGE_PAIR)
+                    throw TException(AD_ERROR_INVALID_FILE_FORMAT);
+
 				if(result.type == AD_RESULT_DEFECT_IMAGE)
 				{
 					result.first = m_pImageInfoStorage->Get((size_t)result.first);
+                    if (!result.first)
+                        throw TException(AD_ERROR_INVALID_FILE_FORMAT);
 					result.second = m_pImageInfoStorage->GetStub();
 					if(!check || result.first->Actual())
 					{
@@ -359,7 +371,9 @@ namespace ad
 							!m_pMistakeStorage->IsHas(result.first))
 						{
 							m_pStatus->AddDefectImage();
-							results.push_back(new TResult(result));
+							std::unique_ptr<TResult> loadedResult(new TResult(result));
+                            results.push_back(loadedResult.get());
+                            loadedResult.release();
 							results.back()->id = m_nextId++;
 							results.back()->first->links++;
 							if(results.back()->first->group == AD_UNDEFINED)
@@ -371,13 +385,17 @@ namespace ad
 				{
 					result.first = m_pImageInfoStorage->Get((size_t)result.first);
 					result.second = m_pImageInfoStorage->Get((size_t)result.second);
+                    if (!result.first || !result.second)
+                        throw TException(AD_ERROR_INVALID_FILE_FORMAT);
 					if(!check || (result.first->Actual() && result.second->Actual()))
 					{
 						if(m_pOptions->advanced.mistakeDataBase == FALSE ||
 							!m_pMistakeStorage->IsHas(result.first, result.second))
 						{
 							m_pStatus->AddDuplImagePair();
-							results.push_back(new TResult(result));
+							std::unique_ptr<TResult> loadedResult(new TResult(result));
+                            results.push_back(loadedResult.get());
+                            loadedResult.release();
 							results.back()->OrientByPath();
 							results.back()->id = m_nextId++;
 							results.back()->first->links++;
@@ -399,6 +417,12 @@ namespace ad
 			Clear();
 			error = e.Error;
 		}
+        catch (const std::bad_alloc &)
+        {
+            m_pStatus->ClearStatistic();
+            Clear();
+            error = AD_ERROR_INVALID_FILE_FORMAT;
+        }
 		m_pStatus->Reset();		
         return error;
     }

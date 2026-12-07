@@ -26,6 +26,8 @@
 #include <shellapi.h>
 
 #include <io.h>
+#include <atomic>
+#include <limits>
 
 #include "adPerformance.h"
 #include "adFileUtils.h"
@@ -113,8 +115,10 @@ namespace ad
     bool CreatePathTo(const TChar* path_)
     {
         TString path = CreatePath(path_);
+        if (path.empty())
+            return false;
         TChar *buffer = new TChar[path.size() + 1];
-        TChar* p = (TChar*)path.c_str();
+        const TChar* p = path.c_str();
         TChar* b = buffer; 
         while(*p)
         {
@@ -126,7 +130,7 @@ namespace ad
                     {
                         if(!CreateDirectory(buffer, NULL))
                         {
-                            delete buffer;
+                            delete [] buffer;
                             return false;
                         }
                     }
@@ -139,11 +143,11 @@ namespace ad
         {
             if(!CreateDirectory(buffer, NULL))
             {
-                delete buffer;
+                delete [] buffer;
                 return false;
             }
         }
-        delete buffer;
+        delete [] buffer;
         return true;
     }
 
@@ -358,33 +362,127 @@ namespace ad
             info[0].nFileIndexLow == info[1].nFileIndexLow;
     }
 
-    HGLOBAL LoadFileToMemory(const TChar* path)
+    namespace
+    {
+        // Limit one input file and all raw input-file buffers retained by the
+        // collection queues. This is not a total process memory limit because
+        // image decoders also allocate their decoded output buffers.
+        static const size_t MAX_INPUT_FILE_BYTES = 256u * 1024u * 1024u;
+        static const size_t MAX_RESERVED_INPUT_BYTES = 512u * 1024u * 1024u;
+        static std::atomic<size_t> g_reservedInputBytes(0);
+
+        static bool ReserveInputBytes(size_t bytes)
+        {
+            if (bytes == 0 || bytes > MAX_RESERVED_INPUT_BYTES)
+                return false;
+            size_t current = g_reservedInputBytes.load(std::memory_order_relaxed);
+            while (current <= MAX_RESERVED_INPUT_BYTES - bytes)
+            {
+                if (g_reservedInputBytes.compare_exchange_weak(
+                    current, current + bytes,
+                    std::memory_order_acq_rel, std::memory_order_relaxed))
+                    return true;
+            }
+            return false;
+        }
+
+        static void ReleaseInputBytes(size_t bytes)
+        {
+            if (bytes == 0)
+                return;
+            size_t current = g_reservedInputBytes.load(std::memory_order_relaxed);
+            while (current >= bytes)
+            {
+                if (g_reservedInputBytes.compare_exchange_weak(
+                    current, current - bytes,
+                    std::memory_order_acq_rel, std::memory_order_relaxed))
+                    return;
+            }
+            // On a mismatched release, keep the existing reservation count.
+            // Resetting it here could erase other threads' live reservations.
+        }
+    }
+
+    HGLOBAL LoadFileToMemory(const TChar* path, size_t* reservedSize)
     {
         AD_FUNCTION_PERFORMANCE_TEST
+        if (reservedSize == NULL)
+            return NULL;
+        *reservedSize = 0;
+
+        HANDLE hFile = ::CreateFile(path, GENERIC_READ, 0,
+            NULL, OPEN_EXISTING, FILE_ATTRIBUTE_NORMAL, NULL);
+        if (hFile == INVALID_HANDLE_VALUE)
+            return NULL;
+
         HGLOBAL hGlobal = NULL;
-        HANDLE hFile = ::CreateFile(path, GENERIC_READ, 0, NULL, OPEN_EXISTING, 0, NULL);
-        if (hFile != INVALID_HANDLE_VALUE)
+        LARGE_INTEGER fileSize = {};
+        if (::GetFileSizeEx(hFile, &fileSize) && fileSize.QuadPart > 0 &&
+            static_cast<ULONGLONG>(fileSize.QuadPart) <= MAX_INPUT_FILE_BYTES &&
+            static_cast<ULONGLONG>(fileSize.QuadPart) <=
+                static_cast<ULONGLONG>((std::numeric_limits<size_t>::max)()))
         {
-            DWORD bytesRead = 0, fileSize = ::GetFileSize(hFile, NULL);
-            if (fileSize != -1)
+            const size_t bytes = static_cast<size_t>(fileSize.QuadPart);
+            if (ReserveInputBytes(bytes))
             {
-                AD_PERFORMANCE_TEST_SET_SIZE(fileSize)
-                hGlobal = ::GlobalAlloc(GMEM_MOVEABLE, fileSize);
-                if (hGlobal != NULL)
+                HGLOBAL allocated = ::GlobalAlloc(GMEM_MOVEABLE, bytes);
+                if (allocated != NULL)
                 {
-                    void *data = ::GlobalLock(hGlobal);
-                    ::ReadFile(hFile, data, fileSize, &bytesRead, NULL);
-                    ::GlobalUnlock(hGlobal);
-                    if (fileSize != bytesRead)
+                    void* data = ::GlobalLock(allocated);
+                    if (data != NULL)
                     {
-                        ::GlobalFree(hGlobal);
-                        hGlobal = NULL;
+                        size_t offset = 0;
+                        bool readOk = true;
+                        while (offset < bytes)
+                        {
+                            const size_t remaining = bytes - offset;
+                            const DWORD request = remaining > static_cast<size_t>(MAXDWORD)
+                                ? MAXDWORD : static_cast<DWORD>(remaining);
+                            DWORD bytesRead = 0;
+                            if (!::ReadFile(hFile,
+                                static_cast<unsigned char*>(data) + offset,
+                                request, &bytesRead, NULL) || bytesRead == 0)
+                            {
+                                readOk = false;
+                                break;
+                            }
+                            offset += bytesRead;
+                        }
+                        ::GlobalUnlock(allocated);
+                        if (readOk && offset == bytes)
+                        {
+                            hGlobal = allocated;
+                            *reservedSize = bytes;
+                            AD_PERFORMANCE_TEST_SET_SIZE(bytes)
+                        }
+                    }
+                    if (hGlobal == NULL)
+                    {
+                        // Keep the reservation only if freeing the failed
+                        // allocation itself fails.
+                        if (::GlobalFree(allocated) == NULL)
+                            ReleaseInputBytes(bytes);
                     }
                 }
+                else
+                {
+                    ReleaseInputBytes(bytes);
+                }
             }
-            ::CloseHandle(hFile);
         }
+
+        ::CloseHandle(hFile);
         return hGlobal;
+    }
+
+    bool FreeFileMemory(HGLOBAL hGlobal, size_t reservedSize)
+    {
+        if (hGlobal == NULL)
+            return true;
+        if (::GlobalFree(hGlobal) != NULL)
+            return false;
+        ReleaseInputBytes(reservedSize);
+        return true;
     }
 
 	bool SearchFiles(const TString& directory, TStrings & files, bool subFolders, const TString & mask)

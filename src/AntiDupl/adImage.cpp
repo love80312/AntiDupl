@@ -126,11 +126,12 @@ namespace ad
     TImage* TImage::Load(const TChar * fileName, const TOptions* pOptions)
     {
         TImage *pImage = NULL;
-        HGLOBAL hGlobal = LoadFileToMemory(fileName);
+        size_t reservedSize = 0;
+        HGLOBAL hGlobal = LoadFileToMemory(fileName, &reservedSize);
         if(hGlobal)
         {
             pImage = Load(hGlobal, pOptions);
-            ::GlobalFree(hGlobal);
+            FreeFileMemory(hGlobal, reservedSize);
         }
         return pImage;
     }

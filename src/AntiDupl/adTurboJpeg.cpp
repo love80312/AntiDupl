@@ -104,8 +104,8 @@ namespace ad
                 return NULL;
             }
 
-            if (pView->stride == 0 ||
-                pView->stride > static_cast<size_t>(std::numeric_limits<int>::max()) ||
+            if (pView->stride <= 0 ||
+                pView->stride > std::numeric_limits<int>::max() ||
                 pView->DataSize() > maxBytes)
             {
                 delete pView;
