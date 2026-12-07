@@ -1,19 +1,19 @@
-﻿<Project Sdk="Microsoft.NET.Sdk">
+<Project Sdk="Microsoft.NET.Sdk">
 
   <PropertyGroup>
     <OutputType>WinExe</OutputType>
     <TargetFramework>net10.0-windows7.0</TargetFramework>
     <UseWindowsForms>true</UseWindowsForms>
     <ApplicationIcon>Icon.ico</ApplicationIcon>
-    <AssemblyVersion>2.4.0.0</AssemblyVersion>
-    <FileVersion>2.4.0.0</FileVersion>
-    <Version>2.4.0</Version>
+    <AssemblyVersion>2.5.0.0</AssemblyVersion>
+    <FileVersion>2.5.0.0</FileVersion>
+    <Version>2.5.0</Version>
     <IncludeSourceRevisionInInformationalVersion>false</IncludeSourceRevisionInInformationalVersion>
     <Platforms>x64</Platforms>
     <Company>ErmIg</Company>
     <Copyright>ErmIg ©2002-2023</Copyright>
     <AppendTargetFrameworkToOutputPath>false</AppendTargetFrameworkToOutputPath>
-	<AppendRuntimeIdentifierToOutputPath>false</AppendRuntimeIdentifierToOutputPath>
+    <AppendRuntimeIdentifierToOutputPath>false</AppendRuntimeIdentifierToOutputPath>
     <StartupObject>AntiDupl.NET.WinForms.Program</StartupObject>
     <Configurations>Debug;Release;Publish</Configurations>
   </PropertyGroup>
@@ -61,9 +61,8 @@
   <ItemGroup>
     <ProjectReference Include="..\AntiDupl.NET.Core\AntiDupl.NET.Core.csproj" />
   </ItemGroup>
-	
 
-	<ItemGroup>
+  <ItemGroup>
     <Compile Update="Form\AboutProgramForm.cs" />
     <Compile Update="Form\CoreOptionsForm.cs" />
     <Compile Update="Form\CorePathsForm.cs" />

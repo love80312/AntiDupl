@@ -3,9 +3,9 @@
   <PropertyGroup>
     <OutputType>Library</OutputType>
     <TargetFramework>net10.0-windows</TargetFramework>
-	<AssemblyVersion>2.4.0.0</AssemblyVersion>
-  <FileVersion>2.4.0.0</FileVersion>
-  <Version>2.4.0</Version>
+    <AssemblyVersion>2.5.0.0</AssemblyVersion>
+    <FileVersion>2.5.0.0</FileVersion>
+    <Version>2.5.0</Version>
     <IncludeSourceRevisionInInformationalVersion>false</IncludeSourceRevisionInInformationalVersion>
     <Platforms>x64</Platforms>
     <Configurations>Debug;Release;Publish</Configurations>
@@ -36,7 +36,7 @@
     <BaseOutputPath>..\..\bin\Publish\</BaseOutputPath>
     <OutputPath>..\..\bin\Publish\</OutputPath>
   </PropertyGroup>
-  
+
   <PropertyGroup>
     <CheckForOverflowUnderflow>true</CheckForOverflowUnderflow>
     <DebugType>portable</DebugType>
@@ -64,17 +64,17 @@
     <ContinuousIntegrationBuild>true</ContinuousIntegrationBuild>
   </PropertyGroup>
 
-	<ItemGroup>
-		<None Include="..\..\LICENSE">
-			<Pack>True</Pack>
-			<PackagePath></PackagePath>
-		</None>
-	</ItemGroup>
+  <ItemGroup>
+    <None Include="..\..\LICENSE">
+      <Pack>True</Pack>
+      <PackagePath></PackagePath>
+    </None>
+  </ItemGroup>
 
   <Target Name="GenerateSources" BeforeTargets="BeforeBuild">
     <Exec Command="&quot;$(SolutionDir)\Antidupl.NET.Core\External.cmd&quot; &quot;$(SolutionDir)\Antidupl.NET.Core&quot;" />
     <ItemGroup>
-       <Compile Include="$(SolutionDir)\Antidupl.NET.Core\External.cs" />
+      <Compile Include="$(SolutionDir)\Antidupl.NET.Core\External.cs" />
     </ItemGroup>
   </Target>
 </Project>
