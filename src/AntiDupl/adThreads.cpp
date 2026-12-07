@@ -27,150 +27,142 @@
 
 namespace ad
 {
-	//-------------------------------------------------------------------------
-	unsigned __stdcall TThread::Task(void *pThis)
-	{
-		TThread *pThread = (TThread*)pThis;
-		switch(pThread->m_type)
-		{
-		case TASK:
-			pThread->m_pTask->Work();
-			break;
-		case FUNCTION:
-			pThread->m_pFunction(pThread->m_pData);
-			break;
-		case METHOD:
-			(pThread->m_pObject->*pThread->m_pMethod)();
-			break;
-		}
-		return 0;
-	}
+    //-------------------------------------------------------------------------
+    unsigned __stdcall TThread::Task(void *pThis)
+    {
+        TThread *pThread = (TThread*)pThis;
+        if (pThread == NULL)
+            return 1;
 
-	void TThread::CreateThread()
-	{
-		m_handle = (HANDLE)_beginthreadex(NULL, 0, TThread::Task, this, CREATE_SUSPENDED, &m_id);
-	}
+        try
+        {
+            switch (pThread->m_type)
+            {
+            case TASK:
+                if (pThread->m_pTask != NULL)
+                    pThread->m_pTask->Work();
+                break;
+            case FUNCTION:
+                if (pThread->m_pFunction != NULL)
+                    pThread->m_pFunction(pThread->m_pData);
+                break;
+            case METHOD:
+                if (pThread->m_pObject != NULL && pThread->m_pMethod != NULL)
+                    (pThread->m_pObject->*pThread->m_pMethod)();
+                break;
+            }
+        }
+        catch (...)
+        {
+            if (pThread->m_type == TASK && pThread->m_pTask != NULL && pThread->m_pTask->Status() != NULL)
+                pThread->m_pTask->Status()->Stop();
+            return 1;
+        }
 
-	TThread::TThread(TTask *pTask)
-		:m_type(TASK), m_pTask(pTask)
-	{
-		CreateThread();
-	}
+        return 0;
+    }
 
-	TThread::TThread(void (*pFunction)(void*), void *pData)
-		:m_type(FUNCTION),
-		m_pFunction(pFunction),
-		m_pData(pData)
-	{
-		CreateThread();
-	}
+    void TThread::CreateThread()
+    {
+        m_id = 0;
+        m_handle = (HANDLE)_beginthreadex(NULL, 0, TThread::Task, this, CREATE_SUSPENDED, &m_id);
+        if (m_handle == NULL)
+            m_id = 0;
+    }
 
-	TThread::~TThread()
-	{
-		if(m_handle)
-		{
-			if(Active())
-				Terminate();
-			CloseHandle(m_handle);
-		}
-	}
+    TThread::TThread(TTask *pTask)
+        : m_id(0),
+          m_handle(NULL),
+          m_type(TASK),
+          m_pTask(pTask),
+          m_pFunction(NULL),
+          m_pData(NULL),
+          m_pObject(NULL),
+          m_pMethod(NULL)
+    {
+        CreateThread();
+    }
 
-	bool TThread::Resume()
-	{
-		if(m_handle)
-		{
-			DWORD oldSuspendCount = ResumeThread(m_handle);
-			if(oldSuspendCount != -1)
-				return true;
-			else
-				return false;
-		}
-		else
-			return false;
-	}
+    TThread::TThread(void (*pFunction)(void*), void *pData)
+        : m_id(0),
+          m_handle(NULL),
+          m_type(FUNCTION),
+          m_pTask(NULL),
+          m_pFunction(pFunction),
+          m_pData(pData),
+          m_pObject(NULL),
+          m_pMethod(NULL)
+    {
+        CreateThread();
+    }
 
-	bool TThread::Suspend()
-	{
-		if(m_handle)
-		{
-			DWORD oldSuspendCount = SuspendThread(m_handle);
-			if(oldSuspendCount != -1)
-				return true;
-			else
-				return false;
-		}
-		else
-			return false;
-	}
+    TThread::~TThread()
+    {
+        if (m_handle != NULL)
+        {
+            if (Active())
+                Terminate(1, INFINITE);
 
-	bool TThread::Terminate(unsigned int exitCode, unsigned int waitTime)
-	{
-		if(m_handle)
-		{
-			if(m_type == TASK && m_pTask && m_pTask->Status())
-				m_pTask->Status()->Stop();
+            // A thread must finish before its TThread object or task data can be destroyed.
+            // Waiting is deliberately preferred over force-termination APIs, which can
+            // leave locks held and heap/CRT state corrupted.
+            WaitForSingleObject(m_handle, INFINITE);
+            CloseHandle(m_handle);
+            m_handle = NULL;
+        }
+    }
 
-			DWORD waitResult = WaitForSingleObject(m_handle, (DWORD)waitTime);
-			switch (waitResult) 
-			{
-			case WAIT_OBJECT_0:
-				return true;
-			case WAIT_TIMEOUT: 
-			case WAIT_ABANDONED:
-				{
-					BOOL result = TerminateThread(m_handle, (DWORD)exitCode);
-					if(result == TRUE)
-						return true;
-					else
-						return false;
-				}
-			default:
-				return false;
-			}
-		}
-		else
-			return false;
-	}
+    bool TThread::Resume()
+    {
+        if (m_handle == NULL)
+            return false;
+        return ResumeThread(m_handle) != (DWORD)-1;
+    }
 
-	bool TThread::Active() const
-	{
-		if(m_handle)
-		{
-			DWORD exitCode;
-			BOOL result;
-			result = GetExitCodeThread(m_handle, &exitCode);
-			if(result == TRUE && exitCode == STILL_ACTIVE)
-				return true;
-			else
-				return false;
-		}
-		else
-			return false;
-	}
+    bool TThread::Suspend()
+    {
+        if (m_handle == NULL)
+            return false;
+        return SuspendThread(m_handle) != (DWORD)-1;
+    }
 
-	bool TThread::SetPriority(int priority)
-	{
-		if(m_handle)
-		{
-			BOOL result;
-			result = SetThreadPriority(m_handle, priority);
-			if(result == TRUE)
-				return true;
-			else
-				return false;
-		}
-		else
-			return false;
-	}
+    bool TThread::Terminate(unsigned int exitCode, unsigned int waitTime)
+    {
+        (void)exitCode; // Retained for source compatibility; cooperative shutdown preserves the thread's exit path.
+        if (m_handle == NULL)
+            return false;
 
-	void TThread::Exit(unsigned int exitCode)
-	{
-		_endthreadex(exitCode);
-	}
+        if (m_type == TASK && m_pTask != NULL && m_pTask->Status() != NULL)
+            m_pTask->Status()->Stop();
 
-	unsigned int TThread::CurrentId()
-	{
-		return ::GetCurrentThreadId();
-	}
-	//-------------------------------------------------------------------------
+        DWORD waitResult = WaitForSingleObject(m_handle, (DWORD)waitTime);
+        return waitResult == WAIT_OBJECT_0;
+    }
+
+    bool TThread::Active() const
+    {
+        if (m_handle == NULL)
+            return false;
+
+        DWORD exitCode = 0;
+        if (!GetExitCodeThread(m_handle, &exitCode))
+            return false;
+        return exitCode == STILL_ACTIVE;
+    }
+
+    bool TThread::SetPriority(int priority)
+    {
+        return m_handle != NULL && SetThreadPriority(m_handle, priority) != FALSE;
+    }
+
+    void TThread::Exit(unsigned int exitCode)
+    {
+        _endthreadex(exitCode);
+    }
+
+    unsigned int TThread::CurrentId()
+    {
+        return ::GetCurrentThreadId();
+    }
+    //-------------------------------------------------------------------------
 }

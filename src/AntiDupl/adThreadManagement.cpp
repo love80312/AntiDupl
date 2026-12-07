@@ -241,6 +241,15 @@ namespace ad
         else
             threadCount = m_pOptions->advanced.compareThreadCount;
 
+        // Compare workers allocate decoder/comparison buffers as well. Clamp user-configured
+        // values so a stale or edited option cannot start hundreds of memory-heavy threads.
+        const size_t processorCount = GetProcessorCount();
+        const size_t safeThreadLimit = processorCount == 0 ? 1 : (processorCount < 4 ? processorCount : 4);
+        if (threadCount == 0)
+            threadCount = 1;
+        if (threadCount > safeThreadLimit)
+            threadCount = safeThreadLimit;
+
         m_pThreads = new TThreads(threadCount);
         m_pEngine->Status()->SetThreadCount(AD_THREAD_TYPE_COMPARE, threadCount);
 

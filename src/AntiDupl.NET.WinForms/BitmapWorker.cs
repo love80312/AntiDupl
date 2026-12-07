@@ -10,17 +10,20 @@ namespace AntiDupl.NET.WinForms
 {
     public static class BitmapWorker
     {
-        // Thumbnail images should remain small. This hard ceiling prevents a
-        // malformed or misconfigured thumbnail size from exhausting process memory.
-        private const long MaxThumbnailBytes = 256L * 1024L * 1024L;
+        // A thumbnail is intentionally much smaller than a full-resolution source image.
+        // 64 MiB at 32 bpp is a maximum of 16 megapixels per thumbnail.
+        private const long MaxThumbnailBytes = 64L * 1024L * 1024L;
+        private const int MaxThumbnailDimension = 32768;
 
         public static Bitmap LoadBitmap(CoreLib coreLib, int width, int height, string path)
         {
-            if (coreLib == null || string.IsNullOrEmpty(path) || width <= 0 || height <= 0)
+            if (coreLib == null || string.IsNullOrEmpty(path) || width <= 0 || height <= 0 ||
+                width > MaxThumbnailDimension || height > MaxThumbnailDimension)
                 return null;
 
-            // Divide before multiplying so the byte-count check cannot overflow.
-            if ((long)width > MaxThumbnailBytes / 4L / height)
+            // Use 64-bit arithmetic before allocating the GDI+ bitmap.
+            long pixelCount = (long)width * (long)height;
+            if (pixelCount <= 0 || pixelCount > MaxThumbnailBytes / 4L)
                 return null;
 
             Bitmap bitmap = null;
@@ -33,20 +36,23 @@ namespace AntiDupl.NET.WinForms
                 bitmapData = bitmap.LockBits(
                     new Rectangle(0, 0, width, height),
                     ImageLockMode.WriteOnly,
-                    PixelFormat.Format32bppArgb,
-                    new BitmapData());
+                    PixelFormat.Format32bppArgb);
 
                 if (bitmapData != null && bitmapData.Scan0 != IntPtr.Zero &&
-                    bitmapData.Width > 0 && bitmapData.Height > 0 && bitmapData.Stride != 0)
+                    bitmapData.Width == width && bitmapData.Height == height && bitmapData.Stride != 0)
                 {
-                    AdBitmap[] nativeBitmap = new AdBitmap[1];
-                    nativeBitmap[0].width = (uint)bitmapData.Width;
-                    nativeBitmap[0].height = (uint)bitmapData.Height;
-                    nativeBitmap[0].stride = bitmapData.Stride;
-                    nativeBitmap[0].format = PixelFormatType.Argb32;
-                    nativeBitmap[0].data = bitmapData.Scan0;
+                    long absoluteStride = Math.Abs((long)bitmapData.Stride);
+                    if (absoluteStride >= (long)width * 4L && absoluteStride * height <= MaxThumbnailBytes)
+                    {
+                        AdBitmap[] nativeBitmap = new AdBitmap[1];
+                        nativeBitmap[0].width = (uint)bitmapData.Width;
+                        nativeBitmap[0].height = (uint)bitmapData.Height;
+                        nativeBitmap[0].stride = bitmapData.Stride;
+                        nativeBitmap[0].format = PixelFormatType.Argb32;
+                        nativeBitmap[0].data = bitmapData.Scan0;
 
-                    loaded = coreLib.LoadBitmap(path, nativeBitmap) == Error.Ok;
+                        loaded = coreLib.LoadBitmap(path, nativeBitmap) == Error.Ok;
+                    }
                 }
             }
             catch (Exception)
@@ -85,10 +91,7 @@ namespace AntiDupl.NET.WinForms
 
         public static Bitmap LoadBitmap(CoreLib coreLib, CoreImageInfo imageInfo)
         {
-            if (imageInfo == null)
-                return null;
-
-            if (imageInfo.width > int.MaxValue || imageInfo.height > int.MaxValue)
+            if (imageInfo == null || imageInfo.width > int.MaxValue || imageInfo.height > int.MaxValue)
                 return null;
 
             return LoadBitmap(

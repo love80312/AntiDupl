@@ -1,4 +1,4 @@
-﻿﻿/*
+﻿/*
 * AntiDupl.NET Program (http://ermig1979.github.io/AntiDupl).
 *
 * Copyright (c) 2002-2018 Yermalayeu Ihar.
@@ -23,11 +23,11 @@
 */
 using System;
 using System.Collections.Generic;
-using System.Text;
-using System.Windows.Forms;
 using System.Drawing;
 using System.IO;
 using System.ComponentModel;
+using System.Threading;
+using System.Windows.Forms;
 
 using AntiDupl.NET.Core;
 using AntiDupl.NET.Core.Original;
@@ -36,17 +36,23 @@ namespace AntiDupl.NET.WinForms
 {
     /// <summary>
     /// Панель одного изображения и информации о нем, checkbox.
+    /// Each Thumbnail bitmap assigned to this control is owned and disposed here.
     /// </summary>
     public class ThumbnailPanel : RaisedPanel
     {
         private const int IBW = 1;
         private const int EBW = 2;
 
-        private CoreLib m_core;
-        private CoreGroup m_group;
-        private int m_index;
-        private AntiDupl.NET.WinForms.Options m_options;
-        private ThumbnailGroupPanel m_thumbnailGroupPanel;
+        private readonly CoreLib m_core;
+        private readonly CoreGroup m_group;
+        private readonly int m_index;
+        private readonly AntiDupl.NET.WinForms.Options m_options;
+        private readonly ThumbnailGroupPanel m_thumbnailGroupPanel;
+        private readonly int m_ownerThreadId;
+        private readonly object m_thumbnailLock = new object();
+        private readonly HashSet<Bitmap> m_pendingThumbnails = new HashSet<Bitmap>();
+        private bool m_thumbnailDisposing;
+        private bool m_thumbnailLoadAttempted;
 
         private TableLayoutPanel m_mainLayout;
         private TableLayoutPanel m_controlLayout;
@@ -61,17 +67,16 @@ namespace AntiDupl.NET.WinForms
         [DesignerSerializationVisibility(DesignerSerializationVisibility.Hidden)]
         public Bitmap Thumbnail
         {
-            get { return (Bitmap)m_pictureBox.Image; }
-            set
+            get { return m_pictureBox == null ? null : (Bitmap)m_pictureBox.Image; }
+            set { SetThumbnail(value); }
+        }
+
+        public bool ThumbnailLoadAttempted
+        {
+            get
             {
-                if (InvokeRequired)
-                {
-                    BeginInvoke(new MethodInvoker(() => { m_pictureBox.Image = value; }));
-                }
-                else
-                {
-                    m_pictureBox.Image = value;
-                }
+                lock (m_thumbnailLock)
+                    return m_thumbnailLoadAttempted;
             }
         }
 
@@ -84,8 +89,115 @@ namespace AntiDupl.NET.WinForms
             m_group = group;
             m_index = index;
             m_thumbnailGroupPanel = thumbnailGroupPanel;
+            m_ownerThreadId = Thread.CurrentThread.ManagedThreadId;
             InitializeComponents();
             SetImageInfo();
+        }
+
+        private void SetThumbnail(Bitmap value)
+        {
+            lock (m_thumbnailLock)
+                m_thumbnailLoadAttempted = true;
+
+            if (Thread.CurrentThread.ManagedThreadId == m_ownerThreadId)
+            {
+                ApplyThumbnail(value);
+                return;
+            }
+
+            lock (m_thumbnailLock)
+            {
+                if (m_thumbnailDisposing || IsDisposed || Disposing || !IsHandleCreated)
+                {
+                    SafeDispose(value);
+                    return;
+                }
+
+                if (value != null)
+                    m_pendingThumbnails.Add(value);
+            }
+
+            try
+            {
+                BeginInvoke(new MethodInvoker(() => ApplyThumbnail(value)));
+            }
+            catch (ObjectDisposedException)
+            {
+                RemovePendingAndDispose(value);
+            }
+            catch (InvalidOperationException)
+            {
+                RemovePendingAndDispose(value);
+            }
+        }
+
+        private void ApplyThumbnail(Bitmap value)
+        {
+            lock (m_thumbnailLock)
+            {
+                if (value != null)
+                    m_pendingThumbnails.Remove(value);
+
+                if (m_thumbnailDisposing || IsDisposed || Disposing || m_pictureBox == null || m_pictureBox.IsDisposed)
+                {
+                    SafeDispose(value);
+                    return;
+                }
+
+                Bitmap previous = m_pictureBox.Image as Bitmap;
+                if (object.ReferenceEquals(previous, value))
+                    return;
+
+                m_pictureBox.Image = value;
+                SafeDispose(previous);
+            }
+        }
+
+        private void RemovePendingAndDispose(Bitmap value)
+        {
+            lock (m_thumbnailLock)
+            {
+                if (value != null)
+                    m_pendingThumbnails.Remove(value);
+                SafeDispose(value);
+            }
+        }
+
+        private static void SafeDispose(Bitmap bitmap)
+        {
+            if (bitmap == null)
+                return;
+
+            try
+            {
+                bitmap.Dispose();
+            }
+            catch (ObjectDisposedException)
+            {
+            }
+        }
+
+        protected override void Dispose(bool disposing)
+        {
+            if (disposing)
+            {
+                lock (m_thumbnailLock)
+                {
+                    m_thumbnailDisposing = true;
+                    foreach (Bitmap pending in m_pendingThumbnails)
+                        SafeDispose(pending);
+                    m_pendingThumbnails.Clear();
+
+                    if (m_pictureBox != null)
+                    {
+                        Bitmap current = m_pictureBox.Image as Bitmap;
+                        m_pictureBox.Image = null;
+                        SafeDispose(current);
+                    }
+                }
+            }
+
+            base.Dispose(disposing);
         }
 
         private void InitializeComponents()
@@ -179,7 +291,7 @@ namespace AntiDupl.NET.WinForms
             m_fileNameLabel.Text = Path.GetFileNameWithoutExtension(info.path);
 
             bool[] selected = m_core.GetSelection(m_group.id, (uint)m_index, 1);
-            m_checkBox.Checked = selected[0];
+            m_checkBox.Checked = selected != null && selected.Length > 0 && selected[0];
         }
 
         private void OnCheckBoxClick(object sender, EventArgs e)

@@ -23,10 +23,9 @@
 */
 using System;
 using System.Collections.Generic;
-using System.Text;
-using System.Windows.Forms;
 using System.Drawing;
 using System.Threading;
+using System.Windows.Forms;
 
 using AntiDupl.NET.Core;
 
@@ -50,6 +49,7 @@ namespace AntiDupl.NET.WinForms
         private ThumbnailGroupPanel[] m_thumbnailGroupPanels;
         private bool m_changeControls = true;
         private DateTime m_lastUpdate = DateTime.Now;
+        private bool m_disposing;
 
         public delegate void CurrentThumbnailChangedHandler(CoreGroup group, int index);
         public event CurrentThumbnailChangedHandler OnCurrentThumbnailChanged;
@@ -70,7 +70,6 @@ namespace AntiDupl.NET.WinForms
             AutoScroll = true;
             DoubleBuffered = true;
             BackColor = Color.Transparent;
-
             MouseEnter += new EventHandler(OnMouseEnter);
         }
 
@@ -80,18 +79,44 @@ namespace AntiDupl.NET.WinForms
             GetGroups();
             UpdateControls();
             UpdateThumbnailsStart();
-            //if (OnUpdateResults != null)
-            //    OnUpdateResults();
             Invalidate();
         }
 
         public void ClearGroups()
         {
             UpdateThumbnailsStop();
-            m_thumbnailStorage.Clear();
+            DisposeGroupPanels();
+            if (m_thumbnailStorage != null)
+                m_thumbnailStorage.Clear();
             m_groups = new CoreGroup[0];
             m_maxGroupIndex = -1;
-            Controls.Clear();
+            AutoScrollMinSize = Size.Empty;
+        }
+
+        private void DisposeGroupPanels()
+        {
+            if (m_thumbnailGroupPanels != null)
+            {
+                for (int i = 0; i < m_thumbnailGroupPanels.Length; ++i)
+                {
+                    ThumbnailGroupPanel panel = m_thumbnailGroupPanels[i];
+                    m_thumbnailGroupPanels[i] = null;
+                    if (panel != null)
+                    {
+                        Controls.Remove(panel);
+                        panel.Dispose();
+                    }
+                }
+                m_thumbnailGroupPanels = null;
+            }
+
+            // Also dispose any child control that was added before the array was initialized.
+            while (Controls.Count > 0)
+            {
+                Control control = Controls[0];
+                Controls.RemoveAt(0);
+                control.Dispose();
+            }
         }
 
         /// <summary>
@@ -106,8 +131,9 @@ namespace AntiDupl.NET.WinForms
                 m_maxGroupIndex = -1;
                 return;
             }
+
             m_groups = m_core.GetGroup(0, groupSize);
-            // Находим размер самой большой группы.
+            m_maxGroupIndex = 0;
             int groupSizeMax = 0;
             for (int i = 0; i < m_groups.Length; ++i)
             {
@@ -120,280 +146,306 @@ namespace AntiDupl.NET.WinForms
         }
 
         /// <summary>
-        /// Устанавливаем размеры таблицы
+        /// Устанавливаем размеры таблицы.
         /// </summary>
         private void UpdateControls()
         {
             SuspendDrawing(this);
-            Controls.Clear();
-
-            int width = Padding.Horizontal;
-            int height = Padding.Vertical;
-            
-            if (m_groups.Length > 0)
+            try
             {
-                //Создаем массив панелей с группами дубликатов
-                m_thumbnailGroupPanels = new ThumbnailGroupPanel[m_groups.Length];
+                DisposeGroupPanels();
+                int width = Padding.Horizontal;
+                int height = Padding.Vertical;
 
-                //Добавляем пустые первую, самую большую и последнию панель с группами дубликатов
-                AddGroupPanel(0);
-
-                if (m_groups.Length > 1)
+                if (m_groups != null && m_groups.Length > 0)
                 {
-                    AddGroupPanel(m_groups.Length - 1);
+                    m_thumbnailGroupPanels = new ThumbnailGroupPanel[m_groups.Length];
+                    AddGroupPanel(0);
+
+                    if (m_groups.Length > 1)
+                        AddGroupPanel(m_groups.Length - 1);
+
+                    if (m_maxGroupIndex != 0 && m_maxGroupIndex != m_groups.Length - 1)
+                        AddGroupPanel(m_maxGroupIndex);
+
+                    ThumbnailGroupPanel maxPanel = m_thumbnailGroupPanels[m_maxGroupIndex];
+                    height += (maxPanel.Height + maxPanel.Margin.Vertical) * m_groups.Length;
+                    width += maxPanel.Width + maxPanel.Margin.Horizontal;
                 }
 
-                if (m_maxGroupIndex != 0 && m_maxGroupIndex != m_groups.Length - 1)
-                {
-                    AddGroupPanel(m_maxGroupIndex);
-                }
-
-                // Изменяем размеры таблицы в соотвествии с размерами самой большой группы
-                ThumbnailGroupPanel maxPanel = m_thumbnailGroupPanels[m_maxGroupIndex];
-                height += (maxPanel.Height + maxPanel.Margin.Vertical) * m_groups.Length;
-                width += maxPanel.Width + maxPanel.Margin.Horizontal;
+                AutoScrollMinSize = new Size(width, height);
+                RefreshVisibleThumbnails();
             }
-            AutoScrollMinSize = new Size(width, height);
-            ResumeDrawing(this);
+            finally
+            {
+                ResumeDrawing(this);
+            }
         }
 
         /// <summary>
         /// Это первая или последняя группа.
         /// </summary>
-        /// <param name="index"></param>
-        /// <returns></returns>
         private bool IsSpecial(int index)
         {
-            return (index == 0 || index == m_groups.Length - 1 || index == m_maxGroupIndex);
+            return m_groups != null && m_groups.Length > 0 &&
+                (index == 0 || index == m_groups.Length - 1 || index == m_maxGroupIndex);
         }
 
         private int GetVisibleGroupIndexMin()
         {
             int height = m_thumbnailGroupPanels[0].Height + m_thumbnailGroupPanels[0].Margin.Vertical;
+            if (height <= 0)
+                return 0;
             int index = (int)Math.Floor((-AutoScrollPosition.Y - Padding.Top) / (double)height);
-            return Math.Max(0, index);// - 1000);
+            return Math.Max(0, index);
         }
 
         private int GetVisibleGroupIndexMax()
         {
             int height = m_thumbnailGroupPanels[0].Height + m_thumbnailGroupPanels[0].Margin.Vertical;
+            if (height <= 0)
+                return 0;
             int index = (int)Math.Ceiling((ClientSize.Height - AutoScrollPosition.Y - Padding.Top) / (double)height);
-            return Math.Min(m_groups.Length - 1, index);// + 1000);
+            // The method returns an exclusive upper bound for the visible range.
+            return Math.Min(m_groups.Length, index);
         }
 
         /// <summary>
-        /// Создаем и добавляем в хранилише m_thumbnailGroupPanels ThumbnailGroupPanel - панель с дубликатами
+        /// Создаем и добавляем панель с группой изображений.
         /// </summary>
-        /// <param name="index"></param>
         private void AddGroupPanel(int index)
         {
-            // Если хранилище еще не содержит панелей групп
-            if (m_thumbnailGroupPanels[index] == null)
-            {
+            if (m_thumbnailGroupPanels == null || index < 0 || index >= m_thumbnailGroupPanels.Length ||
+                m_thumbnailGroupPanels[index] != null || m_groups == null)
+                return;
 
-                ThumbnailGroupPanel groupPanel = new ThumbnailGroupPanel(m_core, m_options, m_groups[index], this);
-                groupPanel.Location = new Point(
-                    Padding.Left + groupPanel.Margin.Left + AutoScrollPosition.X,
-                    Padding.Top + groupPanel.Margin.Top + AutoScrollPosition.Y + (groupPanel.Height + groupPanel.Margin.Vertical) * index);
+            ThumbnailGroupPanel groupPanel = new ThumbnailGroupPanel(m_core, m_options, m_groups[index], this);
+            groupPanel.Location = new Point(
+                Padding.Left + groupPanel.Margin.Left + AutoScrollPosition.X,
+                Padding.Top + groupPanel.Margin.Top + AutoScrollPosition.Y + (groupPanel.Height + groupPanel.Margin.Vertical) * index);
 
-                ThumbnailPanel[] thumbnailPanels = groupPanel.ThumbnailPanels;
-                for (int i = 0; i < thumbnailPanels.Length; ++i)
-                {
-                    if (m_thumbnailStorage.Exists(thumbnailPanels[i].ImageInfo))
-                    {
-                        thumbnailPanels[i].Thumbnail = m_thumbnailStorage.Get(thumbnailPanels[i].ImageInfo);
-                    }
-                }
-                m_thumbnailGroupPanels[index] = groupPanel;
-                Controls.Add(groupPanel);
-                m_changeControls = true;
-                Console.Write("a");
-            }
+            // Group panels may be created off-screen for layout measurement.
+            // Thumbnails are loaded only when the group enters the visible range.
+            m_thumbnailGroupPanels[index] = groupPanel;
+            Controls.Add(groupPanel);
+            m_changeControls = true;
         }
 
         private void AddGroupPanels(int indexMin, int indexMax)
         {
+            if (m_thumbnailGroupPanels == null || m_groups == null)
+                return;
+
             List<Control> controls = new List<Control>();
             for (int i = indexMin; i < indexMax; ++i)
             {
-                if (m_thumbnailGroupPanels[i] == null)
-                {
+                if (i < 0 || i >= m_thumbnailGroupPanels.Length || m_thumbnailGroupPanels[i] != null)
+                    continue;
 
-                    ThumbnailGroupPanel groupPanel = new ThumbnailGroupPanel(m_core, m_options, m_groups[i], this);
-                    groupPanel.Location = new Point(
-                        Padding.Left + groupPanel.Margin.Left + AutoScrollPosition.X,
-                        Padding.Top + groupPanel.Margin.Top + AutoScrollPosition.Y + (groupPanel.Height + groupPanel.Margin.Vertical) * i);
+                ThumbnailGroupPanel groupPanel = new ThumbnailGroupPanel(m_core, m_options, m_groups[i], this);
+                groupPanel.Location = new Point(
+                    Padding.Left + groupPanel.Margin.Left + AutoScrollPosition.X,
+                    Padding.Top + groupPanel.Margin.Top + AutoScrollPosition.Y + (groupPanel.Height + groupPanel.Margin.Vertical) * i);
 
-                    ThumbnailPanel[] thumbnailPanels = groupPanel.ThumbnailPanels;
-                    for (int j = 0; j < thumbnailPanels.Length; ++j)
-                    {
-                        if (m_thumbnailStorage.Exists(thumbnailPanels[j].ImageInfo))
-                        {
-                            thumbnailPanels[j].Thumbnail = m_thumbnailStorage.Get(thumbnailPanels[j].ImageInfo);
-                        }
-                    }
-
-                    //groupPanel.Visible = false;
-
-                    controls.Add(groupPanel);
-
-                    m_thumbnailGroupPanels[i] = groupPanel;
-
-                }
+                controls.Add(groupPanel);
+                m_thumbnailGroupPanels[i] = groupPanel;
             }
 
             if (controls.Count > 0)
-            {
                 Controls.AddRange(controls.ToArray());
-            }
         }
 
         /// <summary>
-        /// Удаляем из элементов управления и хранилиша m_thumbnailGroupPanels группу панелей.
+        /// Удаляем и освобождаем невидимую панель группы.
         /// </summary>
-        /// <param name="index"></param>
         private void RemoveGroupPanel(int index)
         {
-            if (index > 0 && m_thumbnailGroupPanels[index] != null && !IsSpecial(index))
-            {
-                Controls.Remove(m_thumbnailGroupPanels[index]);
-                m_thumbnailGroupPanels[index] = null;
-                m_changeControls = true;
-            }
+            if (m_thumbnailGroupPanels == null || index < 0 || index >= m_thumbnailGroupPanels.Length ||
+                m_thumbnailGroupPanels[index] == null || IsSpecial(index))
+                return;
+
+            ThumbnailGroupPanel panel = m_thumbnailGroupPanels[index];
+            m_thumbnailGroupPanels[index] = null;
+            Controls.Remove(panel);
+            panel.Dispose();
+            m_changeControls = true;
         }
 
         private void UpdateVisiblePanels()
         {
-            if (m_thumbnailGroupPanels != null && m_thumbnailGroupPanels.Length > 0 && m_thumbnailGroupPanels[0] != null)
-            {
-                int minIndex = GetVisibleGroupIndexMin();
-                int maxIndex = GetVisibleGroupIndexMax();
+            if (m_thumbnailGroupPanels == null || m_thumbnailGroupPanels.Length == 0 || m_thumbnailGroupPanels[0] == null)
+                return;
 
-                SuspendLayout();
-                //Visible = false;
+            int minIndex = GetVisibleGroupIndexMin();
+            int maxIndex = GetVisibleGroupIndexMax();
+
+            SuspendLayout();
+            try
+            {
                 for (int i = 0; i < minIndex; ++i)
-                {
                     RemoveGroupPanel(i);
-                }
                 for (int i = minIndex; i < maxIndex; ++i)
                 {
                     AddGroupPanel(i);
-                    //Application.DoEvents();
+                    RefreshGroupThumbnails(i);
                 }
                 for (int i = maxIndex; i < m_thumbnailGroupPanels.Length; ++i)
-                {
                     RemoveGroupPanel(i);
-                }
-                PerformLayout();
-                //Visible = true;
+            }
+            finally
+            {
+                ResumeLayout(true);
             }
         }
 
         protected override void OnPaint(PaintEventArgs e)
         {
             if ((DateTime.Now - m_lastUpdate).TotalMilliseconds < 10)
-            {
                 return;
-            }
+
             m_lastUpdate = DateTime.Now;
-
-            //for (int i = 0; i < Controls.Count; ++i)
-            //    SuspendDrawing(Controls[i]);
-
             m_changeControls = false;
-            DateTime t = DateTime.Now;
             UpdateVisiblePanels();
-            TimeSpan updateTime = DateTime.Now - t;
-            Console.WriteLine("ut = {0}; at = {1}.", updateTime.TotalMilliseconds.ToString(), t.Millisecond);
-
-            //for (int i = 0; i < Controls.Count; ++i)
-            //{
-            //    ResumeDrawing(Controls[i]);
-            //    Controls[i].Update();
-            //}
-
-            //ControlPaint.
-
-            //base.OnPaint(e);
-            //for (int i = 0; i < Controls.Count; ++i)
-            //{
-            //    //ResumeDrawing(Controls[i]);
-            //    Rectangle rect = new Rectangle(Controls[i].Location, Controls[i].Size);// .RectangleToClient();// .ClientRectangle;
-            //    rect.Offset(AutoScrollPosition.X, AutoScrollPosition.Y);
-            //    ControlPaint.DrawBorder3D(e.Graphics, rect, Border3DStyle.Raised, Border3DSide.All);
-            //}
-
 
             if (m_changeControls)
-            {
                 Invalidate();
-            }
             else
                 base.OnPaint(e);
         }
 
         protected override void OnScroll(ScrollEventArgs se)
         {
-            //UpdateVisiblePanels();
             base.OnScroll(se);
         }
 
         protected override void OnResize(EventArgs eventargs)
         {
-            //UpdateVisiblePanels();
             base.OnResize(eventargs);
         }
 
         protected override void OnMouseWheel(MouseEventArgs e)
         {
-            //UpdateVisiblePanels();
             base.OnMouseWheel(e);
         }
 
         public void UpdateThumbnailsStart()
         {
+            if (m_disposing || m_groups == null || m_groups.Length == 0)
+                return;
+
+            UpdateThumbnailsStop();
             m_abortUpdateThumbnailsThread = false;
             m_updateThumbnailsThread = new Thread(UpdateThumbnailsThread);
+            m_updateThumbnailsThread.IsBackground = true;
+            m_updateThumbnailsThread.Name = "AntiDupl thumbnail loader";
             m_updateThumbnailsThread.Start();
         }
 
         public void UpdateThumbnailsStop()
         {
             m_abortUpdateThumbnailsThread = true;
-            if (m_updateThumbnailsThread != null)
+            Thread worker = m_updateThumbnailsThread;
+            if (worker != null)
             {
-                m_updateThumbnailsThread.Join();
+                if (worker != Thread.CurrentThread)
+                {
+                    try
+                    {
+                        worker.Join();
+                    }
+                    catch (ThreadStateException)
+                    {
+                    }
+                }
+                m_updateThumbnailsThread = null;
             }
         }
 
         /// <summary>
-        /// Заполняем хранилище изображений из групп. Запускается в отдельном потоке.
+        /// Decode and warm the bounded cache on a worker thread. Controls are only
+        /// inspected or changed on the UI thread after the warm-up completes.
         /// </summary>
         private void UpdateThumbnailsThread()
         {
-            for (int i = 0; i < m_groups.Length; ++i)
+            CoreGroup[] groups = m_groups;
+            if (groups == null)
+                return;
+
+            for (int i = 0; i < groups.Length; ++i)
             {
-                CoreImageInfo[] images = m_groups[i].images;
+                CoreImageInfo[] images = groups[i].images;
                 for (int j = 0; j < images.Length; ++j)
                 {
-                    m_thumbnailStorage.Get(images[j]);
                     if (m_abortUpdateThumbnailsThread)
                         return;
+                    m_thumbnailStorage.Warm(images[j]);
                 }
 
-                ThumbnailGroupPanel groupPanel = m_thumbnailGroupPanels[i];
-                if(groupPanel != null)
+            }
+
+            if (!m_abortUpdateThumbnailsThread && !m_disposing && IsHandleCreated && !IsDisposed)
+            {
+                try
                 {
-                    ThumbnailPanel[] thumbnailPanels = groupPanel.ThumbnailPanels;
-                    for (int j = 0; j < thumbnailPanels.Length; ++j)
-                    {
-                        if (m_thumbnailStorage.Exists(thumbnailPanels[j].ImageInfo))
-                        {
-                            thumbnailPanels[j].Thumbnail = m_thumbnailStorage.Get(thumbnailPanels[j].ImageInfo);
-                        }
-                    }
+                    BeginInvoke(new MethodInvoker(RefreshVisibleThumbnails));
+                }
+                catch (ObjectDisposedException)
+                {
+                }
+                catch (InvalidOperationException)
+                {
                 }
             }
+        }
+
+        private void RefreshGroupThumbnails(int groupIndex)
+        {
+            if (m_disposing || IsDisposed || m_thumbnailGroupPanels == null ||
+                groupIndex < 0 || groupIndex >= m_thumbnailGroupPanels.Length || m_thumbnailStorage == null)
+                return;
+
+            ThumbnailGroupPanel groupPanel = m_thumbnailGroupPanels[groupIndex];
+            if (groupPanel == null || groupPanel.IsDisposed)
+                return;
+
+            ThumbnailPanel[] thumbnailPanels = groupPanel.ThumbnailPanels;
+            for (int j = 0; j < thumbnailPanels.Length; ++j)
+            {
+                if (m_disposing || IsDisposed)
+                    return;
+                ThumbnailPanel thumbnailPanel = thumbnailPanels[j];
+                if (!thumbnailPanel.ThumbnailLoadAttempted)
+                    thumbnailPanel.Thumbnail = m_thumbnailStorage.Get(thumbnailPanel.ImageInfo);
+            }
+        }
+
+        private void RefreshVisibleThumbnails()
+        {
+            if (m_disposing || IsDisposed || m_thumbnailGroupPanels == null ||
+                m_thumbnailGroupPanels.Length == 0 || m_thumbnailGroupPanels[0] == null)
+                return;
+
+            int minIndex = GetVisibleGroupIndexMin();
+            int maxIndex = GetVisibleGroupIndexMax();
+            for (int i = minIndex; i < maxIndex; ++i)
+                RefreshGroupThumbnails(i);
+        }
+
+        protected override void Dispose(bool disposing)
+        {
+            if (disposing && !m_disposing)
+            {
+                m_disposing = true;
+                UpdateThumbnailsStop();
+                DisposeGroupPanels();
+                if (m_thumbnailStorage != null)
+                {
+                    m_thumbnailStorage.Dispose();
+                    m_thumbnailStorage = null;
+                }
+            }
+
+            base.Dispose(disposing);
         }
 
         private void OnMouseEnter(object sender, EventArgs e)
@@ -405,23 +457,25 @@ namespace AntiDupl.NET.WinForms
 
         public static void SuspendDrawing(Control control)
         {
-            Message msgSuspendUpdate = Message.Create(control.Handle, WM_SETREDRAW, IntPtr.Zero,
-                IntPtr.Zero);
+            if (control == null || control.IsDisposed || !control.IsHandleCreated)
+                return;
 
+            Message msgSuspendUpdate = Message.Create(control.Handle, WM_SETREDRAW, IntPtr.Zero, IntPtr.Zero);
             NativeWindow window = NativeWindow.FromHandle(control.Handle);
-            window.DefWndProc(ref msgSuspendUpdate);
+            if (window != null)
+                window.DefWndProc(ref msgSuspendUpdate);
         }
 
         public static void ResumeDrawing(Control control)
         {
-            // Create a C "true" boolean as an IntPtr
+            if (control == null || control.IsDisposed || !control.IsHandleCreated)
+                return;
+
             IntPtr wparam = new IntPtr(1);
-            Message msgResumeUpdate = Message.Create(control.Handle, WM_SETREDRAW, wparam,
-                IntPtr.Zero);
-
+            Message msgResumeUpdate = Message.Create(control.Handle, WM_SETREDRAW, wparam, IntPtr.Zero);
             NativeWindow window = NativeWindow.FromHandle(control.Handle);
-            window.DefWndProc(ref msgResumeUpdate);
-
+            if (window != null)
+                window.DefWndProc(ref msgResumeUpdate);
             control.Invalidate();
         }
 
@@ -433,7 +487,7 @@ namespace AntiDupl.NET.WinForms
 
         public bool Rename(CoreGroup group, int index, string newFileName)
         {
-            if(m_core.Rename(group.id, index, newFileName))
+            if (m_core.Rename(group.id, index, newFileName))
             {
                 UpdateGroups();
                 return true;
