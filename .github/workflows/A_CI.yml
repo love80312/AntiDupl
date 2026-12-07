@@ -15,7 +15,7 @@ concurrency:
 
 env:
   VCPKG_DEFAULT_TRIPLET: x64-windows-static
-  VCPKG_GIT_COMMIT_ID: 3b9d086009cc1c2256e9c28ad44a00036fbd9b26
+  VCPKG_GIT_COMMIT_ID: dc08455850e5c2ad9f78206872d4d6ddd668c4a6
   VCPKG_BINARY_SOURCES: 'clear;files,${{ github.workspace }}/.vcpkg-cache,readwrite'
 
 jobs:
@@ -25,6 +25,68 @@ jobs:
     steps:
       - name: Checkout
         uses: actions/checkout@v7
+
+      - name: Validate localization XML and algorithm descriptions
+        shell: pwsh
+        run: |
+          $localizationDirectory = "data/resources/strings"
+          $localizationFiles = Get-ChildItem -LiteralPath $localizationDirectory -Filter "*.xml" -File
+
+          if ($localizationFiles.Count -eq 0) {
+            throw "No localization XML files were found in $localizationDirectory."
+          }
+
+          foreach ($file in $localizationFiles) {
+            try {
+              [xml]$document = Get-Content -LiteralPath $file.FullName -Raw
+            }
+            catch {
+              throw "Invalid localization XML '$($file.FullName)': $($_.Exception.Message)"
+            }
+
+            if ($document.DocumentElement -eq $null -or $document.DocumentElement.Name -ne "Strings") {
+              throw "Localization XML '$($file.FullName)' must have one Strings root element."
+            }
+
+            $seenNames = @{}
+            foreach ($node in $document.DocumentElement.ChildNodes) {
+              if ($node.NodeType -ne [System.Xml.XmlNodeType]::Element) {
+                continue
+              }
+              if ($seenNames.ContainsKey($node.Name)) {
+                throw "Duplicate localization key '$($node.Name)' in '$($file.FullName)'."
+              }
+              $seenNames[$node.Name] = $true
+            }
+          }
+
+          $traditionalChinesePath = Join-Path $localizationDirectory "Traditional Chinese.xml"
+          [xml]$traditionalChinese = Get-Content -LiteralPath $traditionalChinesePath -Raw
+          $requiredStrings = @(
+            "CoreOptionsForm_AlgorithmComparingSquaredSumDescription",
+            "CoreOptionsForm_AlgorithmComparingSSIMDescription",
+            "CoreOptionsForm_AlgorithmComparingLocalColorDescription",
+            "CoreOptionsForm_AlgorithmComparingLabeledComboBox_BlockSSIM",
+            "CoreOptionsForm_AlgorithmComparingLabeledComboBox_Hybrid",
+            "CoreOptionsForm_AlgorithmComparingBlockSSIMDescription",
+            "CoreOptionsForm_AlgorithmComparingHybridDescription",
+            "CoreOptionsForm_AlgorithmComparingThresholdDescription",
+            "ColorModeMenuItem_EyeCareMenuItem_Text"
+          )
+
+          foreach ($name in $requiredStrings) {
+            if ($traditionalChinese.SelectSingleNode("/Strings/$name") -eq $null) {
+              throw "Traditional Chinese localization is missing required string '$name'."
+            }
+          }
+
+          Write-Host "Validated $($localizationFiles.Count) localization XML file(s) and all five algorithm descriptions."
+
+          $vcpkgManifest = Get-Content -LiteralPath "src/vcpkg.json" -Raw | ConvertFrom-Json
+          if ($vcpkgManifest.'builtin-baseline' -ne $env:VCPKG_GIT_COMMIT_ID) {
+            throw "The vcpkg manifest baseline does not match VCPKG_GIT_COMMIT_ID."
+          }
+          Write-Host "Validated matching vcpkg manifest and workflow baseline: $env:VCPKG_GIT_COMMIT_ID"
 
       - name: Read version
         id: version
@@ -121,8 +183,7 @@ jobs:
           path: .vcpkg-cache
           key: vcpkg-win2025-x64-static-${{ env.VCPKG_GIT_COMMIT_ID }}-${{ steps.cache-toolchain.outputs.msvc_version }}-${{ hashFiles('src/vcpkg.json', 'src/triplets/**') }}
           restore-keys: |
-            vcpkg-win2025-x64-static-${{ env.VCPKG_GIT_COMMIT_ID }}-
-            vcpkg-win2025-x64-static-
+            vcpkg-win2025-x64-static-${{ env.VCPKG_GIT_COMMIT_ID }}-${{ steps.cache-toolchain.outputs.msvc_version }}-
 
       # run-vcpkg v11 probes the checkout with `git submodule status <absolute path>`.
       # vcpkg is not a submodule in this repository, so Git prints a harmless but
