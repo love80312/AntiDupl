@@ -17,6 +17,7 @@
   ],
   "builtin-baseline": "dc08455850e5c2ad9f78206872d4d6ddd668c4a6",
   "vcpkg-configuration": {
+    "overlay-ports": [ "ports" ],
     "overlay-triplets": [ "triplets" ]
   }
 }
