@@ -5,7 +5,7 @@
   <OkButton_Text>確定</OkButton_Text>
   <CancelButton_Text>取消</CancelButton_Text>
   <StopButton_Text>停止</StopButton_Text>
-  <SetDefaultButton_Text>設為預設</SetDefaultButton_Text>
+  <SetDefaultButton_Text>設定回預設</SetDefaultButton_Text>
   <ErrorMessage_FileAlreadyExists>無法重新命名檔案，因為已存在同名檔案！</ErrorMessage_FileAlreadyExists>
   <WarningMessage_ChangeFileExtension>您確定要變更副檔名嗎？</WarningMessage_ChangeFileExtension>
   <AboutProgramPanel_CopyrightLabel0_Text>版權所有 (c) 2002-2023 Yermalayeu Ihar, </AboutProgramPanel_CopyrightLabel0_Text>
