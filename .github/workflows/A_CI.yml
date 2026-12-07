@@ -36,38 +36,81 @@ jobs:
             throw "No localization XML files were found in $localizationDirectory."
           }
 
+          # Use XmlReader directly instead of PowerShell's XML property adapter.
+          # The adapter can resolve .Name to the child <Name> element (for
+          # example, "Français") rather than XmlElement.Name ("Strings").
+          # LocalName is also safe when an XML document uses a namespace prefix.
+          $readerSettings = [System.Xml.XmlReaderSettings]::new()
+          $readerSettings.DtdProcessing = [System.Xml.DtdProcessing]::Prohibit
+          $readerSettings.XmlResolver = $null
+
+          $traditionalChineseRoot = $null
+
           foreach ($file in $localizationFiles) {
+            $document = [System.Xml.XmlDocument]::new()
+            $document.XmlResolver = $null
+            $reader = $null
+
             try {
-              [xml]$document = Get-Content -LiteralPath $file.FullName -Raw
+              $reader = [System.Xml.XmlReader]::Create($file.FullName, $readerSettings)
+              $document.Load($reader)
             }
             catch {
               throw "Invalid localization XML '$($file.FullName)': $($_.Exception.Message)"
             }
+            finally {
+              if ($null -ne $reader) {
+                $reader.Dispose()
+              }
+            }
 
-            if ($document.DocumentElement -eq $null -or $document.DocumentElement.Name -ne "Strings") {
+            $root = $document.DocumentElement
+            if ($null -eq $root -or $root.LocalName -cne "Strings") {
               throw "Localization XML '$($file.FullName)' must have one Strings root element."
             }
 
-            $seenNames = @{}
-            foreach ($node in $document.DocumentElement.ChildNodes) {
+            $seenNames = [System.Collections.Generic.HashSet[string]]::new([System.StringComparer]::Ordinal)
+            foreach ($node in $root.ChildNodes) {
               if ($node.NodeType -ne [System.Xml.XmlNodeType]::Element) {
                 continue
               }
-              if ($seenNames.ContainsKey($node.Name)) {
-                throw "Duplicate localization key '$($node.Name)' in '$($file.FullName)'."
+
+              $key = $node.LocalName
+              if ([string]::IsNullOrWhiteSpace($key)) {
+                throw "An empty localization key was found in '$($file.FullName)'."
               }
-              $seenNames[$node.Name] = $true
+              if (-not $seenNames.Add($key)) {
+                throw "Duplicate localization key '$key' in '$($file.FullName)'."
+              }
+            }
+
+            if ($file.Name -ceq "Traditional Chinese.xml") {
+              $traditionalChineseRoot = $root
             }
           }
 
-          $traditionalChinesePath = Join-Path $localizationDirectory "Traditional Chinese.xml"
-          [xml]$traditionalChinese = Get-Content -LiteralPath $traditionalChinesePath -Raw
+          if ($null -eq $traditionalChineseRoot) {
+            throw "Traditional Chinese.xml was not found in $localizationDirectory."
+          }
+
+          # Newly added UI and algorithm strings must be complete in Traditional
+          # Chinese. Other languages may use the existing English fallbacks.
+          $traditionalChineseValues = [System.Collections.Generic.Dictionary[string, string]]::new([System.StringComparer]::Ordinal)
+          foreach ($node in $traditionalChineseRoot.ChildNodes) {
+            if ($node.NodeType -eq [System.Xml.XmlNodeType]::Element) {
+              $traditionalChineseValues[$node.LocalName] = $node.InnerText
+            }
+          }
+
           $requiredStrings = @(
+            "CoreOptionsForm_AlgorithmComparingLabeledComboBox_SquaredSum",
+            "CoreOptionsForm_AlgorithmComparingLabeledComboBox_SSIM",
+            "CoreOptionsForm_AlgorithmComparingLabeledComboBox_LocalColor",
+            "CoreOptionsForm_AlgorithmComparingLabeledComboBox_BlockSSIM",
+            "CoreOptionsForm_AlgorithmComparingLabeledComboBox_Hybrid",
             "CoreOptionsForm_AlgorithmComparingSquaredSumDescription",
             "CoreOptionsForm_AlgorithmComparingSSIMDescription",
             "CoreOptionsForm_AlgorithmComparingLocalColorDescription",
-            "CoreOptionsForm_AlgorithmComparingLabeledComboBox_BlockSSIM",
-            "CoreOptionsForm_AlgorithmComparingLabeledComboBox_Hybrid",
             "CoreOptionsForm_AlgorithmComparingBlockSSIMDescription",
             "CoreOptionsForm_AlgorithmComparingHybridDescription",
             "CoreOptionsForm_AlgorithmComparingThresholdDescription",
@@ -75,12 +118,15 @@ jobs:
           )
 
           foreach ($name in $requiredStrings) {
-            if ($traditionalChinese.SelectSingleNode("/Strings/$name") -eq $null) {
+            if (-not $traditionalChineseValues.ContainsKey($name)) {
               throw "Traditional Chinese localization is missing required string '$name'."
+            }
+            if ([string]::IsNullOrWhiteSpace($traditionalChineseValues[$name])) {
+              throw "Traditional Chinese localization string '$name' must not be empty."
             }
           }
 
-          Write-Host "Validated $($localizationFiles.Count) localization XML file(s) and all five algorithm descriptions."
+          Write-Host "Validated $($localizationFiles.Count) localization XML file(s), unique keys, and all five Traditional Chinese algorithm descriptions."
 
           $vcpkgManifest = Get-Content -LiteralPath "src/vcpkg.json" -Raw | ConvertFrom-Json
           if ($vcpkgManifest.'builtin-baseline' -ne $env:VCPKG_GIT_COMMIT_ID) {
