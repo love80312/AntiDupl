@@ -298,4 +298,5 @@
   <CoreOptionsForm_AlgorithmComparingSquaredSumDescription>均方差（MSD）&#xA;以縮小後的灰階影像計算像素的平均平方差。系統會依搜尋圖片數量與差異閾值，自動選擇 0D、1D 或 3D 快速候選分組方式。適合一般快速相似圖片搜尋。</CoreOptionsForm_AlgorithmComparingSquaredSumDescription>
   <CoreOptionsForm_AlgorithmComparingSSIMDescription>SSIM（結構相似度）&#xA;以縮小後的灰階影像計算整體平均值、變異數與共變異數，再估算結構相似度。適合比較整體亮度、對比與結構相近的圖片。</CoreOptionsForm_AlgorithmComparingSSIMDescription>
   <CoreOptionsForm_AlgorithmComparingLocalColorDescription>局部色彩差異&#xA;以縮小後的彩色影像分區塊計算 RGB 平方差，並以差異最大的區塊作為判斷依據。可檢查局部色彩差異，但不支援位移補償。</CoreOptionsForm_AlgorithmComparingLocalColorDescription>
-  <CoreOptionsForm_AlgorithmComparingThresholdDescription>不同演算法的差異閾值代表不同的計算尺度。切換演算法時，系統會改用該演算法的閾值範圍及預設值。</CoreOptionsForm_AlgorithmComparingThresholdDescription>\n</Strings>
+  <CoreOptionsForm_AlgorithmComparingThresholdDescription>不同演算法的差異閾值代表不同的計算尺度。切換演算法時，系統會改用該演算法的閾值範圍及預設值。</CoreOptionsForm_AlgorithmComparingThresholdDescription>
+</Strings>
