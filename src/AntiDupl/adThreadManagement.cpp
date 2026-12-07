@@ -46,6 +46,9 @@ namespace ad
 
     TThreadQueue::~TThreadQueue()
     {
+        // TThreadTask is destroyed only after its worker has been joined.
+        // Keep this as a final safety net in addition to the manager's explicit drain.
+        ReleasePendingGlobalBuffers();
         delete m_pQueue;
         delete m_pCS;
     }
@@ -85,6 +88,25 @@ namespace ad
                 return DO_OWN;
             else
                 return DO_OTHER;
+        }
+    }
+
+    void TThreadQueue::ReleasePendingGlobalBuffers()
+    {
+        TQueue pending;
+        {
+            TCriticalSection::TLocker locker(m_pCS);
+            pending.swap(*m_pQueue);
+        }
+
+        // This runs only after all consumers have stopped. A pointer can occur
+        // in multiple compare queues, but FreeGlobal() is idempotent after success.
+        while (!pending.empty())
+        {
+            TImageData *pImageData = pending.front().data;
+            pending.pop();
+            if (pImageData != NULL)
+                pImageData->FreeGlobal();
         }
     }
     //-------------------------------------------------------------------------
@@ -184,8 +206,12 @@ namespace ad
 
     TThreadManager::~TThreadManager()
     {
-        if(m_pThreads != NULL)
-            delete m_pThreads; 
+        // If a manager is destroyed before its normal Finish() path, request
+        // cooperative cancellation and join every worker before its dependencies
+        // (tasks, image storage, status and result objects) can be destroyed.
+        if (m_pThreads != NULL && m_pEngine != NULL && m_pEngine->Status() != NULL)
+            m_pEngine->Status()->Stop();
+        Finish();
     }
 
     void TThreadManager::Finish()
@@ -193,11 +219,16 @@ namespace ad
         if (m_pThreads == NULL)
             return;
 
+        // First prevent consumers from waiting for more work.
         for (TThreads::iterator i = m_pThreads->begin(); i != m_pThreads->end(); ++i)
         {
             if (i->task != NULL)
                 i->task->Queue()->Finish();
         }
+
+        // Join every worker before touching queued TImageData objects. Compare
+        // queues can contain the same pointer in several queues; draining only
+        // after all workers have stopped avoids racing an active consumer.
         for (TThreads::iterator i = m_pThreads->begin(); i != m_pThreads->end(); ++i)
         {
             if (i->thread != NULL)
@@ -205,12 +236,27 @@ namespace ad
                 HANDLE handle = i->thread->Handle();
                 if (handle != NULL)
                     WaitForSingleObject(handle, INFINITE);
-                delete i->thread;
-                i->thread = NULL;
             }
+        }
+
+        // On cancellation, Work() exits as soon as Stopped() becomes true and
+        // leaves remaining queue nodes untouched. Release each pending HGLOBAL
+        // now, which also returns its reserved input-memory budget.
+        for (TThreads::iterator i = m_pThreads->begin(); i != m_pThreads->end(); ++i)
+        {
+            if (i->task != NULL)
+                i->task->Queue()->ReleasePendingGlobalBuffers();
+        }
+
+        // All consumers are joined and all queue-owned buffers are released.
+        for (TThreads::iterator i = m_pThreads->begin(); i != m_pThreads->end(); ++i)
+        {
+            delete i->thread;
+            i->thread = NULL;
             delete i->task;
             i->task = NULL;
         }
+
         delete m_pThreads;
         m_pThreads = NULL;
     }
@@ -295,7 +341,7 @@ namespace ad
             {
                 entry.task = new TCompareTask(i, m_pEngine);
                 entry.thread = new ad::TThread(entry.task);
-                if (!entry.thread->Valid())
+                if (!entry.thread->Start() || !entry.thread->Valid())
                 {
                     m_pEngine->Status()->Stop();
                     Finish();
@@ -393,7 +439,7 @@ namespace ad
             {
                 entry.task = new TCollectTask(i, m_pEngine, m_pCompareManager);
                 entry.thread = new ad::TThread(entry.task);
-                if (!entry.thread->Valid())
+                if (!entry.thread->Start() || !entry.thread->Valid())
                 {
                     m_pEngine->Status()->Stop();
                     Finish();
@@ -417,6 +463,18 @@ namespace ad
             return;
         if(pImageData->DefectCheckingNeed(m_pOptions) || pImageData->PixelDataFillingNeed(m_pOptions) || pImageData->crc32c == 0)
         {
+            // TImageData objects are reused between scans. Never overwrite a
+            // previous HGLOBAL before confirming that it has been released.
+            if (pImageData->hGlobal != NULL)
+            {
+                pImageData->FreeGlobal();
+                if (pImageData->hGlobal != NULL)
+                {
+                    m_pEngine->Status()->Stop();
+                    return;
+                }
+            }
+
             pImageData->hGlobal = LoadFileToMemory(
                 pImageData->path.Original().c_str(), &pImageData->hGlobalSize);
             size_t threadId = GetThreadId();
@@ -425,7 +483,19 @@ namespace ad
                 pImageData->FreeGlobal();
                 return;
             }
-            m_pThreads->at(threadId).task->Queue()->Push(pImageData, threadId);
+
+            try
+            {
+                m_pThreads->at(threadId).task->Queue()->Push(pImageData, threadId);
+            }
+            catch (...)
+            {
+                // If queue allocation fails, ownership never reaches a worker.
+                // Release the buffer and reserved input-memory budget here.
+                pImageData->FreeGlobal();
+                m_pEngine->Status()->Stop();
+                return;
+            }
             m_pEngine->Status()->Assign(AD_THREAD_TYPE_COLLECT, threadId);
         }
         else

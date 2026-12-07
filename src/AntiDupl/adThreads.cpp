@@ -65,8 +65,7 @@ namespace ad
     void TThread::CreateThread()
     {
         m_id = 0;
-        // Start immediately. Creating suspended threads requires a separate Resume
-        // operation and can strand a worker forever when Resume fails.
+        // Called only by Start(), after the TThread object's constructor has returned.
         m_handle = (HANDLE)_beginthreadex(NULL, 0, TThread::Task, this, 0, &m_id);
         if (m_handle == NULL)
             m_id = 0;
@@ -82,7 +81,7 @@ namespace ad
           m_pObject(NULL),
           m_pMethod(NULL)
     {
-        CreateThread();
+        // The owner starts the worker explicitly after storing this object.
     }
 
     TThread::TThread(void (*pFunction)(void*), void *pData)
@@ -95,7 +94,7 @@ namespace ad
           m_pObject(NULL),
           m_pMethod(NULL)
     {
-        CreateThread();
+        // The caller starts the worker explicitly after construction.
     }
 
     TThread::~TThread()
@@ -114,10 +113,18 @@ namespace ad
         }
     }
 
+    bool TThread::Start()
+    {
+        if (m_handle != NULL)
+            return true;
+
+        CreateThread();
+        return m_handle != NULL;
+    }
+
     bool TThread::Resume()
     {
-        // Threads are started by CreateThread; there is no suspended state.
-        return m_handle != NULL;
+        return Start();
     }
 
     bool TThread::Suspend()

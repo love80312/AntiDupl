@@ -1,4 +1,4 @@
-/*
+﻿/*
 * AntiDupl.NET Program (http://ermig1979.github.io/AntiDupl).
 *
 * Copyright (c) 2002-2018 Yermalayeu Ihar.
@@ -62,6 +62,14 @@ namespace ad
 
     TEngine::~TEngine()
     {
+        // Collect workers can enqueue work for the compare manager. Stop and
+        // join collectors first, then compare workers, while all their shared
+        // dependencies (image storage, results, options and status) are alive.
+        delete m_pCollectManager;
+        m_pCollectManager = NULL;
+        delete m_pCompareManager;
+        m_pCompareManager = NULL;
+
         delete m_pMistakeStorage;
         delete m_pImageDataStorage;
         delete m_pResult;
@@ -69,8 +77,6 @@ namespace ad
         delete m_pScanCandidates;
         delete m_pCriticalSection;
         delete m_pInit;
-        delete m_pCompareManager;
-        delete m_pCollectManager;
         delete m_pSearcher;
         delete m_pRecycleBin;
         delete m_pStatus;

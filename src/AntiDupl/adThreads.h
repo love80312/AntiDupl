@@ -78,6 +78,7 @@ namespace ad
         void (TStubObject::*m_pMethod)();
 
     public:
+        // Construction only initializes state. Call Start() after the object is fully constructed.
         TThread(TTask *pTask);
         TThread(void (*pFunction)(void*), void *pData);
 
@@ -92,14 +93,17 @@ namespace ad
               m_pObject((TStubObject*)pObject),
               m_pMethod(*((void (TStubObject::**)())&pMethod))
         {
-            CreateThread();
+            // Do not launch a thread from a constructor: the worker could observe
+            // this object before its lifetime has fully begun.
         }
 
         ~TThread();
 
-        // Threads start immediately. Resume is retained as a compatibility no-op;
-        // Suspend is disabled because suspended workers cannot stop cooperatively.
+        // Starts the thread once; safe to call again after a successful start.
+        bool Start();
+        // Compatibility alias for Start() for older call sites.
         bool Resume();
+        // Suspending a worker is disabled because it prevents cooperative shutdown.
         bool Suspend();
         // Requests cooperative shutdown. A timeout returns false; the thread is never forcibly killed.
         bool Terminate(unsigned int exitCode = 1, unsigned int waitTime = 100);

@@ -63,6 +63,10 @@ namespace ad
         void Finish();
         TPop Pop(TImageData **ppImageData);
 
+        // Call only after every consumer of this queue has stopped.
+        // Frees HGLOBAL buffers belonging to items that were never processed.
+        void ReleasePendingGlobalBuffers();
+
         size_t Id() const {return m_threadId;}
 
         // Queue::size() is not safe while another thread mutates the queue.
@@ -199,4 +203,4 @@ namespace ad
     };
     //-------------------------------------------------------------------------
 }
-#endif//__adThreadManagement_h__ 
+#endif//__adThreadManagement_h__
