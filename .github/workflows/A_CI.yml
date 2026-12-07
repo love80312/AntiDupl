@@ -43,7 +43,7 @@ jobs:
         with:
           msbuild-architecture: x64
 
-      - name: Identify vcpkg cache toolchain
+      - name: Identify MSVC and vcpkg cache toolchain
         id: cache-toolchain
         shell: pwsh
         run: |
@@ -78,9 +78,42 @@ jobs:
             throw "Invalid MSVC toolset version: $msvcVersion"
           }
 
+          $clPath = Join-Path $vsInstallPath "VC\Tools\MSVC\$msvcVersion\bin\HostX64\x64\cl.exe"
+          if (-not (Test-Path -LiteralPath $clPath -PathType Leaf)) {
+            throw "MSVC cl.exe was not found: $clPath"
+          }
+
           "msvc_version=$msvcVersion" >> $env:GITHUB_OUTPUT
+          "cl_path=$clPath" >> $env:GITHUB_OUTPUT
           Write-Host "MSVC toolset version: $msvcVersion"
+          Write-Host "MSVC compiler: $clPath"
           Write-Host "vcpkg commit: $env:VCPKG_GIT_COMMIT_ID"
+
+      - name: Verify MSVC cl.exe
+        shell: pwsh
+        run: |
+          $clPath = "${{ steps.cache-toolchain.outputs.cl_path }}"
+
+          if (-not (Test-Path -LiteralPath $clPath -PathType Leaf)) {
+            throw "MSVC cl.exe path is invalid: $clPath"
+          }
+
+          # /Bv without a source file prints D8003 (missing source filename).
+          # Compile a no-header probe instead, so this is a real clean cl.exe test.
+          $probeSource = Join-Path $env:RUNNER_TEMP "antidupl_cl_probe.cpp"
+          $probeObject = Join-Path $env:RUNNER_TEMP "antidupl_cl_probe.obj"
+          Set-Content -LiteralPath $probeSource -Encoding ascii -NoNewline -Value "int main() { return 0; }`n"
+
+          & $clPath /nologo /W4 /WX /c $probeSource "/Fo$probeObject"
+          if ($LASTEXITCODE -ne 0) {
+            throw "MSVC cl.exe smoke test failed."
+          }
+
+          if (-not (Test-Path -LiteralPath $probeObject -PathType Leaf)) {
+            throw "MSVC cl.exe did not create the expected probe object file."
+          }
+
+          Write-Host "MSVC cl.exe smoke test passed: $clPath"
 
       - name: Restore vcpkg binary cache
         uses: actions/cache@v5
@@ -91,16 +124,63 @@ jobs:
             vcpkg-win2025-x64-static-${{ env.VCPKG_GIT_COMMIT_ID }}-
             vcpkg-win2025-x64-static-
 
-      - name: Setup vcpkg
-        uses: lukka/run-vcpkg@v11
-        with:
-          vcpkgGitCommitId: ${{ env.VCPKG_GIT_COMMIT_ID }}
-          runVcpkgInstall: false
-          doNotCache: true
+      # run-vcpkg v11 probes the checkout with `git submodule status <absolute path>`.
+      # vcpkg is not a submodule in this repository, so Git prints a harmless but
+      # misleading pathspec error. Fetch the pinned commit directly instead.
+      - name: Setup pinned vcpkg
+        shell: pwsh
+        run: |
+          $vcpkgRoot = Join-Path $env:GITHUB_WORKSPACE "vcpkg"
+
+          if (Test-Path -LiteralPath $vcpkgRoot) {
+            Remove-Item -LiteralPath $vcpkgRoot -Recurse -Force
+          }
+
+          New-Item -ItemType Directory -Path $vcpkgRoot -Force | Out-Null
+
+          git -C $vcpkgRoot init --quiet
+          if ($LASTEXITCODE -ne 0) {
+            throw "Could not initialize the vcpkg checkout."
+          }
+
+          git -C $vcpkgRoot remote add origin https://github.com/microsoft/vcpkg.git
+          if ($LASTEXITCODE -ne 0) {
+            throw "Could not configure the vcpkg Git remote."
+          }
+
+          git -C $vcpkgRoot fetch --no-tags --depth=1 origin $env:VCPKG_GIT_COMMIT_ID
+          if ($LASTEXITCODE -ne 0) {
+            throw "Could not fetch the pinned vcpkg commit: $env:VCPKG_GIT_COMMIT_ID"
+          }
+
+          git -C $vcpkgRoot checkout --detach --force FETCH_HEAD
+          if ($LASTEXITCODE -ne 0) {
+            throw "Could not check out the pinned vcpkg commit."
+          }
+
+          $actualCommit = (& git -C $vcpkgRoot rev-parse HEAD).Trim()
+          if ($LASTEXITCODE -ne 0 -or $actualCommit -ne $env:VCPKG_GIT_COMMIT_ID) {
+            throw "Unexpected vcpkg commit. Expected $env:VCPKG_GIT_COMMIT_ID, got $actualCommit"
+          }
+
+          & (Join-Path $vcpkgRoot "bootstrap-vcpkg.bat") -disableMetrics
+          if ($LASTEXITCODE -ne 0) {
+            throw "vcpkg bootstrap failed."
+          }
+
+          if (-not (Test-Path -LiteralPath (Join-Path $vcpkgRoot "vcpkg.exe") -PathType Leaf)) {
+            throw "vcpkg.exe was not created by bootstrap."
+          }
+
+          $env:VCPKG_ROOT = $vcpkgRoot
+          "VCPKG_ROOT=$vcpkgRoot" >> $env:GITHUB_ENV
+          $vcpkgRoot >> $env:GITHUB_PATH
+          Write-Host "Pinned vcpkg commit: $actualCommit"
+          Write-Host "vcpkg root: $vcpkgRoot"
 
       - name: Integrate vcpkg
         shell: pwsh
-        working-directory: ${{ env.VCPKG_ROOT }}
+        working-directory: ${{ github.workspace }}\vcpkg
         run: |
           .\vcpkg.exe integrate install
 
