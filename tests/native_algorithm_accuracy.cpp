@@ -477,7 +477,26 @@ namespace
         adSize expectedImages, adSize expectedPairs,
         const std::string& label)
     {
-        ConfigureEngine(api, engine, userDirectory, searchDirectory,
+        // Use a unique physical search path for every run. The native engine
+        // caches collected image data by path; reusing a fixture path after
+        // changing the algorithm or shift setting can therefore return zero
+        // newly collected images and accidentally reuse prior test state.
+        static std::size_t runNumber = 0;
+        const std::filesystem::path isolatedDirectory =
+            searchDirectory.parent_path() /
+            (searchDirectory.filename().wstring() + L"-run-" +
+                std::to_wstring(++runNumber));
+        std::error_code copyError;
+        std::filesystem::remove_all(isolatedDirectory, copyError);
+        Require(!copyError, "Could not clear the isolated fixture directory: " +
+            isolatedDirectory.string() + " (" + copyError.message() + ")");
+        std::filesystem::copy(searchDirectory, isolatedDirectory,
+            std::filesystem::copy_options::recursive, copyError);
+        Require(!copyError, "Could not isolate the fixture directory: " +
+            searchDirectory.string() + " -> " + isolatedDirectory.string() +
+            " (" + copyError.message() + ")");
+
+        ConfigureEngine(api, engine, userDirectory, isolatedDirectory,
             algorithm, threshold, shiftedImage, compareSameFileName);
         Require(api.search(engine) == AD_OK, "adSearch failed: " + label);
 

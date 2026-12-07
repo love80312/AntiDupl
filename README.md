@@ -143,17 +143,12 @@ AntiDupl 可將目前結果中的兩張圖片交給外部差異檢視程式。�
 
 WPF、Deep 與 ONNX 原始碼仍保留在儲存庫中，但 `a_float` 的新版建置及測試流程不會編譯或測試這些專案。vcpkg 二進位快取透過 GitHub Actions Cache 保存於 `.vcpkg-cache`；首次執行或快取失效時，仍可能需要完整編譯相依套件。
 
-`.github/workflows/A_RuntimeTest.yml` 會使用相同提交的 WinForms 建置產物執行原生執行階段安全測試，涵蓋搜尋取消、完成搜尋、無效圖片處理與記憶體生命週期。
+`.github/workflows/A_RuntimeTest.yml` 會在 `a_float` 分支推送後等待相同提交的 WinForms 建置完成，下載該次 WinForms Portable Artifact，並共用同一份 `AntiDupl.dll` 與 MSVC 工具鏈執行兩組原生測試：
 
-新增的 `.github/workflows/A_AlgorithmTest.yml` 會使用相同提交的 WinForms 建置產物，直接呼叫 `AntiDupl.dll` 公開 API 執行原生演算法回歸測試，涵蓋：
+- **Algorithm Accuracy**：測試 SquaredSum、SSIM、LocalColor、Block SSIM、Hybrid、完整檔名篩選，以及 Refresh 後的結果重建。測試使用程式產生的 BMP／PNG 圖片，不取代大量真實圖片集的準確率與誤判率評估。
+- **Runtime Safety**：測試搜尋取消、完成搜尋、無效圖片處理及記憶體生命週期。
 
-- LocalColor：完全相同圖片、全圖色彩差異及局部色彩差異。
-- Block SSIM：完全相同圖片、局部結構變化，以及位移補償開啟／關閉。
-- Hybrid：完全相同圖片、灰階 SSIM 門檻、RGB 區域門檻，以及不套用灰階位移補償。
-- 完整檔名：跨資料夾、大小寫、副檔名及不同檔名的篩選行為。
-- Refresh results：切換完整檔名條件後，舊配對移除、保留配對、統計數量及結果群組重建。
-
-這些是使用程式產生的 BMP／PNG 測試影像之確定性回歸測試，不取代以大量真實圖片集進行的準確率與誤判率評估。兩個測試工作流程都只使用 WinForms 建置產物及其 Native DLL，不會建置 WPF、Deep 或 ONNX。
+兩組測試在同一個 workflow job 中執行；演算法測試失敗不會阻止 Runtime Safety 測試執行。兩份測試 LOG 會分開產生，並一起上傳到 `AntiDupl-Native-Test-Logs` Artifact。此流程只使用 WinForms 建置產物與 Native DLL，不會建置 WPF、Deep 或 ONNX。
 
 ## 相關專案
 
