@@ -1,4 +1,4 @@
-name: AntiDupl Runtime Safety Tests
+name: AntiDupl Native Runtime and Algorithm Tests
 
 on:
   push:
@@ -14,10 +14,10 @@ concurrency:
   cancel-in-progress: true
 
 jobs:
-  runtime-safety:
-    name: Native runtime, cancellation and memory checks
+  native-tests:
+    name: Native runtime safety and image algorithm regression tests
     runs-on: windows-2025
-    timeout-minutes: 105
+    timeout-minutes: 120
 
     steps:
       - name: Checkout the exact pushed commit
@@ -73,7 +73,7 @@ jobs:
 
               if ($buildRun.status -eq "completed") {
                 if ($buildRun.conclusion -ne "success") {
-                  throw "The matching AntiDupl WinForms build did not succeed (run $($buildRun.id), conclusion=$($buildRun.conclusion)). Runtime tests are not started."
+                  throw "The matching AntiDupl WinForms build did not succeed (run $($buildRun.id), conclusion=$($buildRun.conclusion)). Native tests are not started."
                 }
                 break
               }
@@ -107,12 +107,13 @@ jobs:
           name: ${{ steps.build.outputs.artifact_name }}
           run-id: ${{ steps.build.outputs.run_id }}
           github-token: ${{ github.token }}
-          path: ${{ runner.temp }}/antidupl-runtime-artifacts
+          path: ${{ runner.temp }}/antidupl-native-test-artifacts
 
       - name: Locate and validate the compiled native DLL
+        id: package
         shell: pwsh
         run: |
-          $artifactRoot = Join-Path $env:RUNNER_TEMP "antidupl-runtime-artifacts"
+          $artifactRoot = Join-Path $env:RUNNER_TEMP "antidupl-native-test-artifacts"
           if (-not (Test-Path -LiteralPath $artifactRoot -PathType Container)) {
             throw "The build artifact download directory does not exist: $artifactRoot"
           }
@@ -133,10 +134,12 @@ jobs:
           }
 
           "ANTIDUPL_DLL_DIR=$($dll.DirectoryName)" >> $env:GITHUB_ENV
+          "ready=true" >> $env:GITHUB_OUTPUT
           Write-Host "Native DLL: $($dll.FullName)"
           Write-Host "Portable package directory: $($dll.DirectoryName)"
 
       - name: Identify Visual Studio C++ environment
+        id: compiler
         shell: pwsh
         run: |
           $programFilesX86 = [Environment]::GetEnvironmentVariable("ProgramFiles(x86)")
@@ -161,12 +164,40 @@ jobs:
           }
 
           "ANTIDUPL_VCVARS=$vcvars" >> $env:GITHUB_ENV
+          "ready=true" >> $env:GITHUB_OUTPUT
           Write-Host "MSVC environment script: $vcvars"
 
-      - name: Compile and execute native runtime safety tests
+      - name: Compile and execute native algorithm accuracy tests
         shell: pwsh
         run: |
-          $logDirectory = Join-Path $env:RUNNER_TEMP "antidupl-runtime-logs"
+          $logDirectory = Join-Path $env:RUNNER_TEMP "antidupl-native-test-logs"
+          New-Item -ItemType Directory -Path $logDirectory -Force | Out-Null
+          $logFile = Join-Path $logDirectory "algorithm-accuracy.log"
+          $commandFile = Join-Path $env:RUNNER_TEMP "run-antidupl-algorithm-tests.cmd"
+
+          $commandLines = @(
+            "@echo off",
+            'call "%ANTIDUPL_VCVARS%" >nul',
+            'if errorlevel 1 exit /b 1',
+            'cl.exe /nologo /std:c++17 /EHsc /O2 /W4 /WX /DUNICODE /D_UNICODE /I "%GITHUB_WORKSPACE%\src\AntiDupl" "%GITHUB_WORKSPACE%\tests\native_algorithm_accuracy.cpp" /link /OUT:"%RUNNER_TEMP%\AntiDuplAlgorithmAccuracy.exe"',
+            'if errorlevel 1 exit /b %errorlevel%',
+            '"%RUNNER_TEMP%\AntiDuplAlgorithmAccuracy.exe" "%ANTIDUPL_DLL_DIR%" "%RUNNER_TEMP%\antidupl-algorithm-fixtures"',
+            'exit /b %errorlevel%'
+          )
+
+          Set-Content -LiteralPath $commandFile -Value $commandLines -Encoding ascii
+          cmd.exe /d /c $commandFile 2>&1 | Tee-Object -FilePath $logFile
+          $testExitCode = $LASTEXITCODE
+
+          if ($testExitCode -ne 0) {
+            throw "Native algorithm accuracy tests failed with exit code $testExitCode. See $logFile"
+          }
+
+      - name: Compile and execute native runtime safety tests
+        if: ${{ always() && !cancelled() && steps.package.outputs.ready == 'true' && steps.compiler.outputs.ready == 'true' }}
+        shell: pwsh
+        run: |
+          $logDirectory = Join-Path $env:RUNNER_TEMP "antidupl-native-test-logs"
           New-Item -ItemType Directory -Path $logDirectory -Force | Out-Null
           $logFile = Join-Path $logDirectory "runtime-safety.log"
           $commandFile = Join-Path $env:RUNNER_TEMP "run-antidupl-runtime-tests.cmd"
@@ -189,11 +220,13 @@ jobs:
             throw "Native runtime safety tests failed with exit code $testExitCode. See $logFile"
           }
 
-      - name: Upload runtime test log
+      - name: Upload native test logs
         if: always()
         uses: actions/upload-artifact@v7
         with:
-          name: AntiDupl-Runtime-Safety-Logs
-          path: ${{ runner.temp }}/antidupl-runtime-logs/runtime-safety.log
+          name: AntiDupl-Native-Test-Logs
+          path: |
+            ${{ runner.temp }}/antidupl-native-test-logs/algorithm-accuracy.log
+            ${{ runner.temp }}/antidupl-native-test-logs/runtime-safety.log
           if-no-files-found: ignore
           retention-days: 14
