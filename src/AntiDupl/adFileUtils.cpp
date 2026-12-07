@@ -1,4 +1,4 @@
-/*
+﻿/*
 * AntiDupl.NET Program (http://ermig1979.github.io/AntiDupl).
 *
 * Copyright (c) 2002-2018 Yermalayeu Ihar.
@@ -26,6 +26,7 @@
 #include <shellapi.h>
 
 #include <io.h>
+#include <algorithm>
 #include <atomic>
 #include <limits>
 
@@ -371,12 +372,35 @@ namespace ad
         static const size_t MAX_RESERVED_INPUT_BYTES = 512u * 1024u * 1024u;
         static std::atomic<size_t> g_reservedInputBytes(0);
 
+        // Raw input buffers share the process memory budget with decoded image
+        // buffers. Scale the aggregate input cap down on small-memory systems.
+        static size_t ReservedInputBytesLimit()
+        {
+            static const size_t limit = []() -> size_t
+            {
+                MEMORYSTATUSEX memoryStatus = {};
+                memoryStatus.dwLength = sizeof(memoryStatus);
+                if (GlobalMemoryStatusEx(&memoryStatus) && memoryStatus.ullTotalPhys > 0)
+                {
+                    const ULONGLONG minimum = 64ULL * 1024ULL * 1024ULL;
+                    const ULONGLONG scaled = memoryStatus.ullTotalPhys / 8ULL;
+                    const ULONGLONG bounded = (std::min)(
+                        static_cast<ULONGLONG>(MAX_RESERVED_INPUT_BYTES),
+                        (std::max)(minimum, scaled));
+                    return static_cast<size_t>(bounded);
+                }
+                return 256u * 1024u * 1024u;
+            }();
+            return limit;
+        }
+
         static bool ReserveInputBytes(size_t bytes)
         {
-            if (bytes == 0 || bytes > MAX_RESERVED_INPUT_BYTES)
+            const size_t limit = ReservedInputBytesLimit();
+            if (bytes == 0 || bytes > limit)
                 return false;
             size_t current = g_reservedInputBytes.load(std::memory_order_relaxed);
-            while (current <= MAX_RESERVED_INPUT_BYTES - bytes)
+            while (current <= limit - bytes)
             {
                 if (g_reservedInputBytes.compare_exchange_weak(
                     current, current + bytes,

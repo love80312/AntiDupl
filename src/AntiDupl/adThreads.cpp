@@ -1,4 +1,4 @@
-/*
+﻿/*
 * AntiDupl.NET Program (http://ermig1979.github.io/AntiDupl).
 *
 * Copyright (c) 2002-2018 Yermalayeu Ihar.
@@ -65,7 +65,9 @@ namespace ad
     void TThread::CreateThread()
     {
         m_id = 0;
-        m_handle = (HANDLE)_beginthreadex(NULL, 0, TThread::Task, this, CREATE_SUSPENDED, &m_id);
+        // Start immediately. Creating suspended threads requires a separate Resume
+        // operation and can strand a worker forever when Resume fails.
+        m_handle = (HANDLE)_beginthreadex(NULL, 0, TThread::Task, this, 0, &m_id);
         if (m_handle == NULL)
             m_id = 0;
     }
@@ -114,16 +116,15 @@ namespace ad
 
     bool TThread::Resume()
     {
-        if (m_handle == NULL)
-            return false;
-        return ResumeThread(m_handle) != (DWORD)-1;
+        // Threads are started by CreateThread; there is no suspended state.
+        return m_handle != NULL;
     }
 
     bool TThread::Suspend()
     {
-        if (m_handle == NULL)
-            return false;
-        return SuspendThread(m_handle) != (DWORD)-1;
+        // Suspending a worker can prevent it from observing the cooperative
+        // stop request and make safe destruction wait forever.
+        return false;
     }
 
     bool TThread::Terminate(unsigned int exitCode, unsigned int waitTime)

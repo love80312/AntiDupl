@@ -1,4 +1,4 @@
-/*
+﻿/*
 * AntiDupl.NET Program (http://ermig1979.github.io/AntiDupl).
 *
 * Copyright (c) 2002-2018 Yermalayeu Ihar.
@@ -190,12 +190,26 @@ namespace ad
 
     void TThreadManager::Finish()
     {
-        for(TThreads::iterator i = m_pThreads->begin(); i != m_pThreads->end(); i++)
+        if (m_pThreads == NULL)
+            return;
+
+        for (TThreads::iterator i = m_pThreads->begin(); i != m_pThreads->end(); ++i)
         {
-            i->task->Queue()->Finish();
-            WaitForSingleObject(i->thread->Handle(), INFINITE);
-            delete i->thread;
+            if (i->task != NULL)
+                i->task->Queue()->Finish();
+        }
+        for (TThreads::iterator i = m_pThreads->begin(); i != m_pThreads->end(); ++i)
+        {
+            if (i->thread != NULL)
+            {
+                HANDLE handle = i->thread->Handle();
+                if (handle != NULL)
+                    WaitForSingleObject(handle, INFINITE);
+                delete i->thread;
+                i->thread = NULL;
+            }
             delete i->task;
+            i->task = NULL;
         }
         delete m_pThreads;
         m_pThreads = NULL;
@@ -203,16 +217,23 @@ namespace ad
 
     bool TThreadManager::SetPriority(int priority)
     {
+        if (m_pThreads == NULL)
+            return false;
+
         bool result = true;
-        for(TThreads::iterator it = m_pThreads->begin(); it != m_pThreads->end(); it++)
-            result = result && it->thread->SetPriority(priority);
+        for (TThreads::iterator it = m_pThreads->begin(); it != m_pThreads->end(); ++it)
+            if (it->thread != NULL)
+                result = it->thread->SetPriority(priority) && result;
         return result;
     }
 
     void TThreadManager::SetSleepInterval(TUInt32 sleepInterval)
     {
-        for(TThreads::iterator it = m_pThreads->begin(); it != m_pThreads->end(); it++)
-            it->task->SetSleepInterval(sleepInterval);
+        if (m_pThreads == NULL)
+            return;
+        for (TThreads::iterator it = m_pThreads->begin(); it != m_pThreads->end(); ++it)
+            if (it->task != NULL)
+                it->task->SetSleepInterval(sleepInterval);
     }
 
     size_t TThreadManager::GetProcessorCount()
@@ -235,14 +256,15 @@ namespace ad
 
     void TCompareManager::Start(size_t imageCount)
     {
+        if (m_pEngine->Status()->Stopped())
+            return;
+
         size_t threadCount;
-        if(m_pOptions->advanced.compareThreadCount <= 0)
+        if (m_pOptions->advanced.compareThreadCount <= 0)
             threadCount = DefaultThreadCount(imageCount);
         else
             threadCount = m_pOptions->advanced.compareThreadCount;
 
-        // Compare workers allocate decoder/comparison buffers as well. Clamp user-configured
-        // values so a stale or edited option cannot start hundreds of memory-heavy threads.
         const size_t processorCount = GetProcessorCount();
         const size_t safeThreadLimit = processorCount == 0 ? 1 : (processorCount < 4 ? processorCount : 4);
         if (threadCount == 0)
@@ -250,15 +272,42 @@ namespace ad
         if (threadCount > safeThreadLimit)
             threadCount = safeThreadLimit;
 
-        m_pThreads = new TThreads(threadCount);
-        m_pEngine->Status()->SetThreadCount(AD_THREAD_TYPE_COMPARE, threadCount);
-
-        for(size_t i = 0; i < threadCount; i++)
+        try
         {
-            TThread& thread = m_pThreads->at(i);
-            thread.task = new TCompareTask(i, m_pEngine);
-			thread.thread = new ad::TThread(thread.task);
-            thread.thread->Resume();
+            m_pThreads = new TThreads(threadCount);
+        }
+        catch (...)
+        {
+            m_pEngine->Status()->Stop();
+            return;
+        }
+        for (TThreads::iterator it = m_pThreads->begin(); it != m_pThreads->end(); ++it)
+        {
+            it->task = NULL;
+            it->thread = NULL;
+        }
+
+        m_pEngine->Status()->SetThreadCount(AD_THREAD_TYPE_COMPARE, threadCount);
+        for (size_t i = 0; i < threadCount; ++i)
+        {
+            TThread & entry = m_pThreads->at(i);
+            try
+            {
+                entry.task = new TCompareTask(i, m_pEngine);
+                entry.thread = new ad::TThread(entry.task);
+                if (!entry.thread->Valid())
+                {
+                    m_pEngine->Status()->Stop();
+                    Finish();
+                    return;
+                }
+            }
+            catch (...)
+            {
+                m_pEngine->Status()->Stop();
+                Finish();
+                return;
+            }
         }
 
         m_addCounter = 0;
@@ -266,6 +315,8 @@ namespace ad
 
     void TCompareManager::Add(TImageData *pImageData)
     {
+        if (m_pThreads == NULL || m_pThreads->empty() || m_pEngine->Status()->Stopped())
+            return;
         if(CanCompare(pImageData))
         {
             TCriticalSection::TLocker locker(m_pCS);
@@ -303,32 +354,58 @@ namespace ad
 
     void TCollectManager::Start()
     {
+        if (m_pEngine->Status()->Stopped())
+            return;
+
         size_t threadCount;
-        if(m_pOptions->advanced.collectThreadCount <= 0)
+        if (m_pOptions->advanced.collectThreadCount <= 0)
             threadCount = DefaultThreadCount();
         else
             threadCount = m_pOptions->advanced.collectThreadCount;
 
-        // A user-supplied value can be as high as 256. Collection workers
-        // retain full input buffers and decode images, so bound the worker
-        // count by available logical processors and a conservative hard cap.
         const size_t processorCount = GetProcessorCount();
-        const size_t safeThreadLimit = processorCount == 0 ? 1 :
-            (processorCount < 4 ? processorCount : 4);
+        const size_t safeThreadLimit = processorCount == 0 ? 1 : (processorCount < 4 ? processorCount : 4);
         if (threadCount == 0)
             threadCount = 1;
         if (threadCount > safeThreadLimit)
             threadCount = safeThreadLimit;
 
-        m_pThreads = new TThreads(threadCount);
-        m_pEngine->Status()->SetThreadCount(AD_THREAD_TYPE_COLLECT, threadCount);
-
-        for(size_t i = 0; i < threadCount; i++)
+        try
         {
-            TThread& thread = m_pThreads->at(i);
-            thread.task = new TCollectTask(i, m_pEngine, m_pCompareManager);
-            thread.thread = new ad::TThread(thread.task);
-            thread.thread->Resume();
+            m_pThreads = new TThreads(threadCount);
+        }
+        catch (...)
+        {
+            m_pEngine->Status()->Stop();
+            return;
+        }
+        for (TThreads::iterator it = m_pThreads->begin(); it != m_pThreads->end(); ++it)
+        {
+            it->task = NULL;
+            it->thread = NULL;
+        }
+
+        m_pEngine->Status()->SetThreadCount(AD_THREAD_TYPE_COLLECT, threadCount);
+        for (size_t i = 0; i < threadCount; ++i)
+        {
+            TThread & entry = m_pThreads->at(i);
+            try
+            {
+                entry.task = new TCollectTask(i, m_pEngine, m_pCompareManager);
+                entry.thread = new ad::TThread(entry.task);
+                if (!entry.thread->Valid())
+                {
+                    m_pEngine->Status()->Stop();
+                    Finish();
+                    return;
+                }
+            }
+            catch (...)
+            {
+                m_pEngine->Status()->Stop();
+                Finish();
+                return;
+            }
         }
 
         m_addCounter = 0;
@@ -336,11 +413,18 @@ namespace ad
 
     void TCollectManager::Add(TImageData *pImageData)
     {
+        if (m_pThreads == NULL || m_pThreads->empty() || m_pEngine->Status()->Stopped())
+            return;
         if(pImageData->DefectCheckingNeed(m_pOptions) || pImageData->PixelDataFillingNeed(m_pOptions) || pImageData->crc32c == 0)
         {
             pImageData->hGlobal = LoadFileToMemory(
                 pImageData->path.Original().c_str(), &pImageData->hGlobalSize);
             size_t threadId = GetThreadId();
+            if (m_pEngine->Status()->Stopped())
+            {
+                pImageData->FreeGlobal();
+                return;
+            }
             m_pThreads->at(threadId).task->Queue()->Push(pImageData, threadId);
             m_pEngine->Status()->Assign(AD_THREAD_TYPE_COLLECT, threadId);
         }

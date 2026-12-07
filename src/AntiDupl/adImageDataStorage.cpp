@@ -1,4 +1,4 @@
-/*
+﻿/*
 * AntiDupl.NET Program (http://ermig1979.github.io/AntiDupl).
 *
 * Copyright (c) 2002-2023 Yermalayeu Ihar.
@@ -204,7 +204,8 @@ namespace ad
 			TIndex index;
 			if(!LoadIndex(index, CreatePath(path, TString(INDEX_FILE_NAME) + FILE_EXTENSION).c_str()))
 				LoadIndex(index, CreatePath(path, TString(BACKUP_FILE_NAME) + FILE_EXTENSION).c_str());
-			UpdateIndex(index);
+            if (!UpdateIndex(index))
+                return AD_ERROR_INVALID_FILE_FORMAT;
 			if(SaveIndex(index, path))
 			{
 				DeleteOldIndex(index, path);
@@ -224,13 +225,18 @@ namespace ad
 	{
 		if (Load(directory, true) == AD_OK)
 		{
-			DeleteFiles(directory, FILE_EXTENSION);
-			
 			Check();
 
 			TIndex index;
-			UpdateIndex(index);
+            if (!UpdateIndex(index))
+            {
+                ClearMemory();
+                return AD_ERROR_INVALID_FILE_FORMAT;
+            }
 
+            // Do not delete the existing database until the replacement index
+            // and record layout have passed all capacity checks.
+            DeleteFiles(directory, FILE_EXTENSION);
 			if(SaveIndex(index, directory))
 			{
 				ClearMemory();
@@ -299,32 +305,45 @@ namespace ad
 	}
 
 	// Заполняем TData данные для хранения
-	void TImageDataStorage::UpdateIndex(TIndex & index) const
-	{
-		const size_t dataSizeMax = IMAGE_DATA_FILE_SIZE_MAX/
-			Simd::Square(m_pOptions->advanced.reducedImageSize/REDUCED_IMAGE_SIZE_MIN);
+    bool TImageDataStorage::UpdateIndex(TIndex & index) const
+    {
+        const size_t dataSizeMax = MaxImageDataRecordsPerFile(
+            m_pOptions->advanced.reducedImageSize);
+        if (dataSizeMax == 0 || index.size() > IMAGE_DATA_INDEX_RECORD_COUNT_MAX)
+            return false;
 
-		TVector sorted;
-		CreateSorted(sorted); //создание вектора из заполненных значений в m_storage
+        TVector sorted;
+        CreateSorted(sorted);
 
-		short key = 0;
-		for(size_t i = 0; i < sorted.size(); i += dataSizeMax)
-		{
-			size_t begin = i;
-			size_t end = std::min(i + dataSizeMax, sorted.size());
+        const size_t requiredFiles = sorted.empty() ? 0 : 1 + (sorted.size() - 1) / dataSizeMax;
+        if (requiredFiles > IMAGE_DATA_INDEX_RECORD_COUNT_MAX - index.size())
+            return false;
 
-			while(index.count(key)) //находим свободный номер индекса
-				key++;
+        int nextKey = 0;
+        for (size_t begin = 0; begin < sorted.size(); )
+        {
+            while (nextKey <= (std::numeric_limits<short>::max)() &&
+                index.find(static_cast<short>(nextKey)) != index.end())
+                ++nextKey;
 
-			TData & data = index[key];
-			data.type = TData::New;
-			data.key = key;
-			data.size = end - begin;
-			data.first = sorted[begin]->path;
-			data.last = sorted[end - 1]->path;
-			data.data = TVector(sorted.begin() + begin, sorted.begin() + end);
-		}
-	}
+            if (nextKey > (std::numeric_limits<short>::max)())
+                return false;
+
+            const short key = static_cast<short>(nextKey++);
+            const size_t chunkSize = (std::min)(dataSizeMax, sorted.size() - begin);
+            const size_t end = begin + chunkSize;
+
+            TData & data = index[key];
+            data.type = TData::New;
+            data.key = key;
+            data.size = chunkSize;
+            data.first = sorted[begin]->path;
+            data.last = sorted[end - 1]->path;
+            data.data = TVector(sorted.begin() + begin, sorted.begin() + end);
+            begin = end;
+        }
+        return true;
+    }
 
 	//удаляем старый файл хранилища изображений
 	void TImageDataStorage::DeleteOldIndex(TIndex & index, const TChar *path) const

@@ -1,4 +1,4 @@
-/*
+﻿/*
 * AntiDupl.NET Program (http://ermig1979.github.io/AntiDupl).
 *
 * Copyright (c) 2002-2018 Yermalayeu Ihar.
@@ -97,6 +97,8 @@ namespace ad
 
         ~TThread();
 
+        // Threads start immediately. Resume is retained as a compatibility no-op;
+        // Suspend is disabled because suspended workers cannot stop cooperatively.
         bool Resume();
         bool Suspend();
         // Requests cooperative shutdown. A timeout returns false; the thread is never forcibly killed.
@@ -106,6 +108,7 @@ namespace ad
         unsigned int Id() const { return m_id; }
 
         bool Active() const;
+        bool Valid() const { return m_handle != NULL; }
         bool SetPriority(int priority);
 
         static void Exit(unsigned int exitCode);

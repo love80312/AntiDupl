@@ -38,6 +38,9 @@ namespace AntiDupl.NET.WinForms
     public class PictureBoxPanel : Panel
     {
         private const int MAX_PATH = 260;
+        private const long MAX_PREVIEW_FILE_BYTES = 256L * 1024L * 1024L;
+        private const int MAX_PREVIEW_IMAGE_DIMENSION = 32768;
+        private const long MAX_PREVIEW_IMAGE_PIXELS = 16L * 1024L * 1024L;
 
         private CoreLib m_core;
         private Options m_options;
@@ -79,7 +82,7 @@ namespace AntiDupl.NET.WinForms
 
         private Bitmap m_originalBitmap;
         private Rectangle[] m_rectanglesOfDifferences;
-        private Pen penForDifferences = new Pen(new SolidBrush(Color.Red), 4);
+        private Pen penForDifferences = new Pen(Color.Red, 4);
 
         private ImagePreviewPanel.Position m_position;
         [DesignerSerializationVisibility(DesignerSerializationVisibility.Hidden)]
@@ -130,50 +133,100 @@ namespace AntiDupl.NET.WinForms
         public void UpdateImage(CoreImageInfo currentImageInfo)
         {
             HideHoverZoom();
+            ReleaseCurrentImage();
+            CleanNeighbours();
+            m_currentImageInfo = currentImageInfo;
+
+            if (currentImageInfo == null)
+            {
+                UpdateImagePadding(m_neighbourSizeMax);
+                Invalidate();
+                return;
+            }
+
+            if (currentImageInfo.type != CoreDll.ImageType.None)
+            {
+                if (currentImageInfo.path.Length < MAX_PATH && currentImageInfo.type <= CoreDll.ImageType.Icon)
+                {
+                    try
+                    {
+                        if (LoadFileToMemoryStream(ref m_memoryStream, currentImageInfo.path))
+                        {
+                            // The stream must remain alive while GDI+ uses this bitmap.
+                            Bitmap decoded = new Bitmap(m_memoryStream);
+                            if (IsPreviewBitmapSizeAllowed(decoded))
+                            {
+                                m_bitmap = decoded;
+                                m_animationEnable = ImageAnimator.CanAnimate(m_bitmap);
+                                m_currentlyAnimating = false;
+                            }
+                            else
+                            {
+                                decoded.Dispose();
+                                DisposeMemoryStream();
+                                m_bitmap = BitmapWorker.LoadBitmap(m_core, currentImageInfo);
+                            }
+                        }
+                        else
+                        {
+                            DisposeMemoryStream();
+                            m_bitmap = BitmapWorker.LoadBitmap(m_core, currentImageInfo);
+                        }
+                    }
+                    catch
+                    {
+                        if (m_bitmap != null)
+                        {
+                            m_bitmap.Dispose();
+                            m_bitmap = null;
+                        }
+                        DisposeMemoryStream();
+                        m_animationEnable = false;
+                        m_currentlyAnimating = false;
+                        m_bitmap = BitmapWorker.LoadBitmap(m_core, currentImageInfo);
+                    }
+                }
+                else
+                {
+                    m_bitmap = BitmapWorker.LoadBitmap(m_core, currentImageInfo);
+                }
+            }
+
+            if (m_options.resultsOptions.ShowNeighboursImages)
+                ShowNeighboursImages(true);
+
+            UpdateImagePadding(m_neighbourSizeMax);
+            Invalidate();
+        }
+
+        private void ReleaseCurrentImage()
+        {
+            StopAnimate();
+
+            if (m_bitmap != null)
+            {
+                m_bitmap.Dispose();
+                m_bitmap = null;
+            }
+
             if (m_originalBitmap != null)
             {
                 m_originalBitmap.Dispose();
                 m_originalBitmap = null;
             }
-            m_currentImageInfo = currentImageInfo;
-            if (currentImageInfo != null)
-            {
-                StopAnimate();
-                if (m_currentImageInfo.type != CoreDll.ImageType.None)
-                {
-                    if (m_currentImageInfo.path.Length < MAX_PATH && m_currentImageInfo.type <= CoreDll.ImageType.Icon)
-                    {
-                        try
-                        {
-                            if (LoadFileToMemoryStream(ref m_memoryStream, m_currentImageInfo.path))
-                            {
-                                m_bitmap = new Bitmap(m_memoryStream);
-                                m_animationEnable = ImageAnimator.CanAnimate(m_bitmap);
-                                if (m_animationEnable)
-                                    m_currentlyAnimating = false;
-                            }
-                            else
-                            {
-                                m_bitmap = null;
-                            }
-                        }
-                        catch
-                        {
-                            m_bitmap = BitmapWorker.LoadBitmap(m_core, m_currentImageInfo);
-                        }
-                    }
-                    else
-                    {
-                        m_bitmap = BitmapWorker.LoadBitmap(m_core, m_currentImageInfo);
-                    }
-                }
-                else
-                {
-                    m_bitmap = null;
-                }
 
-                if (m_options.resultsOptions.ShowNeighboursImages)
-                    ShowNeighboursImages(true);
+            DisposeMemoryStream();
+            m_animationEnable = false;
+            m_currentlyAnimating = false;
+            m_rectanglesOfDifferences = null;
+        }
+
+        private void DisposeMemoryStream()
+        {
+            if (m_memoryStream != null)
+            {
+                m_memoryStream.Dispose();
+                m_memoryStream = null;
             }
         }
 
@@ -194,7 +247,8 @@ namespace AntiDupl.NET.WinForms
                 using (FileStream fileStream = new FileStream(
                     fileInfo.FullName, FileMode.Open, FileAccess.Read, FileShare.Read))
                 {
-                    if (fileStream.Length > int.MaxValue)
+                    if (fileStream.Length <= 0 || fileStream.Length > MAX_PREVIEW_FILE_BYTES ||
+                        fileStream.Length > int.MaxValue)
                         return false;
 
                     byte[] buffer = new byte[checked((int)fileStream.Length)];
@@ -220,6 +274,15 @@ namespace AntiDupl.NET.WinForms
         }
 
 
+        private static bool IsPreviewBitmapSizeAllowed(Bitmap bitmap)
+        {
+            if (bitmap == null || bitmap.Width <= 0 || bitmap.Height <= 0 ||
+                bitmap.Width > MAX_PREVIEW_IMAGE_DIMENSION || bitmap.Height > MAX_PREVIEW_IMAGE_DIMENSION)
+                return false;
+
+            return (long)bitmap.Width * (long)bitmap.Height <= MAX_PREVIEW_IMAGE_PIXELS;
+        }
+
         private void AnimateImage()
         {
             if (!m_currentlyAnimating)
@@ -232,7 +295,17 @@ namespace AntiDupl.NET.WinForms
         private void StopAnimate()
         {
             m_animationEnable = false;
-            ImageAnimator.StopAnimate(m_bitmap, new EventHandler(OnFrameChanged));
+            if (m_bitmap != null && m_currentlyAnimating)
+            {
+                try
+                {
+                    ImageAnimator.StopAnimate(m_bitmap, new EventHandler(OnFrameChanged));
+                }
+                catch (ObjectDisposedException)
+                {
+                }
+            }
+            m_currentlyAnimating = false;
         }
 
         protected override void OnMouseMove(MouseEventArgs e)
@@ -324,6 +397,15 @@ namespace AntiDupl.NET.WinForms
             if (disposing)
             {
                 m_options.OnChange -= new Options.ChangeHandler(OnOptionsChanged);
+                m_options.resultsOptions.OnImageViewChange -= new ResultsOptions.ImageViewChangeHandler(OnImageViewChange);
+                HideHoverZoom();
+                CleanNeighbours();
+                ReleaseCurrentImage();
+                if (penForDifferences != null)
+                {
+                    penForDifferences.Dispose();
+                    penForDifferences = null;
+                }
                 if (m_hoverZoomTimer != null)
                 {
                     m_hoverZoomTimer.Stop();
@@ -574,47 +656,54 @@ namespace AntiDupl.NET.WinForms
         public bool SetDifference(List<Rectangle> rectanglesOfDifferenceIn)
         {
             HideHoverZoom();
-            if (!m_animationEnable)
+            if (m_animationEnable || m_bitmap == null || rectanglesOfDifferenceIn == null ||
+                m_options.resultsOptions.NormalizedSizeOfImage <= 0)
+                return false;
+
+            try
             {
                 if (m_originalBitmap == null)
-                    m_originalBitmap = m_bitmap.Clone() as Bitmap;
-                else if (m_bitmap != m_originalBitmap)
-                    m_bitmap = m_originalBitmap.Clone() as Bitmap;
+                    m_originalBitmap = (Bitmap)m_bitmap.Clone();
+                else if (!object.ReferenceEquals(m_bitmap, m_originalBitmap))
+                {
+                    Bitmap replacement = (Bitmap)m_originalBitmap.Clone();
+                    m_bitmap.Dispose();
+                    m_bitmap = replacement;
+                }
 
                 m_rectanglesOfDifferences = new Rectangle[rectanglesOfDifferenceIn.Count];
                 rectanglesOfDifferenceIn.CopyTo(m_rectanglesOfDifferences);
 
-                //преобразуем в соответсвии с размером полного изображения
                 double multiplierX = m_bitmap.Width / (double)m_options.resultsOptions.NormalizedSizeOfImage;
                 double multiplierY = m_bitmap.Height / (double)m_options.resultsOptions.NormalizedSizeOfImage;
-
-                for (int i = 0; i < m_rectanglesOfDifferences.Length; i++)
+                for (int i = 0; i < m_rectanglesOfDifferences.Length; ++i)
                 {
-                    m_rectanglesOfDifferences[i] = new Rectangle((int)(m_rectanglesOfDifferences[i].X * multiplierX),
-                        (int)(m_rectanglesOfDifferences[i].Y * multiplierY),
-                        (int)(m_rectanglesOfDifferences[i].Width * multiplierX),
-                        (int)(m_rectanglesOfDifferences[i].Height * multiplierY));
+                    Rectangle source = m_rectanglesOfDifferences[i];
+                    m_rectanglesOfDifferences[i] = new Rectangle(
+                        (int)(source.X * multiplierX), (int)(source.Y * multiplierY),
+                        (int)(source.Width * multiplierX), (int)(source.Height * multiplierY));
                 }
 
-                int penThickness = Math.Min(m_bitmap.Width, m_bitmap.Height) * m_options.resultsOptions.PenThickness / m_options.resultsOptions.NormalizedSizeOfImage;
-                penForDifferences = new Pen(new SolidBrush(Color.Red), penThickness);
-                try
+                int penThickness = Math.Max(1,
+                    Math.Min(m_bitmap.Width, m_bitmap.Height) * m_options.resultsOptions.PenThickness /
+                    m_options.resultsOptions.NormalizedSizeOfImage);
+                if (penForDifferences != null)
+                    penForDifferences.Dispose();
+                penForDifferences = new Pen(Color.Red, penThickness);
+
+                using (Graphics graphics = Graphics.FromImage(m_bitmap))
                 {
-                    using (Graphics gr = Graphics.FromImage(m_bitmap))
-                    {
-                        for (int i = 0; i < m_rectanglesOfDifferences.Length; i++)
-                            gr.DrawRectangle(penForDifferences, m_rectanglesOfDifferences[i]);
-                    }
-                    this.Invalidate();
-                    return true;
+                    for (int i = 0; i < m_rectanglesOfDifferences.Length; ++i)
+                        graphics.DrawRectangle(penForDifferences, m_rectanglesOfDifferences[i]);
                 }
-                catch (Exception)
-                {
-                    //на этом изображение не получается рисовать
-                    return false;
-                }
+
+                Invalidate();
+                return true;
             }
-            return false;
+            catch (Exception)
+            {
+                return false;
+            }
         }
 
         public void ClearDifference()
@@ -622,48 +711,56 @@ namespace AntiDupl.NET.WinForms
             HideHoverZoom();
             if (m_originalBitmap != null)
             {
-                m_bitmap = m_originalBitmap.Clone() as Bitmap;
+                Bitmap restored = (Bitmap)m_originalBitmap.Clone();
+                if (m_bitmap != null && !object.ReferenceEquals(m_bitmap, m_originalBitmap))
+                    m_bitmap.Dispose();
+                m_bitmap = restored;
                 m_originalBitmap.Dispose();
                 m_originalBitmap = null;
             }
             m_rectanglesOfDifferences = null;
-            this.Invalidate();
+            Invalidate();
         }
 
         private void ShowNeighboursImages(bool forceLoad)
         {
-            if (m_options.resultsOptions.ShowNeighboursImages && m_currentImageInfo != null)
-            {
-                if (forceLoad)
-                {
-                    CleanNeighbours();
-                    GetNeighboursFileNames(m_currentImageInfo.path, ref m_prevFile, ref m_nextFile);
-                }
-                if (m_prevFile != null)
-                    m_prevBitmap = GetBitmap(m_prevFile);
-                if (m_prevBitmap != null)
-                    m_prevBitmapRect = GetRectangle(m_position, m_prevBitmap, Neighbour.Previous);
-                if (m_nextFile != null)
-                    m_nextBitmap = GetBitmap(m_nextFile);
-                if (m_nextBitmap != null)
-                    m_nextBitmapRect = GetRectangle(m_position, m_nextBitmap, Neighbour.Next);
-            }
-            else
+            if (!m_options.resultsOptions.ShowNeighboursImages || m_currentImageInfo == null)
             {
                 CleanNeighbours();
+                return;
             }
+
+            if (forceLoad)
+            {
+                CleanNeighbours();
+                GetNeighboursFileNames(m_currentImageInfo.path, ref m_prevFile, ref m_nextFile);
+            }
+
+            if (m_prevFile != null && m_prevBitmap == null)
+                m_prevBitmap = GetBitmap(m_prevFile);
+            if (m_prevBitmap != null)
+                m_prevBitmapRect = GetRectangle(m_position, m_prevBitmap, Neighbour.Previous);
+
+            if (m_nextFile != null && m_nextBitmap == null)
+                m_nextBitmap = GetBitmap(m_nextFile);
+            if (m_nextBitmap != null)
+                m_nextBitmapRect = GetRectangle(m_position, m_nextBitmap, Neighbour.Next);
         }
 
         private void CleanNeighbours()
         {
-            if (m_prevFile != null)
-                m_prevFile = null;
-            if (m_nextFile != null)
-                m_nextFile = null;
+            m_prevFile = null;
+            m_nextFile = null;
             if (m_prevBitmap != null)
+            {
+                m_prevBitmap.Dispose();
                 m_prevBitmap = null;
+            }
             if (m_nextBitmap != null)
+            {
+                m_nextBitmap.Dispose();
                 m_nextBitmap = null;
+            }
         }
 
         private Rectangle GetRectangle(ImagePreviewPanel.Position position, Bitmap bitmap, Neighbour neighbour)
@@ -713,25 +810,31 @@ namespace AntiDupl.NET.WinForms
             return new Rectangle(horizontalPosition, verticalPosition, neighbourWidth, neighbourHeight);
         }
 
-        private Bitmap GetBitmap(string m_fileName)
+        private Bitmap GetBitmap(string fileName)
         {
+            MemoryStream memoryStream = null;
             try
             {
-                if (m_fileName != null)
+                if (String.IsNullOrEmpty(fileName) || !LoadFileToMemoryStream(ref memoryStream, fileName))
+                    return null;
+
+                using (memoryStream)
+                using (Bitmap decoded = new Bitmap(memoryStream))
                 {
-                    MemoryStream memoryStream = null;
-                    if (LoadFileToMemoryStream(ref memoryStream, m_fileName))
-                    {
-                        return new Bitmap(memoryStream);
-                    }
+                    if (!IsPreviewBitmapSizeAllowed(decoded))
+                        return null;
+
+                    // Clone while the stream is alive so the returned bitmap does
+                    // not depend on a disposed local MemoryStream.
+                    return new Bitmap(decoded);
                 }
             }
             catch
             {
-                return BitmapWorker.LoadBitmap(m_core, m_currentImageInfo);
+                if (memoryStream != null)
+                    memoryStream.Dispose();
+                return null;
             }
-
-            return null;
         }
 
         private void GetNeighboursFileNames(string filePreview, ref string m_prevFile, ref string m_nextFile)

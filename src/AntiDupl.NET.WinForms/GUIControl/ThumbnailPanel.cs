@@ -53,6 +53,7 @@ namespace AntiDupl.NET.WinForms
         private readonly HashSet<Bitmap> m_pendingThumbnails = new HashSet<Bitmap>();
         private bool m_thumbnailDisposing;
         private bool m_thumbnailLoadAttempted;
+        private int m_thumbnailGeneration;
 
         private TableLayoutPanel m_mainLayout;
         private TableLayoutPanel m_controlLayout;
@@ -96,12 +97,16 @@ namespace AntiDupl.NET.WinForms
 
         private void SetThumbnail(Bitmap value)
         {
+            int generation;
             lock (m_thumbnailLock)
+            {
                 m_thumbnailLoadAttempted = true;
+                generation = m_thumbnailGeneration;
+            }
 
             if (Thread.CurrentThread.ManagedThreadId == m_ownerThreadId)
             {
-                ApplyThumbnail(value);
+                ApplyThumbnail(value, generation);
                 return;
             }
 
@@ -109,6 +114,9 @@ namespace AntiDupl.NET.WinForms
             {
                 if (m_thumbnailDisposing || IsDisposed || Disposing || !IsHandleCreated)
                 {
+                    if (!m_thumbnailDisposing && !IsDisposed && !Disposing &&
+                        generation == m_thumbnailGeneration)
+                        m_thumbnailLoadAttempted = false;
                     SafeDispose(value);
                     return;
                 }
@@ -119,26 +127,27 @@ namespace AntiDupl.NET.WinForms
 
             try
             {
-                BeginInvoke(new MethodInvoker(() => ApplyThumbnail(value)));
+                BeginInvoke(new MethodInvoker(() => ApplyThumbnail(value, generation)));
             }
             catch (ObjectDisposedException)
             {
-                RemovePendingAndDispose(value);
+                RemovePendingAndDispose(value, generation);
             }
             catch (InvalidOperationException)
             {
-                RemovePendingAndDispose(value);
+                RemovePendingAndDispose(value, generation);
             }
         }
 
-        private void ApplyThumbnail(Bitmap value)
+        private void ApplyThumbnail(Bitmap value, int generation)
         {
             lock (m_thumbnailLock)
             {
                 if (value != null)
                     m_pendingThumbnails.Remove(value);
 
-                if (m_thumbnailDisposing || IsDisposed || Disposing || m_pictureBox == null || m_pictureBox.IsDisposed)
+                if (generation != m_thumbnailGeneration || m_thumbnailDisposing || IsDisposed || Disposing ||
+                    m_pictureBox == null || m_pictureBox.IsDisposed)
                 {
                     SafeDispose(value);
                     return;
@@ -153,12 +162,43 @@ namespace AntiDupl.NET.WinForms
             }
         }
 
-        private void RemovePendingAndDispose(Bitmap value)
+        /// <summary>
+        /// Releases the control-owned thumbnail when it leaves the viewport.
+        /// A later viewport refresh is allowed to load it again.
+        /// </summary>
+        public void ReleaseThumbnail()
+        {
+            lock (m_thumbnailLock)
+            {
+                if (m_thumbnailDisposing || IsDisposed || Disposing)
+                    return;
+
+                ++m_thumbnailGeneration;
+                m_thumbnailLoadAttempted = false;
+
+                foreach (Bitmap pending in m_pendingThumbnails)
+                    SafeDispose(pending);
+                m_pendingThumbnails.Clear();
+
+                if (m_pictureBox != null && !m_pictureBox.IsDisposed)
+                {
+                    Bitmap current = m_pictureBox.Image as Bitmap;
+                    m_pictureBox.Image = null;
+                    SafeDispose(current);
+                }
+            }
+            Invalidate();
+        }
+
+        private void RemovePendingAndDispose(Bitmap value, int generation)
         {
             lock (m_thumbnailLock)
             {
                 if (value != null)
                     m_pendingThumbnails.Remove(value);
+                if (!m_thumbnailDisposing && !IsDisposed && !Disposing &&
+                    generation == m_thumbnailGeneration)
+                    m_thumbnailLoadAttempted = false;
                 SafeDispose(value);
             }
         }
@@ -184,6 +224,7 @@ namespace AntiDupl.NET.WinForms
                 lock (m_thumbnailLock)
                 {
                     m_thumbnailDisposing = true;
+                    ++m_thumbnailGeneration;
                     foreach (Bitmap pending in m_pendingThumbnails)
                         SafeDispose(pending);
                     m_pendingThumbnails.Clear();

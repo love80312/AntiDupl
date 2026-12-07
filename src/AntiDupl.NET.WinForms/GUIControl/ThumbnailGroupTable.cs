@@ -316,11 +316,15 @@ namespace AntiDupl.NET.WinForms
         protected override void OnScroll(ScrollEventArgs se)
         {
             base.OnScroll(se);
+            if (!m_disposing && !IsDisposed)
+                RefreshVisibleThumbnails();
         }
 
         protected override void OnResize(EventArgs eventargs)
         {
             base.OnResize(eventargs);
+            if (!m_disposing && !IsDisposed)
+                RefreshVisibleThumbnails();
         }
 
         protected override void OnMouseWheel(MouseEventArgs e)
@@ -405,15 +409,29 @@ namespace AntiDupl.NET.WinForms
                 return;
 
             ThumbnailGroupPanel groupPanel = m_thumbnailGroupPanels[groupIndex];
-            if (groupPanel == null || groupPanel.IsDisposed)
+            if (groupPanel == null || groupPanel.IsDisposed || groupPanel.Disposing)
                 return;
 
+            // Use screen coordinates so AutoScrollPosition and nested child offsets
+            // are handled consistently for both horizontal and vertical scrolling.
+            Rectangle visibleScreenBounds = RectangleToScreen(ClientRectangle);
             ThumbnailPanel[] thumbnailPanels = groupPanel.ThumbnailPanels;
             for (int j = 0; j < thumbnailPanels.Length; ++j)
             {
                 if (m_disposing || IsDisposed)
                     return;
+
                 ThumbnailPanel thumbnailPanel = thumbnailPanels[j];
+                if (thumbnailPanel == null || thumbnailPanel.IsDisposed)
+                    continue;
+
+                Rectangle thumbnailScreenBounds = thumbnailPanel.RectangleToScreen(thumbnailPanel.ClientRectangle);
+                if (!visibleScreenBounds.IntersectsWith(thumbnailScreenBounds))
+                {
+                    thumbnailPanel.ReleaseThumbnail();
+                    continue;
+                }
+
                 if (!thumbnailPanel.ThumbnailLoadAttempted)
                     thumbnailPanel.Thumbnail = m_thumbnailStorage.Get(thumbnailPanel.ImageInfo);
             }
@@ -425,10 +443,14 @@ namespace AntiDupl.NET.WinForms
                 m_thumbnailGroupPanels.Length == 0 || m_thumbnailGroupPanels[0] == null)
                 return;
 
-            int minIndex = GetVisibleGroupIndexMin();
-            int maxIndex = GetVisibleGroupIndexMax();
-            for (int i = minIndex; i < maxIndex; ++i)
-                RefreshGroupThumbnails(i);
+            // Iterate every instantiated panel, not only the vertical range. The
+            // first/last/max groups are retained for layout and must also release
+            // thumbnails when they move outside the viewport.
+            for (int i = 0; i < m_thumbnailGroupPanels.Length; ++i)
+            {
+                if (m_thumbnailGroupPanels[i] != null)
+                    RefreshGroupThumbnails(i);
+            }
         }
 
         protected override void Dispose(bool disposing)

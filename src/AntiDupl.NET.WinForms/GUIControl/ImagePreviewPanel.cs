@@ -95,6 +95,21 @@ namespace AntiDupl.NET.WinForms
             Resources.Strings.OnCurrentChange += new Resources.Strings.CurrentChangeHandler(UpdateStrings);
         }
         
+
+        protected override void Dispose(bool disposing)
+        {
+            if (disposing)
+            {
+                Resources.Strings.OnCurrentChange -= new Resources.Strings.CurrentChangeHandler(UpdateStrings);
+                if (m_toolTip != null)
+                {
+                    m_toolTip.Dispose();
+                    m_toolTip = null;
+                }
+            }
+            base.Dispose(disposing);
+        }
+
         // Запускается инициализация один раз при создание формы.
         private void InitializeComponents()
         {
@@ -521,38 +536,42 @@ namespace AntiDupl.NET.WinForms
 
         public ComparableBitmap[] GetImageFragments()
         {
-            int amountOfFragments = m_options.resultsOptions.AmountOfFragmentsOnX * m_options.resultsOptions.AmountOfFragmentsOnY;
+            int countX = m_options.resultsOptions.AmountOfFragmentsOnX;
+            int countY = m_options.resultsOptions.AmountOfFragmentsOnY;
+            if (countX <= 0 || countY <= 0 || countX > 64 || countY > 64)
+                return null;
 
-            Bitmap bitmap = m_pictureBoxPanel.Bitmap;
-            if (bitmap != null && m_options.resultsOptions.NormalizedSizeOfImage > 16)
+            int amountOfFragments = countX * countY;
+            Bitmap source = m_pictureBoxPanel.Bitmap;
+            int normalizedSize = m_options.resultsOptions.NormalizedSizeOfImage;
+            if (source == null || normalizedSize <= 16 || normalizedSize > 4096)
+                return null;
+
+            Size smallSize = new Size(normalizedSize, normalizedSize);
+            using (Bitmap resized = ResizeImage(source, smallSize))
             {
-                Size smallSize = new Size(m_options.resultsOptions.NormalizedSizeOfImage, m_options.resultsOptions.NormalizedSizeOfImage);
-                bitmap = ResizeImage(bitmap, smallSize);
+                if (resized == null)
+                    return null;
 
-                if (bitmap != null)
+                int widthOfFragment = resized.Width / countX;
+                int heightOfFragment = resized.Height / countY;
+                if (widthOfFragment <= 0 || heightOfFragment <= 0)
+                    return null;
+
+                ComparableBitmap[] fragments = new ComparableBitmap[amountOfFragments];
+                for (int i = 0, x = 0, y = 0; i < amountOfFragments; ++i)
                 {
-                    ComparableBitmap[] fragments = new ComparableBitmap[amountOfFragments];
-                    int widthOfFragment = bitmap.Width / m_options.resultsOptions.AmountOfFragmentsOnX;
-                    int heightOfFragment = bitmap.Height / m_options.resultsOptions.AmountOfFragmentsOnX;
-
-                    for (int i = 0, x = 0, y = 0; i < amountOfFragments; i++)
+                    Rectangle rectangle = new Rectangle(x, y, widthOfFragment, heightOfFragment);
+                    fragments[i] = new ComparableBitmap(resized, rectangle);
+                    x += widthOfFragment;
+                    if (x >= widthOfFragment * countX)
                     {
-                        Rectangle rectangle = new Rectangle(x, y, widthOfFragment, heightOfFragment);
-                        fragments[i] = new ComparableBitmap(bitmap, rectangle);
-
-                        x += widthOfFragment;
-                        if (x >= bitmap.Width)
-                        {
-                            x = 0;
-                            y = y + heightOfFragment;
-                        }
+                        x = 0;
+                        y += heightOfFragment;
                     }
-
-                    return fragments;
                 }
+                return fragments;
             }
-
-            return null;
         }
 
         public void SetDifference(List<Rectangle> rectangles)
@@ -567,22 +586,30 @@ namespace AntiDupl.NET.WinForms
 
         public static Bitmap ResizeImage(Bitmap imgToResize, Size size)
         {
+            if (imgToResize == null || size.Width <= 0 || size.Height <= 0 ||
+                size.Width > 4096 || size.Height > 4096 ||
+                (long)size.Width * (long)size.Height > 16L * 1024L * 1024L)
+                return null;
+
+            Bitmap result = null;
             try
             {
-                Bitmap b = new Bitmap(size.Width, size.Height);
-                using (Graphics g = Graphics.FromImage((Image)b))
+                result = new Bitmap(size.Width, size.Height);
+                using (Graphics graphics = Graphics.FromImage(result))
                 {
-                    g.InterpolationMode = System.Drawing.Drawing2D.InterpolationMode.HighQualityBicubic;
-                    g.DrawImage(imgToResize, new Rectangle(0, 0, size.Width, size.Height),
-                       0, 0, imgToResize.Width, imgToResize.Height, GraphicsUnit.Pixel);
+                    graphics.InterpolationMode = System.Drawing.Drawing2D.InterpolationMode.HighQualityBicubic;
+                    graphics.DrawImage(imgToResize, new Rectangle(0, 0, size.Width, size.Height),
+                        0, 0, imgToResize.Width, imgToResize.Height, GraphicsUnit.Pixel);
                 }
-                return b;
+                return result;
             }
             catch (Exception ex)
             {
+                if (result != null)
+                    result.Dispose();
                 MessageBox.Show(ex.Message);
+                return null;
             }
-            return null;
         }
 
     }

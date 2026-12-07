@@ -21,9 +21,12 @@
 * OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 * SOFTWARE.
 */
+#include <windows.h>
 #include <algorithm>
 #include <vector>
 #include <memory>
+#include <atomic>
+#include <limits>
 
 #include "adPerformance.h"
 #include "adEngine.h"
@@ -42,6 +45,99 @@
 
 namespace ad
 {
+    namespace
+    {
+        static const size_t MAX_DECODE_IMAGE_PIXELS = 64u * 1024u * 1024u;
+        static const size_t MAX_DECODE_IMAGE_DIMENSION = 32768u;
+        static const size_t MAX_DECODE_WORKING_BYTES = 768u * 1024u * 1024u;
+        static std::atomic<size_t> g_reservedDecodeBytes(0);
+
+        static size_t DecodeWorkingSetBudget()
+        {
+            static const size_t budget = []() -> size_t
+            {
+                MEMORYSTATUSEX memoryStatus = {};
+                memoryStatus.dwLength = sizeof(memoryStatus);
+                if (GlobalMemoryStatusEx(&memoryStatus) && memoryStatus.ullTotalPhys > 0)
+                {
+                    const unsigned long long byPhysicalMemory = memoryStatus.ullTotalPhys / 4ULL;
+                    const unsigned long long minimum = 256ULL * 1024ULL * 1024ULL;
+                    const unsigned long long capped = (std::min)(
+                        static_cast<unsigned long long>(MAX_DECODE_WORKING_BYTES),
+                        (std::max)(minimum, byPhysicalMemory));
+                    return static_cast<size_t>(capped);
+                }
+                return 512u * 1024u * 1024u;
+            }();
+            return budget;
+        }
+
+        static bool ReserveDecodeBytes(size_t bytes, TStatus *status)
+        {
+            const size_t budget = DecodeWorkingSetBudget();
+            if (status == NULL || bytes == 0 || bytes > budget)
+                return false;
+
+            size_t current = g_reservedDecodeBytes.load(std::memory_order_relaxed);
+            while (!status->Stopped())
+            {
+                if (current <= budget - bytes)
+                {
+                    if (g_reservedDecodeBytes.compare_exchange_weak(
+                        current, current + bytes,
+                        std::memory_order_acq_rel, std::memory_order_relaxed))
+                        return true;
+                }
+                else
+                {
+                    ::Sleep(10);
+                    current = g_reservedDecodeBytes.load(std::memory_order_relaxed);
+                }
+            }
+            return false;
+        }
+
+        static void ReleaseDecodeBytes(size_t bytes)
+        {
+            if (bytes != 0)
+                g_reservedDecodeBytes.fetch_sub(bytes, std::memory_order_acq_rel);
+        }
+
+        class TDecodeMemoryReservation
+        {
+            size_t m_bytes;
+        public:
+            TDecodeMemoryReservation() : m_bytes(0) {}
+            ~TDecodeMemoryReservation() { ReleaseDecodeBytes(m_bytes); }
+            bool Acquire(size_t bytes, TStatus *status)
+            {
+                if (!ReserveDecodeBytes(bytes, status))
+                    return false;
+                m_bytes = bytes;
+                return true;
+            }
+        };
+
+        static size_t EstimateDecodeBytes(const TImageData *imageData)
+        {
+            if (imageData == NULL || imageData->width == 0 || imageData->height == 0)
+                return 544u * 1024u * 1024u; // Unknown dimensions: serialize conservatively.
+
+            const size_t width = static_cast<size_t>(imageData->width);
+            const size_t height = static_cast<size_t>(imageData->height);
+            if (width > MAX_DECODE_IMAGE_DIMENSION || height > MAX_DECODE_IMAGE_DIMENSION ||
+                width > MAX_DECODE_IMAGE_PIXELS / height)
+                return 0;
+
+            const size_t pixels = width * height;
+            const size_t overhead = 32u * 1024u * 1024u;
+            if (pixels > ((std::numeric_limits<size_t>::max)() - overhead) / 8u)
+                return 0;
+            // Reserve decoded source, grayscale copy, and decoder/intermediate headroom.
+            return pixels * 8u + overhead;
+        }
+    }
+
     // Агрегация сумм по BLOCKINESS_SIZE-блокам: (max−next)/(max+next)×100.
     static double GetBlockinessSums(const std::vector<unsigned int> & sums)
     {
@@ -225,7 +321,8 @@ namespace ad
 
     TDataCollector::TDataCollector(TEngine *pEngine)
         :m_pOptions(pEngine->Options()),
-        m_pResult(pEngine->Result())
+        m_pResult(pEngine->Result()),
+        m_pStatus(pEngine->Status())
     {
         for(int size = INITIAL_REDUCED_IMAGE_SIZE; size > m_pOptions->advanced.reducedImageSize; size >>= 1)
 			m_pGrayBuffers.push_back(new TView(size, size, size, TView::Gray8, NULL));
@@ -241,17 +338,32 @@ namespace ad
     void TDataCollector::Fill(TImageData* pImageData)
     {
         AD_FUNCTION_PERFORMANCE_TEST
+        if (pImageData == NULL)
+            return;
+
+        struct TGlobalMemoryGuard
+        {
+            TImageData *imageData;
+            explicit TGlobalMemoryGuard(TImageData *value) : imageData(value) {}
+            ~TGlobalMemoryGuard() { if (imageData != NULL) imageData->FreeGlobal(); }
+        } globalMemoryGuard(pImageData);
+        (void)globalMemoryGuard;
+
+        if (m_pStatus != NULL && m_pStatus->Stopped())
+            return;
+
         if(!pImageData->crc32c)
             SetCrc32c(pImageData);
         if(pImageData->PixelDataFillingNeed(m_pOptions))
             FillPixelData(pImageData);
         if(pImageData->DefectCheckingNeed(m_pOptions))
             CheckOnDefect(pImageData);
+        if (m_pStatus != NULL && m_pStatus->Stopped())
+            return;
 		TDefectType defect = pImageData->GetDefect(m_pOptions);
         if(defect > AD_DEFECT_NONE)
             m_pResult->AddDefectImage(pImageData, defect);
         pImageData->FillOther(m_pOptions);
-        pImageData->FreeGlobal();
     }
 
 	// Заполняем переданный TImageData из TImage хранящейся в глобальном хуке pImageData, создание уменьшенного изображения
@@ -261,11 +373,20 @@ namespace ad
         // A full-resolution gray copy is created below in addition to the
         // decoded source. Reject dimensions that would make either allocation
         // unreasonable, including extreme one-row panoramas.
-        static const size_t MAX_COLLECT_IMAGE_PIXELS = 64u * 1024u * 1024u;
-        static const size_t MAX_COLLECT_IMAGE_DIMENSION = 32768u;
         static const size_t MAX_COLLECT_IMAGE_BYTES = 256u * 1024u * 1024u;
 
         if (pImageData->data == NULL || pImageData->hGlobal == NULL || m_pGrayBuffers.empty())
+        {
+            pImageData->height = 0;
+            pImageData->width = 0;
+            pImageData->type = AD_IMAGE_NONE;
+            pImageData->defect = AD_DEFECT_UNKNOWN;
+            return;
+        }
+
+        const size_t decodeReservationBytes = EstimateDecodeBytes(pImageData);
+        TDecodeMemoryReservation decodeReservation;
+        if (decodeReservationBytes == 0 || !decodeReservation.Acquire(decodeReservationBytes, m_pStatus))
         {
             pImageData->height = 0;
             pImageData->width = 0;
@@ -288,9 +409,9 @@ namespace ad
         if (sourceView == NULL || sourceView->data == NULL ||
             sourceView->width == 0 || sourceView->height == 0 ||
             sourceView->stride == 0 ||
-            sourceView->width > MAX_COLLECT_IMAGE_DIMENSION ||
-            sourceView->height > MAX_COLLECT_IMAGE_DIMENSION ||
-            sourceView->width > MAX_COLLECT_IMAGE_PIXELS / sourceView->height)
+            sourceView->width > MAX_DECODE_IMAGE_DIMENSION ||
+            sourceView->height > MAX_DECODE_IMAGE_DIMENSION ||
+            sourceView->width > MAX_DECODE_IMAGE_PIXELS / sourceView->height)
         {
             pImageData->height = 0;
             pImageData->width = 0;

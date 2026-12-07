@@ -6,7 +6,7 @@
 * Permission is hereby granted, free of charge, to any person obtaining a copy 
 * of this software and associated documentation files (the "Software"), to deal
 * in the Software without restriction, including without limitation the rights
-* to use, copy, modify, merge, publish, distribute, sublicense, and/or sell 
+* to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
 * copies of the Software, and to permit persons to whom the Software is 
 * furnished to do so, subject to the following conditions:
 *
@@ -32,20 +32,18 @@ namespace ad
 {
     struct TImageData;
     struct TOptions;
-    struct TPixelData; 
+    struct TPixelData;
     class TEngine;
     class TResultStorage;
+    class TStatus;
 
-    //-------------------------------------------------------------------------
-    // Блочность на сером растре (алгоритм 1-в-1 с классическим пайплайном:
-    // TDataCollector::GetBlockiness). Свободная функция — вызывается и из
-    // TDataCollector, и из adLoadBitmapLetterboxMetricsW (deep-пайплайн).
     double ComputeBlockiness(const TView & gray);
-    //-------------------------------------------------------------------------
+
     class TDataCollector
     {
         TOptions *m_pOptions;
         TResultStorage *m_pResult;
+        TStatus *m_pStatus;
         std::vector<TView*> m_pGrayBuffers;
 
     public:
@@ -58,8 +56,8 @@ namespace ad
         void FillPixelData(TImageData* pImageData);
         void CheckOnDefect(TImageData* pImageData);
         void SetCrc32c(TImageData* pImageData);
-		double GetBlockiness(const TView & gray);
-		double GetBlockiness(const std::vector<unsigned int> & sums);
-	};
+        double GetBlockiness(const TView & gray);
+        double GetBlockiness(const std::vector<unsigned int> & sums);
+    };
 }
-#endif//__adDataCollector_h__ 
+#endif//__adDataCollector_h__
