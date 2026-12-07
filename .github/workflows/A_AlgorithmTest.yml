@@ -1,0 +1,193 @@
+name: AntiDupl Algorithm Accuracy Tests
+
+on:
+  push:
+    branches:
+      - a_float
+
+permissions:
+  contents: read
+  actions: read
+
+concurrency:
+  group: antidupl-algorithm-accuracy-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  algorithm-accuracy:
+    name: Native image algorithm regression tests
+    runs-on: windows-2025
+    timeout-minutes: 105
+
+    steps:
+      - name: Checkout the exact pushed commit
+        uses: actions/checkout@v7
+        with:
+          ref: ${{ github.sha }}
+
+      - name: Wait for the matching WinForms build and identify its artifact
+        id: build
+        shell: pwsh
+        env:
+          GITHUB_TOKEN: ${{ github.token }}
+        run: |
+          $workflowPath = "A_CI.yml"
+          $branch = "a_float"
+          $apiUrl = "$env:GITHUB_API_URL/repos/$env:GITHUB_REPOSITORY/actions/workflows/$workflowPath/runs?branch=$branch&event=push&head_sha=$env:GITHUB_SHA&per_page=20"
+          $headers = @{
+            Accept = "application/vnd.github+json"
+            Authorization = "Bearer $env:GITHUB_TOKEN"
+            "X-GitHub-Api-Version" = "2022-11-28"
+          }
+          $deadline = [DateTimeOffset]::UtcNow.AddMinutes(90)
+          $buildRun = $null
+
+          while ([DateTimeOffset]::UtcNow -lt $deadline) {
+            try {
+              $response = Invoke-RestMethod -Method Get -Uri $apiUrl -Headers $headers
+              $buildRun = $response.workflow_runs |
+                Where-Object {
+                  $_.head_sha -eq $env:GITHUB_SHA -and
+                  $_.event -eq "push"
+                } |
+                Sort-Object run_number -Descending |
+                Select-Object -First 1
+            }
+            catch {
+              $response = $_.Exception.Response
+              $statusCode = 0
+              if ($null -ne $response -and $null -ne $response.StatusCode) {
+                $statusCode = [int]$response.StatusCode
+              }
+
+              if ($statusCode -in @(401, 403, 404)) {
+                throw "GitHub API rejected the matching-build query (HTTP $statusCode). Check Actions: read permission and A_CI.yml workflow path. $($_.Exception.Message)"
+              }
+
+              Write-Warning "Could not query the matching build run yet: $($_.Exception.Message)"
+              $buildRun = $null
+            }
+
+            if ($null -ne $buildRun) {
+              Write-Host "Matching build run #$($buildRun.run_number): status=$($buildRun.status), conclusion=$($buildRun.conclusion)"
+              if ($buildRun.status -eq "completed") {
+                if ($buildRun.conclusion -ne "success") {
+                  throw "The matching WinForms build did not succeed (run $($buildRun.id), conclusion=$($buildRun.conclusion)). Algorithm tests are not started."
+                }
+                break
+              }
+            }
+            else {
+              Write-Host "Waiting for A_CI.yml to register the build for commit $env:GITHUB_SHA ..."
+            }
+
+            Start-Sleep -Seconds 15
+          }
+
+          if ($null -eq $buildRun -or $buildRun.status -ne "completed" -or $buildRun.conclusion -ne "success") {
+            throw "Timed out waiting for a successful A_CI.yml build for commit $env:GITHUB_SHA."
+          }
+
+          $version = (Get-Content -LiteralPath "src/version.txt" -Raw).Trim()
+          if ([string]::IsNullOrWhiteSpace($version)) {
+            throw "src/version.txt is empty."
+          }
+
+          $artifactName = "AntiDupl.NET-$version-WinForms-Portable"
+          "run_id=$($buildRun.id)" >> $env:GITHUB_OUTPUT
+          "artifact_name=$artifactName" >> $env:GITHUB_OUTPUT
+          Write-Host "Build run ID: $($buildRun.id)"
+          Write-Host "Build artifact: $artifactName"
+          Write-Host "Build commit: $($buildRun.head_sha)"
+
+      - name: Download the portable package from the matching build
+        uses: actions/download-artifact@v8
+        with:
+          name: ${{ steps.build.outputs.artifact_name }}
+          run-id: ${{ steps.build.outputs.run_id }}
+          github-token: ${{ github.token }}
+          path: ${{ runner.temp }}/antidupl-algorithm-artifacts
+
+      - name: Locate and validate the compiled native DLL
+        shell: pwsh
+        run: |
+          $artifactRoot = Join-Path $env:RUNNER_TEMP "antidupl-algorithm-artifacts"
+          if (-not (Test-Path -LiteralPath $artifactRoot -PathType Container)) {
+            throw "The downloaded artifact directory does not exist: $artifactRoot"
+          }
+
+          $dll = Get-ChildItem -LiteralPath $artifactRoot -Filter "AntiDupl.dll" -File -Recurse |
+            Where-Object {
+              Test-Path -LiteralPath (Join-Path $_.DirectoryName "AntiDupl.NET.WinForms.exe") -PathType Leaf
+            } |
+            Select-Object -First 1
+
+          if ($null -eq $dll) {
+            throw "The WinForms portable artifact does not contain AntiDupl.dll and AntiDupl.NET.WinForms.exe in the same directory."
+          }
+
+          "ANTIDUPL_DLL_DIR=$($dll.DirectoryName)" >> $env:GITHUB_ENV
+          Write-Host "Native DLL: $($dll.FullName)"
+          Write-Host "Portable package directory: $($dll.DirectoryName)"
+
+      - name: Identify Visual Studio C++ environment
+        shell: pwsh
+        run: |
+          $programFilesX86 = [Environment]::GetEnvironmentVariable("ProgramFiles(x86)")
+          if ([string]::IsNullOrWhiteSpace($programFilesX86)) {
+            throw "ProgramFiles(x86) environment variable is missing."
+          }
+
+          $vswhere = Join-Path $programFilesX86 "Microsoft Visual Studio\Installer\vswhere.exe"
+          if (-not (Test-Path -LiteralPath $vswhere -PathType Leaf)) {
+            throw "vswhere.exe was not found: $vswhere"
+          }
+
+          $vsInstallPath = & $vswhere -latest -products "*" -requires Microsoft.VisualStudio.Component.VC.Tools.x86.x64 -property installationPath
+          if ($LASTEXITCODE -ne 0 -or [string]::IsNullOrWhiteSpace(($vsInstallPath | Select-Object -First 1))) {
+            throw "Could not locate the Visual Studio installation containing MSVC."
+          }
+
+          $vsInstallPath = ($vsInstallPath | Select-Object -First 1).Trim()
+          $vcvars = Join-Path $vsInstallPath "VC\Auxiliary\Build\vcvars64.bat"
+          if (-not (Test-Path -LiteralPath $vcvars -PathType Leaf)) {
+            throw "The x64 MSVC environment script was not found: $vcvars"
+          }
+
+          "ANTIDUPL_VCVARS=$vcvars" >> $env:GITHUB_ENV
+          Write-Host "MSVC environment script: $vcvars"
+
+      - name: Compile and execute native algorithm accuracy tests
+        shell: pwsh
+        run: |
+          $logDirectory = Join-Path $env:RUNNER_TEMP "antidupl-algorithm-logs"
+          New-Item -ItemType Directory -Path $logDirectory -Force | Out-Null
+          $logFile = Join-Path $logDirectory "algorithm-accuracy.log"
+          $commandFile = Join-Path $env:RUNNER_TEMP "run-antidupl-algorithm-tests.cmd"
+
+          $commandLines = @(
+            "@echo off",
+            'call "%ANTIDUPL_VCVARS%" >nul',
+            'if errorlevel 1 exit /b 1',
+            'cl.exe /nologo /std:c++17 /EHsc /O2 /W4 /WX /DUNICODE /D_UNICODE /I "%GITHUB_WORKSPACE%\src\AntiDupl" "%GITHUB_WORKSPACE%\tests\native_algorithm_accuracy.cpp" /link /OUT:"%RUNNER_TEMP%\AntiDuplAlgorithmAccuracy.exe"',
+            'if errorlevel 1 exit /b %errorlevel%',
+            '"%RUNNER_TEMP%\AntiDuplAlgorithmAccuracy.exe" "%ANTIDUPL_DLL_DIR%" "%RUNNER_TEMP%\antidupl-algorithm-fixtures"',
+            'exit /b %errorlevel%'
+          )
+
+          Set-Content -LiteralPath $commandFile -Value $commandLines -Encoding ascii
+          cmd.exe /d /c $commandFile 2>&1 | Tee-Object -FilePath $logFile
+          $testExitCode = $LASTEXITCODE
+
+          if ($testExitCode -ne 0) {
+            throw "Native algorithm accuracy tests failed with exit code $testExitCode. See $logFile"
+          }
+
+      - name: Upload algorithm accuracy test log
+        if: always()
+        uses: actions/upload-artifact@v7
+        with:
+          name: AntiDupl-Algorithm-Accuracy-Logs
+          path: ${{ runner.temp }}/antidupl-algorithm-logs/algorithm-accuracy.log
+          if-no-files-found: ignore
+          retention-days: 14
