@@ -206,6 +206,597 @@ namespace
         Require(output.good(), "Could not finish writing BMP fixture: " + path.string());
     }
 
+
+    template <typename PixelFactory>
+    void WriteBitmap32BiRgb(const std::filesystem::path& path, std::uint32_t width,
+        std::uint32_t height, PixelFactory pixelFactory)
+    {
+        CreateDirectory(path.parent_path());
+
+        const std::uint32_t rowBytes = width * 4u;
+        const std::size_t pixelBytes = static_cast<std::size_t>(rowBytes) * height;
+
+        BitmapFileHeader fileHeader{};
+        fileHeader.signature = 0x4D42;
+        fileHeader.fileSize = static_cast<std::uint32_t>(
+            sizeof(BitmapFileHeader) + sizeof(BitmapInfoHeader) + pixelBytes);
+        fileHeader.pixelOffset = static_cast<std::uint32_t>(
+            sizeof(BitmapFileHeader) + sizeof(BitmapInfoHeader));
+
+        BitmapInfoHeader infoHeader{};
+        infoHeader.headerSize = static_cast<std::uint32_t>(sizeof(BitmapInfoHeader));
+        infoHeader.width = static_cast<std::int32_t>(width);
+        infoHeader.height = static_cast<std::int32_t>(height);
+        infoHeader.planes = 1;
+        infoHeader.bitsPerPixel = 32;
+        infoHeader.compression = 0; // BI_RGB: the high byte is reserved, not alpha.
+        infoHeader.imageSize = static_cast<std::uint32_t>(pixelBytes);
+        infoHeader.horizontalResolution = 2835;
+        infoHeader.verticalResolution = 2835;
+
+        std::vector<std::uint8_t> pixels(pixelBytes, 0);
+        for (std::uint32_t fileY = 0; fileY < height; ++fileY)
+        {
+            const std::uint32_t logicalY = height - 1u - fileY;
+            for (std::uint32_t x = 0; x < width; ++x)
+            {
+                const Pixel pixel = pixelFactory(x, logicalY);
+                const std::size_t offset = static_cast<std::size_t>(fileY) * rowBytes +
+                    static_cast<std::size_t>(x) * 4u;
+                pixels[offset] = pixel.blue;
+                pixels[offset + 1u] = pixel.green;
+                pixels[offset + 2u] = pixel.red;
+                pixels[offset + 3u] = pixel.alpha; // Deliberately non-constant reserved byte.
+            }
+        }
+
+        std::ofstream output(path, std::ios::binary | std::ios::trunc);
+        Require(output.is_open(), "Could not create 32-bit BI_RGB BMP fixture: " + path.string());
+        output.write(reinterpret_cast<const char*>(&fileHeader),
+            static_cast<std::streamsize>(sizeof(fileHeader)));
+        output.write(reinterpret_cast<const char*>(&infoHeader),
+            static_cast<std::streamsize>(sizeof(infoHeader)));
+        output.write(reinterpret_cast<const char*>(pixels.data()),
+            static_cast<std::streamsize>(pixels.size()));
+        Require(output.good(), "Could not finish writing 32-bit BI_RGB BMP fixture: " + path.string());
+    }
+
+
+    template <typename PixelFactory>
+    void WriteBitmap32RgbReserved(const std::filesystem::path& path,
+        std::uint32_t width, std::uint32_t height, PixelFactory pixelFactory)
+    {
+        CreateDirectory(path.parent_path());
+        const std::uint32_t rowBytes = width * 4u;
+        const std::size_t pixelBytes = static_cast<std::size_t>(rowBytes) * height;
+
+        BitmapFileHeader fileHeader{};
+        fileHeader.signature = 0x4D42;
+        fileHeader.pixelOffset = static_cast<std::uint32_t>(
+            sizeof(BitmapFileHeader) + sizeof(BitmapInfoHeader));
+        fileHeader.fileSize = static_cast<std::uint32_t>(fileHeader.pixelOffset + pixelBytes);
+
+        BitmapInfoHeader infoHeader{};
+        infoHeader.headerSize = static_cast<std::uint32_t>(sizeof(BitmapInfoHeader));
+        infoHeader.width = static_cast<std::int32_t>(width);
+        infoHeader.height = static_cast<std::int32_t>(height);
+        infoHeader.planes = 1;
+        infoHeader.bitsPerPixel = 32;
+        infoHeader.compression = 0; // BI_RGB: the high byte is reserved, not alpha.
+        infoHeader.imageSize = static_cast<std::uint32_t>(pixelBytes);
+        infoHeader.horizontalResolution = 2835;
+        infoHeader.verticalResolution = 2835;
+
+        std::vector<std::uint8_t> pixels(pixelBytes, 0);
+        for (std::uint32_t fileY = 0; fileY < height; ++fileY)
+        {
+            const std::uint32_t logicalY = height - 1u - fileY;
+            for (std::uint32_t x = 0; x < width; ++x)
+            {
+                const Pixel pixel = pixelFactory(x, logicalY);
+                const std::size_t offset = static_cast<std::size_t>(fileY) * rowBytes +
+                    static_cast<std::size_t>(x) * 4u;
+                pixels[offset] = pixel.blue;
+                pixels[offset + 1u] = pixel.green;
+                pixels[offset + 2u] = pixel.red;
+                pixels[offset + 3u] = pixel.alpha;
+            }
+        }
+
+        std::ofstream output(path, std::ios::binary | std::ios::trunc);
+        Require(output.is_open(), "Could not create 32-bit BI_RGB BMP fixture: " + path.string());
+        output.write(reinterpret_cast<const char*>(&fileHeader),
+            static_cast<std::streamsize>(sizeof(fileHeader)));
+        output.write(reinterpret_cast<const char*>(&infoHeader),
+            static_cast<std::streamsize>(sizeof(infoHeader)));
+        output.write(reinterpret_cast<const char*>(pixels.data()),
+            static_cast<std::streamsize>(pixels.size()));
+        Require(output.good(), "Could not finish writing 32-bit BI_RGB BMP fixture: " + path.string());
+    }
+
+    template <typename PixelFactory>
+    void WriteBitmap32AlphaBitfields(const std::filesystem::path& path,
+        std::uint32_t width, std::uint32_t height, PixelFactory pixelFactory)
+    {
+        CreateDirectory(path.parent_path());
+
+        const std::uint32_t rowBytes = width * 4u;
+        const std::size_t pixelBytes = static_cast<std::size_t>(rowBytes) * height;
+        constexpr std::uint32_t dibHeaderSize = 108u;
+
+        BitmapFileHeader fileHeader{};
+        fileHeader.signature = 0x4D42;
+        fileHeader.pixelOffset = static_cast<std::uint32_t>(
+            sizeof(BitmapFileHeader) + dibHeaderSize);
+        fileHeader.fileSize = static_cast<std::uint32_t>(fileHeader.pixelOffset + pixelBytes);
+
+        // BITMAPV4HEADER with explicit RGBA masks. BI_BITFIELDS is valid here
+        // because the fourth mask is embedded in the 108-byte V4 header.
+        std::array<std::uint8_t, dibHeaderSize> dibHeader{};
+        const auto writeU16 = [&](std::size_t offset, std::uint16_t value)
+        {
+            dibHeader[offset] = static_cast<std::uint8_t>(value & 0xFFu);
+            dibHeader[offset + 1u] = static_cast<std::uint8_t>((value >> 8) & 0xFFu);
+        };
+        const auto writeU32 = [&](std::size_t offset, std::uint32_t value)
+        {
+            for (unsigned int byte = 0; byte < 4u; ++byte)
+                dibHeader[offset + byte] = static_cast<std::uint8_t>((value >> (byte * 8u)) & 0xFFu);
+        };
+
+        writeU32(0u, dibHeaderSize);
+        writeU32(4u, width);
+        writeU32(8u, height);
+        writeU16(12u, 1u);  // Planes.
+        writeU16(14u, 32u); // Bits per pixel.
+        writeU32(16u, 3u);  // BI_BITFIELDS.
+        writeU32(20u, static_cast<std::uint32_t>(pixelBytes));
+        writeU32(24u, 2835u);
+        writeU32(28u, 2835u);
+        writeU32(40u, 0x00FF0000u); // Red mask.
+        writeU32(44u, 0x0000FF00u); // Green mask.
+        writeU32(48u, 0x000000FFu); // Blue mask.
+        writeU32(52u, 0xFF000000u); // Alpha mask.
+        writeU32(56u, 0x73524742u); // LCS_sRGB.
+
+        std::vector<std::uint8_t> pixels(pixelBytes, 0);
+        for (std::uint32_t fileY = 0; fileY < height; ++fileY)
+        {
+            const std::uint32_t logicalY = height - 1u - fileY;
+            for (std::uint32_t x = 0; x < width; ++x)
+            {
+                const Pixel pixel = pixelFactory(x, logicalY);
+                const std::size_t offset = static_cast<std::size_t>(fileY) * rowBytes +
+                    static_cast<std::size_t>(x) * 4u;
+                pixels[offset] = pixel.blue;
+                pixels[offset + 1u] = pixel.green;
+                pixels[offset + 2u] = pixel.red;
+                pixels[offset + 3u] = pixel.alpha;
+            }
+        }
+
+        std::ofstream output(path, std::ios::binary | std::ios::trunc);
+        Require(output.is_open(), "Could not create 32-bit BI_BITFIELDS BMP fixture: " + path.string());
+        output.write(reinterpret_cast<const char*>(&fileHeader),
+            static_cast<std::streamsize>(sizeof(fileHeader)));
+        output.write(reinterpret_cast<const char*>(dibHeader.data()),
+            static_cast<std::streamsize>(dibHeader.size()));
+        output.write(reinterpret_cast<const char*>(pixels.data()),
+            static_cast<std::streamsize>(pixels.size()));
+        Require(output.good(), "Could not finish writing 32-bit BI_BITFIELDS BMP fixture: " + path.string());
+    }
+
+    static void AppendLittleEndian16(std::vector<std::uint8_t>& target, std::uint16_t value)
+    {
+        target.push_back(static_cast<std::uint8_t>(value & 0xFFu));
+        target.push_back(static_cast<std::uint8_t>((value >> 8) & 0xFFu));
+    }
+
+    static void AppendLittleEndian32(std::vector<std::uint8_t>& target, std::uint32_t value)
+    {
+        target.push_back(static_cast<std::uint8_t>(value & 0xFFu));
+        target.push_back(static_cast<std::uint8_t>((value >> 8) & 0xFFu));
+        target.push_back(static_cast<std::uint8_t>((value >> 16) & 0xFFu));
+        target.push_back(static_cast<std::uint8_t>((value >> 24) & 0xFFu));
+    }
+
+    template <typename PixelFactory>
+    void WriteTga32(const std::filesystem::path& path, std::uint32_t width,
+        std::uint32_t height, PixelFactory pixelFactory,
+        bool rightOrigin = false, unsigned int interleaveMode = 0u)
+    {
+        Require(width > 0 && width <= 65535u && height > 0 && height <= 65535u,
+            "TGA fixture dimensions are outside the 16-bit format range.");
+        Require(interleaveMode <= 2u, "TGA interleave mode must be none, two-way, or four-way.");
+        CreateDirectory(path.parent_path());
+
+        std::array<std::uint8_t, 18> header{};
+        header[2] = 2; // Uncompressed true-color image.
+        header[12] = static_cast<std::uint8_t>(width & 0xFFu);
+        header[13] = static_cast<std::uint8_t>((width >> 8) & 0xFFu);
+        header[14] = static_cast<std::uint8_t>(height & 0xFFu);
+        header[15] = static_cast<std::uint8_t>((height >> 8) & 0xFFu);
+        header[16] = 32;
+        header[17] = static_cast<std::uint8_t>(
+            0x28u | (rightOrigin ? 0x10u : 0u) | (interleaveMode << 6));
+
+        std::vector<std::uint32_t> fileRows;
+        const std::uint32_t interleaveStep = interleaveMode == 0u ? 1u :
+            (interleaveMode == 1u ? 2u : 4u);
+        for (std::uint32_t pass = 0; pass < interleaveStep; ++pass)
+        {
+            for (std::uint32_t y = pass; y < height; y += interleaveStep)
+                fileRows.push_back(y);
+        }
+        Require(fileRows.size() == height, "TGA interleaved row map is invalid.");
+
+        std::ofstream output(path, std::ios::binary | std::ios::trunc);
+        Require(output.is_open(), "Could not create TGA fixture: " + path.string());
+        output.write(reinterpret_cast<const char*>(header.data()),
+            static_cast<std::streamsize>(header.size()));
+        for (const std::uint32_t logicalY : fileRows)
+        {
+            for (std::uint32_t fileX = 0; fileX < width; ++fileX)
+            {
+                const std::uint32_t logicalX = rightOrigin ? width - 1u - fileX : fileX;
+                const Pixel pixel = pixelFactory(logicalX, logicalY);
+                const std::uint8_t bgra[4] = {
+                    pixel.blue, pixel.green, pixel.red, pixel.alpha
+                };
+                output.write(reinterpret_cast<const char*>(bgra), 4);
+            }
+        }
+        Require(output.good(), "Could not finish writing TGA fixture: " + path.string());
+    }
+
+    template <typename IsTransparent>
+    void WriteTga16(const std::filesystem::path& path, std::uint32_t width,
+        std::uint32_t height, IsTransparent isTransparent)
+    {
+        Require(width > 0 && width <= 65535u && height > 0 && height <= 65535u,
+            "TGA 16-bit fixture dimensions are outside the 16-bit format range.");
+        CreateDirectory(path.parent_path());
+
+        std::array<std::uint8_t, 18> header{};
+        header[2] = 2; // Uncompressed true-color image.
+        header[12] = static_cast<std::uint8_t>(width & 0xFFu);
+        header[13] = static_cast<std::uint8_t>((width >> 8) & 0xFFu);
+        header[14] = static_cast<std::uint8_t>(height & 0xFFu);
+        header[15] = static_cast<std::uint8_t>((height >> 8) & 0xFFu);
+        header[16] = 16;
+        header[17] = 0x21; // Top-left origin and one alpha bit.
+
+        std::ofstream output(path, std::ios::binary | std::ios::trunc);
+        Require(output.is_open(), "Could not create 16-bit TGA fixture: " + path.string());
+        output.write(reinterpret_cast<const char*>(header.data()),
+            static_cast<std::streamsize>(header.size()));
+        for (std::uint32_t y = 0; y < height; ++y)
+        {
+            for (std::uint32_t x = 0; x < width; ++x)
+            {
+                // White RGB555. The high bit is one for opaque and zero for transparent.
+                const std::uint16_t packed = static_cast<std::uint16_t>(
+                    0x7FFFu | (isTransparent(x, y) ? 0u : 0x8000u));
+                const std::uint8_t bytes[2] = {
+                    static_cast<std::uint8_t>(packed & 0xFFu),
+                    static_cast<std::uint8_t>((packed >> 8) & 0xFFu)
+                };
+                output.write(reinterpret_cast<const char*>(bytes), 2);
+            }
+        }
+        Require(output.good(), "Could not finish writing 16-bit TGA fixture: " + path.string());
+    }
+
+    template <typename IsTransparent>
+    void WriteTgaColorMapped16(const std::filesystem::path& path,
+        std::uint32_t width, std::uint32_t height, IsTransparent isTransparent)
+    {
+        Require(width > 0 && width <= 65535u && height > 0 && height <= 65535u,
+            "TGA color-map fixture dimensions are outside the 16-bit format range.");
+        CreateDirectory(path.parent_path());
+
+        std::array<std::uint8_t, 18> header{};
+        header[1] = 1; // Color map present.
+        header[2] = 1; // Uncompressed color-mapped image.
+        header[3] = 10; // Nonzero first palette index tests index-base handling.
+        header[4] = 0;
+        header[5] = 2; // Two palette entries.
+        header[6] = 0;
+        header[7] = 32; // BGRA palette entries.
+        header[12] = static_cast<std::uint8_t>(width & 0xFFu);
+        header[13] = static_cast<std::uint8_t>((width >> 8) & 0xFFu);
+        header[14] = static_cast<std::uint8_t>(height & 0xFFu);
+        header[15] = static_cast<std::uint8_t>((height >> 8) & 0xFFu);
+        header[16] = 16; // 16-bit palette indices.
+        header[17] = 0x28; // Top-left origin and eight alpha bits.
+
+        std::ofstream output(path, std::ios::binary | std::ios::trunc);
+        Require(output.is_open(), "Could not create TGA color-map fixture: " + path.string());
+        output.write(reinterpret_cast<const char*>(header.data()),
+            static_cast<std::streamsize>(header.size()));
+
+        const std::uint8_t transparentWhite[4] = { 255u, 255u, 255u, 0u };
+        const std::uint8_t opaqueWhite[4] = { 255u, 255u, 255u, 255u };
+        output.write(reinterpret_cast<const char*>(transparentWhite), 4);
+        output.write(reinterpret_cast<const char*>(opaqueWhite), 4);
+
+        for (std::uint32_t y = 0; y < height; ++y)
+        {
+            for (std::uint32_t x = 0; x < width; ++x)
+            {
+                const std::uint16_t index = static_cast<std::uint16_t>(
+                    isTransparent(x, y) ? 10u : 11u);
+                const std::uint8_t bytes[2] = {
+                    static_cast<std::uint8_t>(index & 0xFFu),
+                    static_cast<std::uint8_t>((index >> 8) & 0xFFu)
+                };
+                output.write(reinterpret_cast<const char*>(bytes), 2);
+            }
+        }
+        Require(output.good(), "Could not finish writing TGA color-map fixture: " + path.string());
+    }
+
+    template <typename PixelFactory>
+    void WriteTga32Rle(const std::filesystem::path& path, std::uint32_t width,
+        std::uint32_t height, PixelFactory pixelFactory, bool rawPackets = false)
+    {
+        Require(width > 0 && width <= 128u && height > 0 && height <= 65535u,
+            "TGA RLE fixture dimensions are outside the supported test range.");
+        CreateDirectory(path.parent_path());
+
+        std::array<std::uint8_t, 18> header{};
+        header[2] = 10; // RLE true-color image.
+        header[12] = static_cast<std::uint8_t>(width & 0xFFu);
+        header[13] = static_cast<std::uint8_t>((width >> 8) & 0xFFu);
+        header[14] = static_cast<std::uint8_t>(height & 0xFFu);
+        header[15] = static_cast<std::uint8_t>((height >> 8) & 0xFFu);
+        header[16] = 32;
+        header[17] = 0x28; // Top-left origin and eight attribute/alpha bits.
+
+        std::ofstream output(path, std::ios::binary | std::ios::trunc);
+        Require(output.is_open(), "Could not create TGA RLE fixture: " + path.string());
+        output.write(reinterpret_cast<const char*>(header.data()),
+            static_cast<std::streamsize>(header.size()));
+
+        // One packet per row exercises both repeated and raw packet expansion.
+        for (std::uint32_t y = 0; y < height; ++y)
+        {
+            const std::uint8_t packetHeader = static_cast<std::uint8_t>(
+                (rawPackets ? 0x00u : 0x80u) | (width - 1u));
+            output.put(static_cast<char>(packetHeader));
+            if (rawPackets)
+            {
+                for (std::uint32_t x = 0; x < width; ++x)
+                {
+                    const Pixel pixel = pixelFactory(x, y);
+                    const std::uint8_t bgra[4] = {
+                        pixel.blue, pixel.green, pixel.red, pixel.alpha
+                    };
+                    output.write(reinterpret_cast<const char*>(bgra), 4);
+                }
+            }
+            else
+            {
+                const Pixel pixel = pixelFactory(0, y);
+                const std::uint8_t bgra[4] = {
+                    pixel.blue, pixel.green, pixel.red, pixel.alpha
+                };
+                output.write(reinterpret_cast<const char*>(bgra), 4);
+            }
+        }
+        Require(output.good(), "Could not finish writing TGA RLE fixture: " + path.string());
+    }
+
+    static void AppendDdsHeader(std::vector<std::uint8_t>& dds,
+        std::uint32_t width, std::uint32_t height, std::uint32_t flags,
+        std::uint32_t pitchOrLinearSize, std::uint32_t pixelFlags,
+        std::uint32_t fourcc, std::uint32_t rgbBitCount,
+        std::uint32_t redMask, std::uint32_t greenMask,
+        std::uint32_t blueMask, std::uint32_t alphaMask)
+    {
+        dds.push_back('D');
+        dds.push_back('D');
+        dds.push_back('S');
+        dds.push_back(' ');
+        AppendLittleEndian32(dds, 124u);
+        AppendLittleEndian32(dds, flags);
+        AppendLittleEndian32(dds, height);
+        AppendLittleEndian32(dds, width);
+        AppendLittleEndian32(dds, pitchOrLinearSize);
+        AppendLittleEndian32(dds, 0u); // Depth.
+        AppendLittleEndian32(dds, 0u); // Mipmap count.
+        for (int i = 0; i < 11; ++i)
+            AppendLittleEndian32(dds, 0u);
+
+        AppendLittleEndian32(dds, 32u); // Pixel format size.
+        AppendLittleEndian32(dds, pixelFlags);
+        AppendLittleEndian32(dds, fourcc);
+        AppendLittleEndian32(dds, rgbBitCount);
+        AppendLittleEndian32(dds, redMask);
+        AppendLittleEndian32(dds, greenMask);
+        AppendLittleEndian32(dds, blueMask);
+        AppendLittleEndian32(dds, alphaMask);
+
+        AppendLittleEndian32(dds, 0x1000u); // DDSCAPS_TEXTURE.
+        AppendLittleEndian32(dds, 0u);
+        AppendLittleEndian32(dds, 0u);
+        AppendLittleEndian32(dds, 0u);
+        AppendLittleEndian32(dds, 0u);
+    }
+
+    template <typename PixelFactory>
+    void WriteDdsRgba32(const std::filesystem::path& path, std::uint32_t width,
+        std::uint32_t height, PixelFactory pixelFactory,
+        bool swizzledMasks = false, std::uint32_t rowPadding = 0)
+    {
+        CreateDirectory(path.parent_path());
+        const std::uint32_t rowBytes = width * 4u + rowPadding;
+        std::vector<std::uint8_t> dds;
+        dds.reserve(128u + static_cast<std::size_t>(rowBytes) * height);
+        const std::uint32_t redMask = swizzledMasks ? 0x000000FFu : 0x00FF0000u;
+        const std::uint32_t greenMask = 0x0000FF00u;
+        const std::uint32_t blueMask = swizzledMasks ? 0x00FF0000u : 0x000000FFu;
+        AppendDdsHeader(dds, width, height, 0x100Fu, rowBytes, 0x41u, 0u,
+            32u, redMask, greenMask, blueMask, 0xFF000000u);
+
+        for (std::uint32_t y = 0; y < height; ++y)
+        {
+            for (std::uint32_t x = 0; x < width; ++x)
+            {
+                const Pixel pixel = pixelFactory(x, y);
+                if (swizzledMasks)
+                {
+                    dds.push_back(pixel.red);
+                    dds.push_back(pixel.green);
+                    dds.push_back(pixel.blue);
+                }
+                else
+                {
+                    dds.push_back(pixel.blue);
+                    dds.push_back(pixel.green);
+                    dds.push_back(pixel.red);
+                }
+                dds.push_back(pixel.alpha);
+            }
+            dds.insert(dds.end(), rowPadding, 0u);
+        }
+
+        std::ofstream output(path, std::ios::binary | std::ios::trunc);
+        Require(output.is_open(), "Could not create uncompressed DDS fixture: " + path.string());
+        output.write(reinterpret_cast<const char*>(dds.data()),
+            static_cast<std::streamsize>(dds.size()));
+        Require(output.good(), "Could not finish writing uncompressed DDS fixture: " + path.string());
+    }
+
+    template <typename IsTransparent>
+    void WriteDdsDxt1(const std::filesystem::path& path, std::uint32_t width,
+        std::uint32_t height, IsTransparent isTransparent, bool fourColorOpaque = false)
+    {
+        Require(width % 4u == 0u && height % 4u == 0u,
+            "DXT1 fixture dimensions must be divisible by four.");
+        CreateDirectory(path.parent_path());
+        const std::uint32_t blockCount = (width / 4u) * (height / 4u);
+        std::vector<std::uint8_t> dds;
+        dds.reserve(128u + static_cast<std::size_t>(blockCount) * 8u);
+        const std::uint32_t linearSize = blockCount * 8u;
+        AppendDdsHeader(dds, width, height, 0x80007u, linearSize, 0x4u,
+            0x31545844u, 0u, 0u, 0u, 0u, 0u);
+
+        for (std::uint32_t by = 0; by < height; by += 4u)
+        {
+            for (std::uint32_t bx = 0; bx < width; bx += 4u)
+            {
+                std::uint32_t indices = 0u;
+                for (std::uint32_t y = 0; y < 4u; ++y)
+                {
+                    for (std::uint32_t x = 0; x < 4u; ++x)
+                    {
+                        const std::uint32_t code = fourColorOpaque ? 3u :
+                            (isTransparent(bx + x, by + y) ? 3u : 2u);
+                        indices |= code << ((y * 4u + x) * 2u);
+                    }
+                }
+                AppendLittleEndian16(dds, static_cast<std::uint16_t>(fourColorOpaque ? 0xFFFFu : 0u));
+                AppendLittleEndian16(dds, 0u);
+                AppendLittleEndian32(dds, indices);
+            }
+        }
+
+        std::ofstream output(path, std::ios::binary | std::ios::trunc);
+        Require(output.is_open(), "Could not create DXT1 DDS fixture: " + path.string());
+        output.write(reinterpret_cast<const char*>(dds.data()),
+            static_cast<std::streamsize>(dds.size()));
+        Require(output.good(), "Could not finish writing DXT1 DDS fixture: " + path.string());
+    }
+
+    template <typename IsTransparent>
+    void WriteDdsDxt3(const std::filesystem::path& path, std::uint32_t width,
+        std::uint32_t height, IsTransparent isTransparent)
+    {
+        Require(width % 4u == 0u && height % 4u == 0u,
+            "DXT3 fixture dimensions must be divisible by four.");
+        CreateDirectory(path.parent_path());
+        const std::uint32_t blockCount = (width / 4u) * (height / 4u);
+        std::vector<std::uint8_t> dds;
+        dds.reserve(128u + static_cast<std::size_t>(blockCount) * 16u);
+        const std::uint32_t linearSize = blockCount * 16u;
+        AppendDdsHeader(dds, width, height, 0x80007u, linearSize, 0x4u,
+            0x33545844u, 0u, 0u, 0u, 0u, 0u);
+
+        for (std::uint32_t by = 0; by < height; by += 4u)
+        {
+            for (std::uint32_t bx = 0; bx < width; bx += 4u)
+            {
+                std::uint64_t alphaBits = 0u;
+                for (std::uint32_t y = 0; y < 4u; ++y)
+                {
+                    for (std::uint32_t x = 0; x < 4u; ++x)
+                    {
+                        const std::uint64_t alpha = isTransparent(bx + x, by + y) ? 0u : 15u;
+                        const unsigned int pixelIndex = y * 4u + x;
+                        alphaBits |= alpha << (pixelIndex * 4u);
+                    }
+                }
+                AppendLittleEndian32(dds, static_cast<std::uint32_t>(alphaBits & 0xFFFFFFFFu));
+                AppendLittleEndian32(dds, static_cast<std::uint32_t>(alphaBits >> 32));
+                AppendLittleEndian16(dds, 0u);
+                AppendLittleEndian16(dds, 0u);
+                AppendLittleEndian32(dds, 0u); // Every color index selects endpoint zero.
+            }
+        }
+
+        std::ofstream output(path, std::ios::binary | std::ios::trunc);
+        Require(output.is_open(), "Could not create DXT3 DDS fixture: " + path.string());
+        output.write(reinterpret_cast<const char*>(dds.data()),
+            static_cast<std::streamsize>(dds.size()));
+        Require(output.good(), "Could not finish writing DXT3 DDS fixture: " + path.string());
+    }
+
+    template <typename IsTransparent>
+    void WriteDdsDxt5(const std::filesystem::path& path, std::uint32_t width,
+        std::uint32_t height, IsTransparent isTransparent)
+    {
+        Require(width % 4u == 0u && height % 4u == 0u,
+            "DXT5 fixture dimensions must be divisible by four.");
+        CreateDirectory(path.parent_path());
+        const std::uint32_t blockCount = (width / 4u) * (height / 4u);
+        std::vector<std::uint8_t> dds;
+        dds.reserve(128u + static_cast<std::size_t>(blockCount) * 16u);
+        const std::uint32_t linearSize = blockCount * 16u;
+        AppendDdsHeader(dds, width, height, 0x80007u, linearSize, 0x4u,
+            0x35545844u, 0u, 0u, 0u, 0u, 0u);
+
+        for (std::uint32_t by = 0; by < height; by += 4u)
+        {
+            for (std::uint32_t bx = 0; bx < width; bx += 4u)
+            {
+                std::uint64_t alphaBits = 0u;
+                for (std::uint32_t y = 0; y < 4u; ++y)
+                {
+                    for (std::uint32_t x = 0; x < 4u; ++x)
+                    {
+                        const std::uint64_t code = isTransparent(bx + x, by + y) ? 6u : 7u;
+                        const unsigned int pixelIndex = y * 4u + x;
+                        alphaBits |= code << (pixelIndex * 3u);
+                    }
+                }
+                dds.push_back(0u);   // a0 <= a1 activates the explicit 0/255 entries.
+                dds.push_back(255u);
+                AppendLittleEndian32(dds, static_cast<std::uint32_t>(alphaBits & 0xFFFFFFFFu));
+                AppendLittleEndian16(dds, static_cast<std::uint16_t>((alphaBits >> 32) & 0xFFFFu));
+                AppendLittleEndian16(dds, 0u);
+                AppendLittleEndian16(dds, 0u);
+                AppendLittleEndian32(dds, 0u); // Every color index selects endpoint zero.
+            }
+        }
+
+        std::ofstream output(path, std::ios::binary | std::ios::trunc);
+        Require(output.is_open(), "Could not create DXT5 DDS fixture: " + path.string());
+        output.write(reinterpret_cast<const char*>(dds.data()),
+            static_cast<std::streamsize>(dds.size()));
+        Require(output.good(), "Could not finish writing DXT5 DDS fixture: " + path.string());
+    }
+
     void AppendBigEndian(std::vector<std::uint8_t>& target, std::uint32_t value)
     {
         target.push_back(static_cast<std::uint8_t>((value >> 24) & 0xFFu));
@@ -400,7 +991,8 @@ namespace
         const std::filesystem::path& userDirectory,
         const std::filesystem::path& searchDirectory,
         adAlgorithmComparing algorithm, double threshold,
-        bool shiftedImage, bool compareSameFileName, int ignoreFrameWidth = 0)
+        bool shiftedImage, bool compareSameFileName, int ignoreFrameWidth = 0,
+        bool includeDecoderFormats = false)
     {
         CreateDirectory(userDirectory);
 
@@ -420,8 +1012,8 @@ namespace
         searchOptions.ICON = FALSE;
         searchOptions.JP2 = FALSE;
         searchOptions.PSD = FALSE;
-        searchOptions.DDS = FALSE;
-        searchOptions.TGA = FALSE;
+        searchOptions.DDS = includeDecoderFormats ? TRUE : FALSE;
+        searchOptions.TGA = includeDecoderFormats ? TRUE : FALSE;
         searchOptions.WEBP = FALSE;
         searchOptions.HEIF = FALSE;
         searchOptions.AVIF = FALSE;
@@ -486,7 +1078,8 @@ namespace
         adAlgorithmComparing algorithm, double threshold,
         bool shiftedImage, bool compareSameFileName,
         adSize expectedImages, adSize expectedPairs,
-        const std::string& label, int ignoreFrameWidth = 0)
+        const std::string& label, int ignoreFrameWidth = 0,
+        bool includeDecoderFormats = false)
     {
         static std::size_t runNumber = 0;
         const std::filesystem::path isolatedDirectory =
@@ -504,7 +1097,7 @@ namespace
             " (" + copyError.message() + ")");
 
         ConfigureEngine(api, engine, userDirectory, isolatedDirectory,
-            algorithm, threshold, shiftedImage, compareSameFileName, ignoreFrameWidth);
+            algorithm, threshold, shiftedImage, compareSameFileName, ignoreFrameWidth, includeDecoderFormats);
         Require(api.search(engine) == AD_OK, "adSearch failed: " + label);
 
         adStatistic statistics{};
@@ -665,6 +1258,20 @@ namespace
             AD_COMPARING_SSIM, 1.0, false, true, 2, 0,
             "Same filename requires the same extension");
 
+
+        const std::filesystem::path legacy32Directory = root / L"legacy-32bit-bi-rgb";
+        WriteBitmap(legacy32Directory / L"first" / L"24bit.bmp", 128, 128, TexturePixel);
+        WriteBitmap32BiRgb(legacy32Directory / L"second" / L"32bit-bi-rgb.bmp", 128, 128,
+            [](std::uint32_t x, std::uint32_t y)
+            {
+                Pixel pixel = TexturePixel(x, y);
+                pixel.alpha = static_cast<std::uint8_t>((x * 13u + y * 7u) & 0xFFu);
+                return pixel;
+            });
+        RunSearch(api, engine, userDirectory, legacy32Directory,
+            AD_COMPARING_SSIM, 1.0, false, false, 2, 1,
+            "32-bit BI_RGB BMP reserved high byte is not treated as alpha");
+
         const std::filesystem::path differentStemDirectory = root / L"same-name-stem";
         WriteBitmap(differentStemDirectory / L"folder-a" / L"photo_a.bmp", 128, 128, TexturePixel);
         WriteBitmap(differentStemDirectory / L"folder-b" / L"photo_b.bmp", 128, 128, TexturePixel);
@@ -737,6 +1344,55 @@ namespace
         {
             const std::string prefix = std::string("alpha-extended-") + test.name;
 
+
+            // Pixels with alpha=0 have no visible RGB contribution. Different
+            // hidden RGB values in those pixels must not prevent a match.
+            const std::filesystem::path hiddenRgbDirectory = root / (prefix + "-hidden-rgb");
+            WritePng(hiddenRgbDirectory / L"first" / L"reference.png", 128, 128,
+                [](std::uint32_t x, std::uint32_t y)
+                {
+                    Pixel pixel = TexturePixel(x, y);
+                    if (x >= 32u && x < 64u && y >= 32u && y < 64u)
+                        pixel.alpha = 0u;
+                    return pixel;
+                });
+            WritePng(hiddenRgbDirectory / L"second" / L"hidden-rgb-different.png", 128, 128,
+                [](std::uint32_t x, std::uint32_t y)
+                {
+                    Pixel pixel = TexturePixel(x, y);
+                    if (x >= 32u && x < 64u && y >= 32u && y < 64u)
+                    {
+                        pixel = Invert(pixel);
+                        pixel.alpha = 0u;
+                    }
+                    return pixel;
+                });
+            RunSearch(api, engine, userDirectory, hiddenRgbDirectory,
+                test.algorithm, test.threshold, false, false, 2, 1,
+                prefix + " ignores hidden RGB beneath fully transparent pixels");
+
+            // An all-zero alpha plane is a valid fully transparent PNG, not
+            // evidence that the format's alpha channel is unused.
+            const std::filesystem::path fullyTransparentDirectory =
+                root / (prefix + "-fully-transparent");
+            WritePng(fullyTransparentDirectory / L"first" / L"transparent-a.png", 128, 128,
+                [](std::uint32_t x, std::uint32_t y)
+                {
+                    Pixel pixel = TexturePixel(x, y);
+                    pixel.alpha = 0u;
+                    return pixel;
+                });
+            WritePng(fullyTransparentDirectory / L"second" / L"transparent-b.png", 128, 128,
+                [](std::uint32_t x, std::uint32_t y)
+                {
+                    Pixel pixel = Invert(TexturePixel(x, y));
+                    pixel.alpha = 0u;
+                    return pixel;
+                });
+            RunSearch(api, engine, userDirectory, fullyTransparentDirectory,
+                test.algorithm, test.threshold, false, false, 2, 1,
+                prefix + " treats an all-zero PNG alpha plane as transparency");
+
             const std::filesystem::path partialDirectory = root / (prefix + "-half-transparent");
             WritePng(partialDirectory / L"first" / L"opaque.png", 128, 128, TexturePixel);
             WritePng(partialDirectory / L"second" / L"half-transparent.png", 128, 128,
@@ -803,6 +1459,202 @@ namespace
         RunSearch(api, engine, userDirectory, negativeShiftDirectory,
             AD_COMPARING_SQUARED_SUM, 2.0, true, false, 2, 1,
             "SquaredSum shifted alpha uses correct negative thumbnail rounding");
+    }
+
+    void RunDecoderAlphaTests(Api& api, adEngineHandle engine,
+        const std::filesystem::path& userDirectory,
+        const std::filesystem::path& root)
+    {
+        const auto isTransparent = [](std::uint32_t x, std::uint32_t y)
+        {
+            return x >= 32u && x < 64u && y >= 32u && y < 64u;
+        };
+
+        const std::filesystem::path tga16Directory = root / L"decoder-tga-16bit-alpha";
+        WriteTga16(tga16Directory / L"first" / L"alpha-5551.tga", 128, 128,
+            isTransparent);
+        WriteTga32(tga16Directory / L"second" / L"alpha-8888.tga", 128, 128,
+            [&](std::uint32_t x, std::uint32_t y)
+            {
+                return Pixel{
+                    static_cast<std::uint8_t>(255u), static_cast<std::uint8_t>(255u),
+                    static_cast<std::uint8_t>(255u),
+                    static_cast<std::uint8_t>(isTransparent(x, y) ? 0u : 255u)
+                };
+            });
+        RunSearch(api, engine, userDirectory, tga16Directory,
+            AD_COMPARING_SSIM, 1.0, false, false, 2, 1,
+            "TGA 16-bit alpha polarity matches equivalent 32-bit alpha", 0, true);
+
+        const std::filesystem::path tgaOrientationDirectory = root / L"decoder-tga-origin-interleave";
+        WriteTga32(tgaOrientationDirectory / L"first" / L"top-left.tga",
+            128, 128, TexturePixel);
+        WriteTga32(tgaOrientationDirectory / L"second" / L"right-origin-interleaved.tga",
+            128, 128, TexturePixel, true, 1u);
+        RunSearch(api, engine, userDirectory, tgaOrientationDirectory,
+            AD_COMPARING_SSIM, 1.0, false, false, 2, 1,
+            "TGA right origin and two-way interleaving preserve pixel positions", 0, true);
+
+        const std::filesystem::path tgaFourWayDirectory = root / L"decoder-tga-four-way-interleave";
+        WriteTga32(tgaFourWayDirectory / L"first" / L"top-left.tga",
+            128, 128, TexturePixel);
+        WriteTga32(tgaFourWayDirectory / L"second" / L"four-way-interleaved.tga",
+            128, 128, TexturePixel, false, 2u);
+        RunSearch(api, engine, userDirectory, tgaFourWayDirectory,
+            AD_COMPARING_SSIM, 1.0, false, false, 2, 1,
+            "TGA four-way interleaving preserves pixel positions", 0, true);
+
+        const std::filesystem::path tgaRleDirectory = root / L"decoder-tga-rle-transparent";
+        WriteTga32Rle(tgaRleDirectory / L"first" / L"hidden-white.tga", 128, 128,
+            [](std::uint32_t, std::uint32_t) { return Pixel{ 255u, 255u, 255u, 0u }; });
+        WriteTga32Rle(tgaRleDirectory / L"second" / L"hidden-black.tga", 128, 128,
+            [](std::uint32_t, std::uint32_t) { return Pixel{ 0u, 0u, 0u, 0u }; });
+        RunSearch(api, engine, userDirectory, tgaRleDirectory,
+            AD_COMPARING_SSIM, 1.0, false, false, 2, 1,
+            "TGA RLE repeats alpha and ignores RGB under full transparency", 0, true);
+
+        const std::filesystem::path tgaColorMapDirectory = root / L"decoder-tga-colormap-alpha";
+        const auto tgaAlphaPattern = [](std::uint32_t x, std::uint32_t y)
+        {
+            return x >= 32u && x < 64u && y >= 32u && y < 64u;
+        };
+        WriteTgaColorMapped16(tgaColorMapDirectory / L"first" / L"palette-indexed.tga",
+            128, 128, tgaAlphaPattern);
+        WriteTga32(tgaColorMapDirectory / L"second" / L"direct-color.tga",
+            128, 128, [&](std::uint32_t x, std::uint32_t y)
+            {
+                return Pixel{
+                    static_cast<std::uint8_t>(255u), static_cast<std::uint8_t>(255u),
+                    static_cast<std::uint8_t>(255u),
+                    static_cast<std::uint8_t>(tgaAlphaPattern(x, y) ? 0u : 255u)
+                };
+            });
+        RunSearch(api, engine, userDirectory, tgaColorMapDirectory,
+            AD_COMPARING_SSIM, 1.0, false, false, 2, 1,
+            "TGA color-map base index and palette alpha are preserved", 0, true);
+
+        const std::filesystem::path tgaRawRleDirectory = root / L"decoder-tga-rle-raw-packet";
+        WriteTga32Rle(tgaRawRleDirectory / L"first" / L"raw-packet.tga", 128, 128,
+            [](std::uint32_t x, std::uint32_t y)
+            {
+                Pixel pixel = TexturePixel(x, y);
+                if (x >= 32u && x < 64u && y >= 32u && y < 64u)
+                    pixel.alpha = 0u;
+                return pixel;
+            }, true);
+        WriteTga32(tgaRawRleDirectory / L"second" / L"direct-color.tga", 128, 128,
+            [](std::uint32_t x, std::uint32_t y)
+            {
+                Pixel pixel = TexturePixel(x, y);
+                if (x >= 32u && x < 64u && y >= 32u && y < 64u)
+                    pixel.alpha = 0u;
+                return pixel;
+            });
+        RunSearch(api, engine, userDirectory, tgaRawRleDirectory,
+            AD_COMPARING_SSIM, 1.0, false, false, 2, 1,
+            "TGA RLE raw packets decode identically to uncompressed pixels", 0, true);
+
+        const std::filesystem::path bmpReservedDirectory = root / L"decoder-bmp-reserved-alpha";
+        WriteBitmap32RgbReserved(bmpReservedDirectory / L"first" / L"reserved-zero.bmp",
+            128, 128, [](std::uint32_t x, std::uint32_t y)
+            {
+                Pixel pixel = TexturePixel(x, y);
+                pixel.alpha = 0u;
+                return pixel;
+            });
+        WriteBitmap32RgbReserved(bmpReservedDirectory / L"second" / L"reserved-varied.bmp",
+            128, 128, [](std::uint32_t x, std::uint32_t y)
+            {
+                Pixel pixel = TexturePixel(x, y);
+                pixel.alpha = static_cast<std::uint8_t>((x * 13u + y * 7u) & 0xFFu);
+                return pixel;
+            });
+        RunSearch(api, engine, userDirectory, bmpReservedDirectory,
+            AD_COMPARING_SSIM, 1.0, false, false, 2, 1,
+            "32-bit BI_RGB reserved bytes do not become transparency", 0, true);
+
+        const std::filesystem::path bmpAlphaDirectory = root / L"decoder-bmp-alpha-bitfields";
+        WriteBitmap32AlphaBitfields(bmpAlphaDirectory / L"first" / L"masked-alpha.bmp", 128, 128,
+            [&](std::uint32_t x, std::uint32_t y)
+            {
+                const Pixel base = TexturePixel(x, y);
+                Pixel pixel = base;
+                pixel.alpha = static_cast<std::uint8_t>(isTransparent(x, y) ? 0u : 255u);
+                return pixel;
+            });
+        WritePng(bmpAlphaDirectory / L"second" / L"png-alpha.png", 128, 128,
+            [&](std::uint32_t x, std::uint32_t y)
+            {
+                Pixel pixel = TexturePixel(x, y);
+                pixel.alpha = static_cast<std::uint8_t>(isTransparent(x, y) ? 0u : 255u);
+                return pixel;
+            });
+        RunSearch(api, engine, userDirectory, bmpAlphaDirectory,
+            AD_COMPARING_SSIM, 1.0, false, false, 2, 1,
+            "BMP BI_BITFIELDS explicit alpha mask is preserved", 0, true);
+
+        const std::filesystem::path ddsMaskDirectory = root / L"decoder-dds-bitmasks-pitch";
+        WriteDdsRgba32(ddsMaskDirectory / L"first" / L"standard-masks.dds", 128, 128,
+            TexturePixel);
+        WriteDdsRgba32(ddsMaskDirectory / L"second" / L"swizzled-padded.dds", 128, 128,
+            TexturePixel, true, 8u);
+        RunSearch(api, engine, userDirectory, ddsMaskDirectory,
+            AD_COMPARING_SSIM, 1.0, false, false, 2, 1,
+            "DDS uncompressed channel masks and padded row pitch are decoded", 0, true);
+
+        const std::filesystem::path dxt1Directory = root / L"decoder-dds-dxt1-alpha";
+        WriteDdsDxt1(dxt1Directory / L"first" / L"dxt1.dds", 128, 128, isTransparent);
+        WritePng(dxt1Directory / L"second" / L"equivalent.png", 128, 128,
+            [&](std::uint32_t x, std::uint32_t y)
+            {
+                return Pixel{
+                    static_cast<std::uint8_t>(0u), static_cast<std::uint8_t>(0u),
+                    static_cast<std::uint8_t>(0u),
+                    static_cast<std::uint8_t>(isTransparent(x, y) ? 0u : 255u)
+                };
+            });
+        RunSearch(api, engine, userDirectory, dxt1Directory,
+            AD_COMPARING_SSIM, 1.0, false, false, 2, 1,
+            "DDS DXT1 transparent index keeps the correct alpha polarity", 0, true);
+
+        const std::filesystem::path dxt1OpaqueDirectory = root / L"decoder-dds-dxt1-four-color-opaque";
+        WriteDdsDxt1(dxt1OpaqueDirectory / L"first" / L"dxt1-four-color.dds",
+            128, 128, [](std::uint32_t, std::uint32_t) { return false; }, true);
+        WritePng(dxt1OpaqueDirectory / L"second" / L"equivalent.png", 128, 128,
+            [](std::uint32_t, std::uint32_t) { return Grey(85u); });
+        RunSearch(api, engine, userDirectory, dxt1OpaqueDirectory,
+            AD_COMPARING_SSIM, 1.0, false, false, 2, 1,
+            "DDS DXT1 four-color interpolation remains fully opaque", 0, true);
+
+        const std::filesystem::path dxt3Directory = root / L"decoder-dds-dxt3-alpha";
+        WriteDdsDxt3(dxt3Directory / L"first" / L"dxt3.dds", 128, 128, isTransparent);
+        WritePng(dxt3Directory / L"second" / L"equivalent.png", 128, 128,
+            [&](std::uint32_t x, std::uint32_t y)
+            {
+                return Pixel{
+                    static_cast<std::uint8_t>(0u), static_cast<std::uint8_t>(0u),
+                    static_cast<std::uint8_t>(0u),
+                    static_cast<std::uint8_t>(isTransparent(x, y) ? 0u : 255u)
+                };
+            });
+        RunSearch(api, engine, userDirectory, dxt3Directory,
+            AD_COMPARING_SSIM, 1.0, false, false, 2, 1,
+            "DDS DXT3 explicit alpha nibbles match equivalent PNG", 0, true);
+
+        const std::filesystem::path dxt5Directory = root / L"decoder-dds-dxt5-alpha";
+        WriteDdsDxt5(dxt5Directory / L"first" / L"dxt5.dds", 128, 128, isTransparent);
+        WritePng(dxt5Directory / L"second" / L"equivalent.png", 128, 128,
+            [&](std::uint32_t x, std::uint32_t y)
+            {
+                return Pixel{
+                    static_cast<std::uint8_t>(0u), static_cast<std::uint8_t>(0u),
+                    static_cast<std::uint8_t>(0u),
+                    static_cast<std::uint8_t>(isTransparent(x, y) ? 0u : 255u)
+                };
+            });
+        RunSearch(api, engine, userDirectory, dxt5Directory,
+            AD_COMPARING_SSIM, 1.0, false, false, 2, 1,
+            "DDS DXT5 alpha codes six and seven decode as zero and full opacity", 0, true);
     }
 
     void RunRefreshTest(Api& api, adEngineHandle engine,
@@ -896,6 +1748,7 @@ int wmain(int argc, wchar_t* argv[])
             RunSameFilenameTests(api, engine, userDirectory, fixtureRoot);
             RunAlphaChannelTests(api, engine, userDirectory, fixtureRoot);
             RunExtendedAlphaTests(api, engine, userDirectory, fixtureRoot);
+            RunDecoderAlphaTests(api, engine, userDirectory, fixtureRoot);
             RunRefreshTest(api, engine, userDirectory, fixtureRoot);
         }
         catch (...)

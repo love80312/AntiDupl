@@ -26,6 +26,7 @@
 #include "adDds.h"
 
 #include <limits>
+#include <cstdint>
 #include <new>
 #include <stdexcept>
 
@@ -35,7 +36,8 @@ namespace ad
 	{
 		// Keep a single decoded DDS image set bounded. The output stores four
 		// bytes per pixel; checking before resize prevents overflow and huge allocations.
-		static const size_t DDS_MAX_DECODED_BYTES = 512u * 1024u * 1024u;
+		static const size_t DDS_MAX_DECODED_BYTES = 256u * 1024u * 1024u;
+        static const size_t DDS_MAX_DECODED_PIXELS = 64u * 1024u * 1024u;
 		static const size_t DDS_MAX_MIP_LEVELS = 33;
 
 		static bool SafeMultiply(size_t left, size_t right, size_t &result)
@@ -45,6 +47,45 @@ namespace ad
 			result = left * right;
 			return true;
 		}
+
+        static bool IsValidChannelMask(size_t mask, size_t bitCount)
+        {
+            if (mask == 0 || bitCount == 0 || bitCount > 32)
+                return false;
+            const std::uint64_t allowed = bitCount == 32 ? 0xFFFFFFFFULL :
+                ((std::uint64_t(1) << bitCount) - 1ULL);
+            if ((static_cast<std::uint64_t>(mask) & ~allowed) != 0)
+                return false;
+
+            std::uint64_t normalized = static_cast<std::uint64_t>(mask);
+            while ((normalized & 1ULL) == 0ULL)
+                normalized >>= 1;
+            return (normalized & (normalized + 1ULL)) == 0ULL;
+        }
+
+        static unsigned char ExtractChannel(std::uint32_t pixel, size_t mask,
+            unsigned char defaultValue)
+        {
+            if (mask == 0)
+                return defaultValue;
+
+            const std::uint32_t channelMask = static_cast<std::uint32_t>(mask);
+            unsigned int shift = 0;
+            while (((channelMask >> shift) & 1U) == 0U)
+                ++shift;
+
+            const std::uint32_t maximum = channelMask >> shift;
+            const std::uint32_t value = (pixel & channelMask) >> shift;
+            return static_cast<unsigned char>((std::uint64_t(value) * 255ULL + maximum / 2ULL) / maximum);
+        }
+
+        static std::uint32_t ReadPackedPixel(IStream *pStream, size_t bytesPerPixel)
+        {
+            std::uint32_t pixel = 0;
+            for (size_t i = 0; i < bytesPerPixel; ++i)
+                pixel |= std::uint32_t(ReadByte(pStream)) << (8U * static_cast<unsigned int>(i));
+            return pixel;
+        }
 
 		const size_t DDSD_CAPS = 0x00000001;
 		const size_t DDSD_HEIGHT = 0x00000002;
@@ -111,7 +152,9 @@ namespace ad
 
 		TColors::TColors(unsigned short c0, unsigned short c1, bool ignoreAlpha)
 		{
-			a[0] = a[1] = a[2] = a[3] = 0;
+			// DXT color endpoints and interpolated colors are opaque by default.
+			// DXT1's three-color mode overrides only its fourth entry to transparent.
+			a[0] = a[1] = a[2] = a[3] = 255;
 
 			r[0] = RedFrom565(c0);
 			g[0] = GreenFrom565(c0);
@@ -138,7 +181,8 @@ namespace ad
 				b[2] = (unsigned char) ((b[0] + b[1]) / 2);
 
 				r[3] = g[3] = b[3] = 0;
-				a[3] = 255;
+				a[2] = 255;
+				a[3] = 0;
 			}
 		}
 
@@ -243,11 +287,25 @@ namespace ad
             const bool fourcc = (info.pixelFormat.flags & DDPF_FOURCC) != 0;
             if (rgb == fourcc)
                 return false;
-            if (rgb && info.pixelFormat.rgbBitCount != 24 && info.pixelFormat.rgbBitCount != 32)
-                return false;
-            if (rgb && (info.pixelFormat.flags & DDPF_ALPHAPIXELS) &&
-                info.pixelFormat.rgbBitCount != 32)
-                return false;
+			if (rgb && info.pixelFormat.rgbBitCount != 24 && info.pixelFormat.rgbBitCount != 32)
+				return false;
+            if (rgb)
+            {
+                const size_t bitCount = info.pixelFormat.rgbBitCount;
+                const size_t red = info.pixelFormat.redBitMask;
+                const size_t green = info.pixelFormat.greenBitMask;
+                const size_t blue = info.pixelFormat.blueBitMask;
+                const bool hasAlpha = (info.pixelFormat.flags & DDPF_ALPHAPIXELS) != 0;
+                const size_t alpha = info.pixelFormat.alphaBitMask;
+                if (!IsValidChannelMask(red, bitCount) ||
+                    !IsValidChannelMask(green, bitCount) ||
+                    !IsValidChannelMask(blue, bitCount) ||
+                    (red & green) != 0 || (red & blue) != 0 || (green & blue) != 0)
+                    return false;
+                if (hasAlpha && (bitCount != 32 || !IsValidChannelMask(alpha, bitCount) ||
+                    (alpha & (red | green | blue)) != 0))
+                    return false;
+            }
             if (fourcc && info.pixelFormat.fourcc != FOURCC_DXT1 &&
                 info.pixelFormat.fourcc != FOURCC_DXT3 &&
                 info.pixelFormat.fourcc != FOURCC_DXT5)
@@ -259,6 +317,7 @@ namespace ad
             if (!SafeMultiply(info.width, info.height, imagePixels) ||
                 !SafeMultiply(imagePixels, num_images, totalPixels) ||
                 !SafeMultiply(totalPixels, sizeof(TPixel), outputBytes) ||
+                imagePixels == 0 || totalPixels > DDS_MAX_DECODED_PIXELS ||
                 outputBytes == 0 || outputBytes > DDS_MAX_DECODED_BYTES ||
                 totalPixels > data.max_size())
                 return false;
@@ -315,7 +374,7 @@ namespace ad
             }
             return true;
         }
-		
+
         bool TImage::LoadInfo(IStream *pStream)
         {
             if (pStream == NULL)
@@ -470,7 +529,7 @@ namespace ad
 							else if (a0 > a1)
 								p.alpha = (unsigned char)(((8-alpha_code) * a0 + (alpha_code-1) * a1) / 7);
 							else if (alpha_code == 6)
-								p.alpha = (unsigned char) alpha_code;
+								p.alpha = 0;
 							else if (alpha_code == 7)
 								p.alpha = 255;
 							else
@@ -485,39 +544,61 @@ namespace ad
 
 		bool TImage::ReadUncompressedRGB(IStream *pStream, size_t n)
 		{
+            const size_t bytesPerPixel = info.pixelFormat.rgbBitCount / 8;
+            size_t packedRowBytes = 0;
+            if (!SafeMultiply(info.width, bytesPerPixel, packedRowBytes))
+                return false;
+            const size_t rowPitch = (info.flags & DDSD_PITCH) != 0 ?
+                info.pitchOrLinearSize : packedRowBytes;
+            if (rowPitch < packedRowBytes || rowPitch > DDS_MAX_DECODED_BYTES ||
+                info.height > DDS_MAX_DECODED_BYTES / rowPitch)
+                return false;
 			for (size_t y = 0; y < info.height; y++)
 			{
 				TView view = GetView(0, y, info.width, 1, n);
 				for (size_t x = 0; x < info.width; x++)
 				{
 					TPixel & p = view.At(x, 0);
-					p.blue = ReadByte(pStream);
-					p.green = ReadByte(pStream);
-					p.red = ReadByte(pStream);
-					if (info.pixelFormat.rgbBitCount == 32)
-						ReadByte(pStream);
+                    const std::uint32_t packed = ReadPackedPixel(pStream, bytesPerPixel);
+                    p.red = ExtractChannel(packed, info.pixelFormat.redBitMask, 0);
+                    p.green = ExtractChannel(packed, info.pixelFormat.greenBitMask, 0);
+                    p.blue = ExtractChannel(packed, info.pixelFormat.blueBitMask, 0);
 					p.alpha = 0xFF;
 				}
+                if (rowPitch > packedRowBytes)
+                    ReadStubBuffer(pStream, rowPitch - packedRowBytes);
 			}
-			SkipRGBMipmaps(pStream, 3);
+			SkipRGBMipmaps(pStream, static_cast<int>(bytesPerPixel));
 			return true;
 		}
 
 		bool TImage::ReadUncompressedRGBA(IStream *pStream, size_t n)
 		{
+            const size_t bytesPerPixel = info.pixelFormat.rgbBitCount / 8;
+            size_t packedRowBytes = 0;
+            if (!SafeMultiply(info.width, bytesPerPixel, packedRowBytes))
+                return false;
+            const size_t rowPitch = (info.flags & DDSD_PITCH) != 0 ?
+                info.pitchOrLinearSize : packedRowBytes;
+            if (rowPitch < packedRowBytes || rowPitch > DDS_MAX_DECODED_BYTES ||
+                info.height > DDS_MAX_DECODED_BYTES / rowPitch)
+                return false;
 			for (size_t y = 0; y < info.height; y++)
 			{
 				TView view = GetView(0, y, info.width, 1, n);
 				for (size_t x = 0; x < info.width; x++)
 				{
 					TPixel & p = view.At(x, 0);
-					p.blue = ReadByte(pStream);
-					p.green = ReadByte(pStream);
-					p.red = ReadByte(pStream);
-					p.alpha = ReadByte(pStream);
+                    const std::uint32_t packed = ReadPackedPixel(pStream, bytesPerPixel);
+                    p.red = ExtractChannel(packed, info.pixelFormat.redBitMask, 0);
+                    p.green = ExtractChannel(packed, info.pixelFormat.greenBitMask, 0);
+                    p.blue = ExtractChannel(packed, info.pixelFormat.blueBitMask, 0);
+                    p.alpha = ExtractChannel(packed, info.pixelFormat.alphaBitMask, 255);
 				}
+                if (rowPitch > packedRowBytes)
+                    ReadStubBuffer(pStream, rowPitch - packedRowBytes);
 			}
-			SkipRGBMipmaps(pStream, 4);
+			SkipRGBMipmaps(pStream, static_cast<int>(bytesPerPixel));
 			return true;
 		}
 
@@ -644,7 +725,7 @@ namespace ad
                 dst[0] = src.blue;
                 dst[1] = src.green;
                 dst[2] = src.red;
-                dst[3] = 0xFF;
+                dst[3] = src.alpha;
             }
         }
 

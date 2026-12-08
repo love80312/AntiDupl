@@ -25,6 +25,11 @@
 #include "adIO.h"
 #include "adTga.h"
 
+#include <new>
+#include <memory>
+#include <limits>
+#include <stdexcept>
+
 namespace ad
 {
 	namespace Tga
@@ -35,6 +40,11 @@ namespace ad
 		const unsigned char TGARLEColormap = 9;
 		const unsigned char TGARLERGB = 10;
 		const unsigned char TGARLEMonochrome = 11;
+
+        // Keep the temporary decoded pixels within the same 256 MiB source-view
+        // bound enforced by the central collector. Validate before vector growth.
+        static const size_t TGA_MAX_DECODED_PIXELS = 64u * 1024u * 1024u;
+        static const size_t TGA_MAX_DECODED_BYTES = 256u * 1024u * 1024u;
 
 		AD_INLINE unsigned char Scale5BitToChar(unsigned char value)
 		{
@@ -85,23 +95,37 @@ namespace ad
 				return false;
 
 			comment.resize(info.idLength, 0);
-			ReadBuffer(pStream, (unsigned char*)comment.c_str(), info.idLength);
+            if (!comment.empty())
+                ReadBuffer(pStream, reinterpret_cast<unsigned char*>(&comment[0]), comment.size());
 
-			if ((info.imageType == TGAColormap) ||
-				(info.imageType == TGAMonochrome) ||
-				(info.imageType == TGARLEColormap) ||
-				(info.imageType == TGARLEMonochrome))
-			{
-				if (info.colorMapType != 0)
-					colors.resize(info.colorMapLength);
-				else
-					colors.resize(size_t(1) << info.bitsPerPixel);
-			}
+            if (info.colorMapType != 0)
+                colors.resize(info.colorMapLength);
 
 			if(info.colorMapType != 0 && !LoadColorMap(pStream))
 				return false;
 
-			data.resize(size_t(info.height)*info.width);
+            const size_t width = static_cast<size_t>(info.width);
+            const size_t height = static_cast<size_t>(info.height);
+            if (height == 0 || width > TGA_MAX_DECODED_PIXELS / height)
+                return false;
+            const size_t pixelCount = width * height;
+            if (pixelCount > TGA_MAX_DECODED_BYTES / sizeof(TPixel) ||
+                pixelCount > data.max_size())
+                return false;
+            try
+            {
+                data.resize(pixelCount);
+            }
+            catch (const std::bad_alloc &)
+            {
+                data.clear();
+                return false;
+            }
+            catch (const std::length_error &)
+            {
+                data.clear();
+                return false;
+            }
 			if(!LoadData(pStream))
 				return false;
 
@@ -144,9 +168,29 @@ namespace ad
 				return false;
 			if (info.height < 1)
 				return false;
-			if ((((info.bitsPerPixel <= 1) || (info.bitsPerPixel >= 17)) &&
-				(info.bitsPerPixel != 24) && (info.bitsPerPixel != 32)))
-				return false;
+            if ((info.attributes & 0xC0U) == 0xC0U) // Reserved interleave mode.
+                return false;
+
+            if (info.colorMapType != 0)
+            {
+                // Color-map pixel values are indices, not packed RGB values.
+                if (info.bitsPerPixel != 8 && info.bitsPerPixel != 16)
+                    return false;
+                const size_t indexLimit = info.bitsPerPixel == 8 ? 256u : 65536u;
+                if (static_cast<size_t>(info.colorMapIndex) > indexLimit ||
+                    static_cast<size_t>(info.colorMapLength) > indexLimit - info.colorMapIndex)
+                    return false;
+            }
+            else if (info.imageType == TGAMonochrome || info.imageType == TGARLEMonochrome)
+            {
+                if (info.bitsPerPixel != 8 && info.bitsPerPixel != 16)
+                    return false;
+            }
+            else if (info.bitsPerPixel != 15 && info.bitsPerPixel != 16 &&
+                info.bitsPerPixel != 24 && info.bitsPerPixel != 32)
+            {
+                return false;
+            }
 			return true;
 		}
 
@@ -160,7 +204,7 @@ namespace ad
 				case 8:
 				default:
 					{
-						unsigned char gray =  ReadByte(pStream);
+						unsigned char gray = ReadByte(pStream);
 						p.red = gray;
 						p.green = gray;
 						p.blue = gray;
@@ -175,14 +219,25 @@ namespace ad
 						p.red = Scale5BitToChar((k & 0x7c) >> 2);
 						p.green = Scale5BitToChar(((k & 0x03) << 3) | ((j & 0xe0) >> 5));
 						p.blue = Scale5BitToChar(j & 0x1f);
+						p.alpha = (info.colorMapSize == 16 && (info.attributes & 0x0FU)) ?
+							((k & 0x80) ? 0xFF : 0x00) : 0xFF;
 						break;
 					}
 				case 24:
+					{
+						p.blue = ReadByte(pStream);
+						p.green = ReadByte(pStream);
+						p.red = ReadByte(pStream);
+						p.alpha = 0xFF;
+						break;
+					}
 				case 32:
 					{
 						p.blue = ReadByte(pStream);
 						p.green = ReadByte(pStream);
 						p.red = ReadByte(pStream);
+						const unsigned char alpha = ReadByte(pStream);
+						p.alpha = (info.attributes & 0x0FU) ? alpha : 0xFF;
 						break;
 					}
 				}
@@ -190,153 +245,235 @@ namespace ad
 			return true;
 		}
 
-		bool TImage::LoadData(IStream* pStream)
-		{
-			size_t base = 0;
-			size_t flag = 0;
-			bool skip = false;
-			size_t real = 0;
-			unsigned char runlength = 0;
-			size_t offset = 0;
-			for (size_t y = 0; y < (size_t)info.height; y++)
-			{
-				size_t real = offset;
-				if (((unsigned char) (info.attributes & 0x20) >> 5) == 0)
-					real = info.height - y - 1;
-				TPixel * p = &data[real*info.width];
 
-				for (size_t x = 0; x < (size_t)info.width; x++)
-				{
-					if ((info.imageType == TGARLEColormap) || (info.imageType == TGARLERGB) || (info.imageType == TGARLEMonochrome))
-					{
-						if (runlength != 0)
-						{
-							runlength--;
-							skip = flag != 0;
-						}
-						else
-						{
-							runlength = ReadByte(pStream);
-							flag = runlength & 0x80;
-							if (flag != 0)
-								runlength -= 128;
-							skip = false;
-						}
-					}
-					if (skip == false)
-					{
-						switch (info.bitsPerPixel)
-						{
-						case 8:
-						default:
-							{
-								size_t index = ReadByte(pStream);
-								if (info.colorMapType != 0)
-									*p = colors[index];
-								else
-								{
-									p->red = (unsigned char)index;
-									p->green = (unsigned char)index;
-									p->blue = (unsigned char)index;
-								}
-								break;
-							}
-						case 15:
-						case 16:
-							{
-								unsigned char j = ReadByte(pStream);
-								unsigned char k = ReadByte(pStream);
-								p->red = Scale5BitToChar((k & 0x7c) >> 2);
-								p->green = Scale5BitToChar(((k & 0x03) << 3) | ((j & 0xe0) >> 5));
-								p->blue = Scale5BitToChar(j & 0x1f);
-								p->alpha = ((info.attributes & 0x0FU) && (k & 0x80) == 0) ? 0xFF : 0x00;
-								break;
-							}
-						case 24:
-							{
-								p->red = ReadByte(pStream);
-								p->green = ReadByte(pStream);
-								p->blue = ReadByte(pStream);
-								p->alpha = 0xFF;
-								break;
-							}
-						case 32:
-							{
-								p->red = ReadByte(pStream);
-								p->green = ReadByte(pStream);
-								p->blue = ReadByte(pStream);
-								p->alpha = ReadByte(pStream);
-								break;
-							}
-						}
-					}
-					p++;
-				}
-				if (((unsigned char) (info.attributes & 0xc0) >> 6) == 4)
-					offset += 4;
-				else if (((unsigned char) (info.attributes & 0xc0) >> 6) == 2)
-					offset += 2;
-				else
-					offset++;
-				if (offset >= info.height)
-				{
-					base++;
-					offset = base;
-				}
-			}
-			return true;
-		}
+        bool TImage::LoadData(IStream* pStream)
+        {
+            if (pStream == NULL || info.width == 0 || info.height == 0 || data.empty())
+                return false;
+
+            const size_t width = static_cast<size_t>(info.width);
+            const size_t height = static_cast<size_t>(info.height);
+            const size_t pixelCount = data.size();
+            const unsigned int interleaveMode = (info.attributes >> 6) & 0x03U;
+            if (interleaveMode == 3U)
+                return false;
+
+            const size_t interleaveStep = interleaveMode == 0U ? 1u :
+                (interleaveMode == 1U ? 2u : 4u);
+            std::vector<size_t> fileRowToImageRow;
+            try
+            {
+                fileRowToImageRow.resize(height);
+            }
+            catch (const std::bad_alloc &)
+            {
+                return false;
+            }
+            catch (const std::length_error &)
+            {
+                return false;
+            }
+
+            size_t mappedRows = 0;
+            for (size_t pass = 0; pass < interleaveStep; ++pass)
+            {
+                for (size_t row = pass; row < height; row += interleaveStep)
+                    fileRowToImageRow[mappedRows++] = row;
+            }
+            if (mappedRows != height)
+                return false;
+
+            const bool topOrigin = (info.attributes & 0x20U) != 0;
+            const bool rightOrigin = (info.attributes & 0x10U) != 0;
+            const bool rle = info.imageType == TGARLEColormap ||
+                info.imageType == TGARLERGB || info.imageType == TGARLEMonochrome;
+
+            const auto readPixel = [this, pStream](TPixel &pixel) -> bool
+            {
+                if (info.colorMapType != 0)
+                {
+                    const size_t paletteIndex = info.bitsPerPixel == 8 ?
+                        static_cast<size_t>(ReadByte(pStream)) :
+                        static_cast<size_t>(ReadLittleEndianShort(pStream));
+                    if (paletteIndex < info.colorMapIndex ||
+                        paletteIndex - info.colorMapIndex >= colors.size())
+                        return false;
+                    pixel = colors[paletteIndex - info.colorMapIndex];
+                    return true;
+                }
+
+                if (info.imageType == TGAMonochrome || info.imageType == TGARLEMonochrome)
+                {
+                    const unsigned char gray = ReadByte(pStream);
+                    pixel.red = gray;
+                    pixel.green = gray;
+                    pixel.blue = gray;
+                    if (info.bitsPerPixel == 16)
+                    {
+                        const unsigned char alpha = ReadByte(pStream);
+                        pixel.alpha = (info.attributes & 0x0FU) ? alpha : 0xFF;
+                    }
+                    else
+                    {
+                        pixel.alpha = 0xFF;
+                    }
+                    return true;
+                }
+
+                switch (info.bitsPerPixel)
+                {
+                case 15:
+                case 16:
+                    {
+                        const unsigned char low = ReadByte(pStream);
+                        const unsigned char high = ReadByte(pStream);
+                        pixel.red = Scale5BitToChar((high & 0x7CU) >> 2);
+                        pixel.green = Scale5BitToChar(
+                            ((high & 0x03U) << 3) | ((low & 0xE0U) >> 5));
+                        pixel.blue = Scale5BitToChar(low & 0x1FU);
+                        // In 5-5-5-1 TGA, a set high bit means opaque.
+                        pixel.alpha = (info.bitsPerPixel == 16 && (info.attributes & 0x0FU)) ?
+                            ((high & 0x80U) ? 0xFF : 0x00) : 0xFF;
+                        return true;
+                    }
+                case 24:
+                    pixel.blue = ReadByte(pStream);
+                    pixel.green = ReadByte(pStream);
+                    pixel.red = ReadByte(pStream);
+                    pixel.alpha = 0xFF;
+                    return true;
+                case 32:
+                    pixel.blue = ReadByte(pStream);
+                    pixel.green = ReadByte(pStream);
+                    pixel.red = ReadByte(pStream);
+                    {
+                        const unsigned char alpha = ReadByte(pStream);
+                        pixel.alpha = (info.attributes & 0x0FU) ? alpha : 0xFF;
+                    }
+                    return true;
+                default:
+                    return false;
+                }
+            };
+
+            const auto storePixel = [&](size_t decodedIndex, const TPixel &pixel)
+            {
+                const size_t fileY = decodedIndex / width;
+                const size_t fileX = decodedIndex % width;
+                size_t imageY = fileRowToImageRow[fileY];
+                if (!topOrigin)
+                    imageY = height - 1u - imageY;
+                const size_t imageX = rightOrigin ? width - 1u - fileX : fileX;
+                data[imageY * width + imageX] = pixel;
+            };
+
+            size_t decoded = 0;
+            while (decoded < pixelCount)
+            {
+                size_t packetCount = 1;
+                bool runPacket = false;
+                TPixel runPixel = {};
+
+                if (rle)
+                {
+                    const unsigned char packetHeader = ReadByte(pStream);
+                    packetCount = static_cast<size_t>(packetHeader & 0x7FU) + 1u;
+                    runPacket = (packetHeader & 0x80U) != 0;
+                    // A malformed packet must not write beyond the allocated
+                    // decoded image, even when it crosses a row boundary.
+                    if (packetCount > pixelCount - decoded)
+                        return false;
+                    if (runPacket && !readPixel(runPixel))
+                        return false;
+                }
+
+                for (size_t i = 0; i < packetCount; ++i)
+                {
+                    TPixel pixel = runPixel;
+                    if (!runPacket && !readPixel(pixel))
+                        return false;
+                    storePixel(decoded++, pixel);
+                }
+            }
+
+            return true;
+        }
+
 	}
 
-	TTga* TTga::Load(HGLOBAL hGlobal)
-	{
-		AD_FUNCTION_PERFORMANCE_TEST
+        TTga* TTga::Load(HGLOBAL hGlobal)
+    {
+        AD_FUNCTION_PERFORMANCE_TEST
 
-		TTga* pTga = NULL;
-		if(hGlobal)
-		{
-			IStream* pStream = NULL;
-			if(::CreateStreamOnHGlobal(hGlobal, FALSE, &pStream) == S_OK)
-			{
-				Tga::TImage image;
-				bool result = false;
-				try
-				{
-					result = image.Load(pStream);
-				}
-				catch (...)
-				{
-				}
-				if(result)
-				{
-					size_t width = image.info.width;
-					size_t height = image.info.height;
-					TView *pView = new TView(width, height, width*TView::PixelSize(TView::Bgra32), TView::Bgra32, NULL); 
-					if(pView)
-					{
-						for(size_t row = 0; row < height; ++row)
-						{
-							for(size_t col = 0; col < width; ++col)
-							{
-								Tga::TPixel & src = image.data[row*width + col];
-								unsigned char * dst = pView->data + row*pView->stride + col*4;
-								dst[0] = src.blue;
-								dst[1] = src.green;
-								dst[2] = src.red;
-								dst[3] = 0xFF;
-							}
-						}
-						pTga= new TTga();
-						pTga->m_pView = pView;
-						pTga->m_format = TImage::Tga;
-						AD_PERFORMANCE_TEST_SET_SIZE(height*width)
-					}
-				}
-				pStream->Release();
-			}
-		}
-		return pTga;
-	}
+        if (hGlobal == NULL)
+            return NULL;
+
+        IStream *pStream = NULL;
+        if (::CreateStreamOnHGlobal(hGlobal, FALSE, &pStream) != S_OK || pStream == NULL)
+            return NULL;
+
+        Tga::TImage image;
+        bool loaded = false;
+        try
+        {
+            loaded = image.Load(pStream);
+        }
+        catch (...)
+        {
+            loaded = false;
+        }
+        pStream->Release();
+
+        if (!loaded || image.data.empty())
+            return NULL;
+
+        const size_t width = static_cast<size_t>(image.info.width);
+        const size_t height = static_cast<size_t>(image.info.height);
+        if (width == 0 || height == 0 ||
+            width > (std::numeric_limits<size_t>::max)() / TView::PixelSize(TView::Bgra32))
+            return NULL;
+
+        const size_t stride = width * TView::PixelSize(TView::Bgra32);
+        if (height > Tga::TGA_MAX_DECODED_BYTES / stride)
+            return NULL;
+
+        std::unique_ptr<TView> pView;
+        try
+        {
+            pView.reset(new TView(width, height, stride, TView::Bgra32, NULL));
+        }
+        catch (...)
+        {
+            return NULL;
+        }
+
+        if (!pView || pView->data == NULL || pView->stride <= 0 ||
+            static_cast<size_t>(pView->stride) < stride ||
+            height > Tga::TGA_MAX_DECODED_BYTES / static_cast<size_t>(pView->stride))
+            return NULL;
+
+        for (size_t row = 0; row < height; ++row)
+        {
+            for (size_t col = 0; col < width; ++col)
+            {
+                const Tga::TPixel &src = image.data[row * width + col];
+                unsigned char *dst = pView->data + row * pView->stride +
+                    col * TView::PixelSize(TView::Bgra32);
+                dst[0] = src.blue;
+                dst[1] = src.green;
+                dst[2] = src.red;
+                dst[3] = src.alpha;
+            }
+        }
+
+        TTga *pTga = new (std::nothrow) TTga();
+        if (pTga == NULL)
+            return NULL;
+        pTga->m_pView = pView.release();
+        pTga->m_format = TImage::Tga;
+        AD_PERFORMANCE_TEST_SET_SIZE(height * width)
+        return pTga;
+    }
 
 	bool TTga::Supported(HGLOBAL hGlobal)
 	{

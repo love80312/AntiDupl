@@ -37,6 +37,7 @@
 #include "adResult.h"
 #include "adResultStorage.h"
 #include "adDataCollector.h"
+#include "adImage.h"
 #include "adImageUtils.h"
 #include "adPixelData.h"
 #include "adBlurringDetector.h"
@@ -380,7 +381,32 @@ namespace ad
         }
         if (view.format == TView::Bgra32 || view.format == TView::Rgba32)
         {
-            FillColorAlphaToWhite(view, color, hasTransparency);
+            if (hasTransparency)
+            {
+                FillColorAlphaToWhite(view, color, true);
+                return;
+            }
+
+            // Keep the original resize path for opaque 32-bit images. Apart
+            // from avoiding needless per-pixel alpha compositing, this keeps
+            // their established thumbnail sampling unchanged.
+            TView thumb(n, n, view.format, NULL);
+            AreaResize(view, thumb);
+            const bool rgba = view.format == TView::Rgba32;
+            const size_t blueIndex = rgba ? 2 : 0;
+            const size_t redIndex = rgba ? 0 : 2;
+            for (size_t y = 0; y < n; ++y)
+            {
+                const TUInt8 *row = thumb.data + y * thumb.stride;
+                for (size_t x = 0; x < n; ++x)
+                {
+                    const TUInt8 *pixel = row + x * 4;
+                    const size_t output = (y * n + x) * 3;
+                    color[output] = pixel[blueIndex];
+                    color[output + 1] = pixel[1];
+                    color[output + 2] = pixel[redIndex];
+                }
+            }
             return;
         }
         TView thumb(n, n, view.format, NULL);
@@ -400,22 +426,92 @@ namespace ad
         }
     }
 
+    // Read little-endian BMP header fields without relying on alignment or
+    // host-endian assumptions. The source buffer is validated before these
+    // helpers are called.
+    static TUInt16 ReadBmpUInt16(const TUInt8 *data)
+    {
+        return TUInt16(TUInt16(data[0]) | TUInt16(TUInt16(data[1]) << 8));
+    }
+
+    static TUInt32 ReadBmpUInt32(const TUInt8 *data)
+    {
+        return TUInt32(data[0]) | (TUInt32(data[1]) << 8) |
+            (TUInt32(data[2]) << 16) | (TUInt32(data[3]) << 24);
+    }
+
+    // BI_RGB 32-bit BMP reserves the high byte and does not define it as
+    // transparency. Alpha is meaningful for BMP only when an explicit alpha
+    // mask is present (V3/V4/V5 header or a fourth bitfield mask). Unknown or
+    // malformed headers are treated conservatively as alpha-capable so that a
+    // real alpha channel is never silently discarded.
+    static bool BmpHasMeaningfulAlphaMask(HGLOBAL hGlobal, size_t dataSize)
+    {
+        if (hGlobal == NULL || dataSize < 14u + 40u)
+            return true;
+
+        const TUInt8 *bytes = static_cast<const TUInt8*>(::GlobalLock(hGlobal));
+        if (bytes == NULL)
+            return true;
+
+        bool hasMeaningfulAlpha = true;
+        if (bytes[0] == 'B' && bytes[1] == 'M')
+        {
+            const size_t dibOffset = 14u;
+            const TUInt32 dibSize = ReadBmpUInt32(bytes + dibOffset);
+            if (dibSize >= 40u && dibSize <= dataSize - dibOffset)
+            {
+                const TUInt16 bitsPerPixel = ReadBmpUInt16(bytes + dibOffset + 14u);
+                if (bitsPerPixel != 32u)
+                {
+                    hasMeaningfulAlpha = false;
+                }
+                else
+                {
+                    const TUInt32 compression = ReadBmpUInt32(bytes + dibOffset + 16u);
+                    const TUInt32 pixelOffset = ReadBmpUInt32(bytes + 10u);
+                    if (dibSize >= 56u)
+                    {
+                        hasMeaningfulAlpha = ReadBmpUInt32(bytes + dibOffset + 52u) != 0;
+                    }
+                    else if ((dibSize == 40u || dibSize == 52u) && compression == 6u)
+                    {
+                        // BI_ALPHABITFIELDS stores the fourth mask immediately
+                        // after the RGB masks (or after the 52-byte V2 header).
+                        const size_t alphaMaskOffset = dibOffset + dibSize;
+                        const size_t alphaMaskEnd = alphaMaskOffset + sizeof(TUInt32);
+                        if (dataSize >= alphaMaskEnd && pixelOffset >= alphaMaskEnd)
+                            hasMeaningfulAlpha = ReadBmpUInt32(bytes + alphaMaskOffset) != 0;
+                        else
+                            hasMeaningfulAlpha = true;
+                    }
+                    else if (compression == 0u || compression == 3u)
+                    {
+                        // BI_RGB's high byte is reserved; BI_BITFIELDS defines
+                        // RGB masks only for these header sizes.
+                        hasMeaningfulAlpha = false;
+                    }
+                }
+            }
+        }
+        ::GlobalUnlock(hGlobal);
+        return hasMeaningfulAlpha;
+    }
+
     // Downsample alpha directly into the 64x64 plane. This deliberately avoids
     // allocating another full-resolution image-sized buffer. Non-alpha formats
     // are represented as fully opaque. Transparency detection is collected
     // during this pass, so no second full-resolution alpha scan is needed.
-    static bool FillAlpha(const TView & view, TUInt8 * alpha)
+    static bool FillAlpha(const TView & view, TUInt8 * alpha, bool hasAlphaChannel)
     {
         const size_t n = COLOR_IMAGE_SIZE;
-        const bool hasAlpha = view.format == TView::Bgra32 || view.format == TView::Rgba32;
-        if (!hasAlpha)
+        if (!hasAlphaChannel || (view.format != TView::Bgra32 && view.format != TView::Rgba32))
         {
             memset(alpha, 0xFF, COLOR_ALPHA_DATA_SIZE);
             return false;
         }
 
         TUInt8 minimumAlpha = 255;
-        TUInt8 maximumAlpha = 0;
         const double scaleX = double(view.width) / n;
         const double scaleY = double(view.height) / n;
         for (size_t oy = 0; oy < n; ++oy)
@@ -442,7 +538,6 @@ namespace ad
                         const double weight = wx * wy;
                         const TUInt8 value = row[x * 4 + 3];
                         minimumAlpha = (std::min)(minimumAlpha, value);
-                        maximumAlpha = (std::max)(maximumAlpha, value);
                         sum += value * weight;
                         totalWeight += weight;
                     }
@@ -451,9 +546,9 @@ namespace ad
                     TUInt8(std::min(255.0, sum / totalWeight + 0.5)) : 255;
             }
         }
-        // An all-zero fourth channel is common in 32-bit BMP data where alpha
-        // is unused. Treat it as opaque-compatible rather than as real alpha.
-        return minimumAlpha < 255 && maximumAlpha > 0;
+        // The caller filters reserved BMP bytes before this pass. For formats
+        // with a real alpha channel, even an all-zero plane is valid transparency.
+        return minimumAlpha < 255;
     }
 
     // Grayscale conversion is linear in RGB. Compositing the gray value with
@@ -585,7 +680,10 @@ namespace ad
         pImageData->type = static_cast<TImageType>(image->Format());
 
         TPixelData& data = *pImageData->data;
-        data.hasTransparency = FillAlpha(*sourceView, data.alpha);
+        bool hasAlphaChannel = sourceView->format == TView::Bgra32 || sourceView->format == TView::Rgba32;
+        if (hasAlphaChannel && image->Format() == TImage::Bmp)
+            hasAlphaChannel = BmpHasMeaningfulAlphaMask(pImageData->hGlobal, pImageData->hGlobalSize);
+        data.hasTransparency = FillAlpha(*sourceView, data.alpha, hasAlphaChannel);
 
         TView gray(sourceView->width, sourceView->height, TView::Gray8, NULL);
         if (gray.data == NULL || gray.stride == 0)

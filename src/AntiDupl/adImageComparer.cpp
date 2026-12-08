@@ -1,4 +1,4 @@
-﻿/*
+/*
 * AntiDupl.NET Program (http://ermig1979.github.io/AntiDupl).
 *
 * Copyright (c) 2002-2018 Yermalayeu Ihar, 2013-2018 Borisov Dmitry.
@@ -947,8 +947,13 @@ namespace ad
                 return false;
 
             const int side = int(pFirst->data->side);
+            const int frame = m_pOptions->GetIgnoreWidthFrame();
+            if (frame < 0 || size_t(frame) * 2 >= size_t(side))
+                return false;
+            const int innerSide = frame > 0 ? side - frame * 2 : side;
             double grayDifference = PixelDifference(pFirst, pSecond,
-                CalculateSsimRegionDifference(pFirst, pSecond, 0, 0, side, side));
+                CalculateSsimRegionDifference(pFirst, pSecond,
+                    frame, frame, innerSide, innerSide));
             if(grayDifference > m_pOptions->compare.thresholdDifference)
                 return false;
 
