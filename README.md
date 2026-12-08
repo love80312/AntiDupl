@@ -143,12 +143,15 @@ AntiDupl 可將目前結果中的兩張圖片交給外部差異檢視程式。�
 
 WPF、Deep 與 ONNX 原始碼仍保留在儲存庫中，但 `a_float` 的新版建置及測試流程不會編譯或測試這些專案。vcpkg 二進位快取透過 GitHub Actions Cache 保存於 `.vcpkg-cache`；首次執行或快取失效時，仍可能需要完整編譯相依套件。
 
-`.github/workflows/A_RuntimeTest.yml` 會在 `a_float` 分支推送後等待相同提交的 WinForms 建置完成，下載該次 WinForms Portable Artifact，並共用同一份 `AntiDupl.dll` 與 MSVC 工具鏈執行兩組原生測試：
+`.github/workflows/A_RuntimeTest.yml` 是整合後的單一原生回歸測試 workflow。它會在 `a_float` 分支推送後執行，也支援手動觸發；先等待 `A_CI.yml` 中相同 commit SHA 的 WinForms 建置成功，再下載同一份 WinForms Portable Artifact 一次，確認其中的 `AntiDupl.dll`、WinForms 執行檔及資源目錄，並使用 x64 MSVC 執行五類測試：
 
-- **Algorithm Accuracy**：測試 SquaredSum、SSIM、LocalColor、Block SSIM、Hybrid、完整檔名篩選，以及 Refresh 後的結果重建。測試使用程式產生的 BMP／PNG 圖片，不取代大量真實圖片集的準確率與誤判率評估。
-- **Runtime Safety**：測試搜尋取消、完成搜尋、無效圖片處理及記憶體生命週期。
+- **Algorithm Accuracy**：以程式產生的 BMP／PNG 測試圖片，檢查 SquaredSum、SSIM、LocalColor、Block SSIM、Hybrid、Alpha 回歸、完整檔名篩選及 Refresh 後結果重建。這不取代大量真實圖片集的誤判率與漏判率評估。
+- **Runtime Safety**：檢查搜尋取消、完整搜尋、無效圖片處理、Private Bytes 變化及 engine／DLL 關閉後的測試資料清理。
+- **Candidate Bucket Properties**：檢查 SSIM、LocalColor、Hybrid 候選桶必要條件、條件不適用時的完整掃描回退，以及旋轉／鏡像索引不變性與 Alpha 位移縮放。這是數學／性質測試，不是完整掃描與快速掃描的端到端結果差分測試。
+- **Large-image Memory Stress**：以實際 DLL 搜尋兩張 3072×3072 BMP，確認收集及配對結果，並檢查 Private Bytes 成長不超過 512 MiB。這是 CI 測試門檻，不是所有圖片格式與硬體環境的絕對記憶體保證。
+- **Cache Format Contract**：檢查快取版本 8、Alpha 縮圖讀寫順序，以及 v7 以前快取必須重新解碼的原始碼契約；不是二進位舊版快取檔的實際遷移測試。
 
-兩組測試在同一個 workflow job 中執行；演算法測試失敗不會阻止 Runtime Safety 測試執行。兩份測試 LOG 會分開產生，並一起上傳到 `AntiDupl-Native-Test-Logs` Artifact。此流程只使用 WinForms 建置產物與 Native DLL，不會建置 WPF、Deep 或 ONNX。
+五項測試在同一個 workflow job 內執行，個別產生 log，並統一上傳為 `AntiDupl-Native-Regression-Logs` Artifact，保留 14 天。此流程只使用 WinForms 建置產物與 Native DLL，不會建置 WPF、Deep 或 ONNX。完整測試內容及範圍界線見 `docs/RepairNotes-a_float-DeepRegression.md`。
 
 ## 相關專案
 

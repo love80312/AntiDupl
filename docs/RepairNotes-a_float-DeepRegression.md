@@ -1,66 +1,131 @@
-# AntiDupl a_float：準確性與穩定性第二階段修正
+# AntiDupl `a_float`：整合式原生回歸測試紀錄
 
-基準分支：`a_float`  
-基準提交：`7d8bc5e35e51348d37463ba5e34c39f7aba0f73f`  
-套件用途：完整覆蓋本輪修改的檔案；不是完整 repository clone。
+目標分支：`a_float`  
+本文件對應工作流程：`.github/workflows/A_RuntimeTest.yml`  
+測試平台：GitHub Actions `windows-2025`  
+測試入口：`A_CI.yml` 建置的同一提交 WinForms Portable Artifact
 
-## 本輪修正
+本文件記錄目前採用的單一原生回歸測試流程。候選桶、記憶體壓力與快取格式檢查已整合進 `A_RuntimeTest.yml`，不再需要獨立的 `A_DeepRegressionTest.yml`。本文件只描述測試流程與測試界線；不修改任何 workflow。
 
-### 1. Alpha 位移取整
+## 1. 單一 Workflow 的執行方式
 
-舊的基底 `TImageComparer::ShiftedDifference` 使用 `floor(value - 0.5)` 處理負方向位移。當縮圖偏移恰好是整數時，負向偏移會多移一個 Alpha 縮圖像素，進而造成錯誤差異，並可能在重疊區邊界讀取錯誤的 Alpha 像素。
+`A_RuntimeTest.yml` 支援：
 
-本輪將有號位移轉換集中到 `CandidateScaleShiftToThumbnail`，使用整數運算、四捨五入且正負方向一致。SquaredSum 基底、SSIM 與 BlockSSIM 的位移比較共用此函式。
+- 推送至 `a_float` 分支時自動執行。
+- `workflow_dispatch` 手動觸發。
 
-Alpha 區塊比較另外增加保守條件：若忽略邊框後沒有任何完整的 4x4 區塊可供比較，回報最大差異，不再把「沒有比較資料」誤認為「Alpha 完全相同」。
+流程在單一 `native-tests` job 中完成，避免分開 workflow 重複等待及下載同一份建置產物：
 
-### 2. 候選分組共用實作與性質測試
+1. Checkout 本次被測試的精確 commit SHA。
+2. 透過 GitHub Actions API 等待 `A_CI.yml` 中 `head_sha` 相同的 WinForms 建置完成；若該次建置失敗，不開始原生 DLL 測試。
+3. 依 `src/version.txt` 組成 Artifact 名稱，下載該次 WinForms Portable Artifact 一次，供所有原生測試共用。
+4. 確認便攜版資料夾同時包含 `AntiDupl.dll`、`AntiDupl.NET.WinForms.exe`，並確認 `data/resources` 存在。
+5. 使用 Visual Studio x64 MSVC 工具鏈編譯原生測試程式。
+6. 逐項執行測試並產生分開的 log。
+7. 即使其中一項測試失敗，其他符合執行條件的測試仍會繼續；最後統一上傳已產生的 log。
 
-`adCandidateBucket.h` 將快取平均索引、SSIM 平均值搜尋半徑、LocalColor 快速格門檻、Hybrid 交集半徑，以及 Alpha 位移縮放集中管理。
+原生 C++ 測試使用 C++17、`/EHsc`、`/O2`、`/W4`、`/WX` 編譯。使用 DLL 的測試會載入同一次 WinForms Portable Artifact 內的 `AntiDupl.dll`，不會另行編譯另一份 DLL 作為被測對象。
 
-正式 `adImageComparer.cpp` 與 `native_candidate_bucket_properties.cpp` 呼叫同一份函式，降低測試公式與正式程式逐漸分岔的風險。性質測試包含：
+## 2. 五類測試項目
 
-- 灰階常數圖片的 SSIM 全組合檢查。
-- 32、64、128 縮圖邊長的固定與隨機像素組合。
-- 多組 SSIM 門檻的必要條件檢查。
-- LocalColor 每格門檻與 Hybrid 交集條件。
-- 位移、忽略邊框、不支援尺寸與 100% 門檻的完整候選回退。
-- 旋轉與鏡像不改變快速平均索引。
-- Alpha 縮圖正負位移取整與零來源尺寸保護。
+### 2.1 Native Algorithm Accuracy
 
-這是候選半徑必要條件的數學／性質測試；不是將 DLL 的完整逐對掃描與快速掃描分別執行後比較兩份結果的端到端測試。後者仍可作為更大規模測試資料集的延伸。
+來源：`tests/native_algorithm_accuracy.cpp`
 
-### 3. Alpha 透明度回歸測試
+透過實際 `AntiDupl.dll` 執行程式產生的 BMP／PNG 測試圖片，涵蓋：
 
-`native_algorithm_accuracy.cpp` 在五種演算法中補入半透明局部區域、全寬 Alpha 漸層、單一 Alpha 階差，以及忽略邊框內 Alpha 改變等案例。另加入負方向位移的透明條紋案例，專門覆蓋原先的負向取整問題。
+- `SquaredSum`、`SSIM`、`LocalColor`、`BlockSSIM` 與 `Hybrid` 五種內建演算法。
+- RGB 相同但 Alpha 不同的測試情境，以及局部透明區域、Alpha 漸層、單一 Alpha 階差等回歸案例。
+- 完整檔名篩選條件。
+- `Refresh results` 後重新套用檔名條件，並檢查群組及圖片資訊是否重建正確。
 
-這些案例會由既有 `A_RuntimeTest.yml` 編譯及執行。
+這是由固定測試圖組成的演算法功能回歸，不取代大量真實圖片資料集的 precision／recall、誤判率及漏判率評估。
 
-### 4. 大圖片記憶體壓力測試
+### 2.2 Native Runtime Safety
 
-新增 `native_memory_stress.cpp`，透過實際便攜版 DLL 搜尋兩張 3072×3072 BMP，設定兩個解碼工作執行緒，取樣程序 Private Bytes 峰值，並檢查完整收集及重複配對結果。記憶體成長上限設為 512 MiB；這是 CI 壓力測試門檻，不代表所有機器或所有圖片格式的絕對記憶體保證。
+來源：`tests/native_runtime_safety.cpp`
 
-### 5. 快取版本 8 契約檢查
+透過實際 DLL 及測試圖片檢查：
 
-新增 `cache_format_contract.ps1`，檢查版本 8、Alpha 縮圖讀寫順序，以及版本 7 與更舊資料載入時必須將 `filled` 設為 false 並重新解碼。
+- 搜尋期間取消操作；測試會檢查取消狀態與收集進度，而不是只確認 API 有返回。
+- 有效圖片的完整搜尋、收集及配對結果。
+- 無效／損壞 BMP 的處理及 defect 統計。
+- 多輪 engine 生命週期中的 Private Bytes 變化。
+- Engine 與 DLL 關閉後清除測試資料夾；清除失敗會讓測試失敗，而不是只留下非致命提示。
 
-此項為原始碼契約檢查，並非直接載入真實二進位 v7 快取檔的相容性測試。這項界線會在 CI 輸出中明確標示。
+這些案例主要覆蓋搜尋取消、完成、無效圖片及資源生命週期，不是長時間 soak test，也不是所有格式的錯誤輸入測試。
 
-### 6. Runtime Safety 測試清理
+### 2.3 Candidate Bucket Properties
 
-`native_runtime_safety.cpp` 在引擎釋放及 DLL 卸載後，以有限次數重試刪除測試資料夾。若重試後仍無法刪除，測試會失敗並列出路徑，不再只輸出非致命 NOTICE。
+來源：`tests/native_candidate_bucket_properties.cpp`
 
-## 覆蓋方式
+此測試直接呼叫候選桶共用 helper，檢查候選搜尋的必要條件與回退行為，包括：
 
-將 ZIP 解壓縮到 repository 根目錄，依照 `UPLOAD_MANIFEST.md` 的路徑逐一覆蓋／新增檔案。不要把 ZIP 內的目錄整包改名。
+- 灰階常數圖片及隨機圖片組合的 SSIM 平均值搜尋半徑界限。
+- 多組 SSIM 門檻，以及 32、64、128 等縮圖尺寸案例。
+- LocalColor 每格快速門檻的必要條件。
+- Hybrid 交集搜尋界限。
+- 忽略邊框、位移補償、不支援縮圖尺寸及 100% 門檻等不適用條件下，應回退完整掃描。
+- 旋轉與鏡像前後快速平均索引的一致性。
+- Alpha 縮圖位移縮放的正負方向取整與零來源尺寸保護。
 
-本輪沒有直接修改 GitHub repository。上傳後，`A_CI.yml`、既有 `A_RuntimeTest.yml` 與新增 `A_DeepRegressionTest.yml` 會在 `a_float` 分支執行。
+**重要界線：**這是候選桶半徑的數學／性質測試，不是把正式 DLL 的完整逐對掃描與快速候選掃描各執行一次，再對兩份完整結果集合逐項比對的端到端差分測試。因此不能只依此測試宣稱所有資料集的比對結果已獲得完整等價證明。
 
-## 本次本機驗證
+### 2.4 Large-image Memory Stress
 
-- `native_candidate_bucket_properties.cpp`：GCC C++17 `-Wall -Wextra -Werror` 編譯及執行通過。
-- `A_DeepRegressionTest.yml`：以 YAML parser 載入成功。
-- 快取契約檢查的四項 regex 條件：對目前 `a_float` 原始碼均符合。
-- Alpha 位移共用函式：正式比對器的三組 x/y 位移呼叫均改用共同 helper。
+來源：`tests/native_memory_stress.cpp`
 
-本機環境不是 Windows/MSVC，故 Windows DLL、WinForms、Alpha 端到端案例及大圖片 Private Bytes 測試仍須以 GitHub Actions 的實際結果為準。這份套件不宣稱這些 Windows 測試已在本機執行。
+- 產生兩張 3072 × 3072 BMP 測試圖片，交由便攜版 DLL 實際搜尋。
+- 使用兩個收集執行緒及一個比較執行緒設定，確認兩張圖片均完成收集，且產生預期的一組重複配對。
+- 取樣程序 Private Bytes，檢查搜尋期間相對基準值的成長是否超過 512 MiB。
+- 測試結束後釋放 engine／DLL，並清除測試資料。
+
+512 MiB 是這項 CI 壓力測試的成長門檻，不是所有電腦、圖片格式、解析度、解碼器或同時搜尋數量下的絕對記憶體保證。測試使用 BMP，不等同於 AVIF、HEIF、JXL、PSD 等解碼器壓力測試。
+
+### 2.5 Cache Format Contract
+
+來源：`tests/cache_format_contract.ps1`
+
+這項 PowerShell 測試檢查原始碼契約：
+
+- 快取 `FILE_VERSION` 維持為 8。
+- 版本 8 讀取時會載入 Alpha thumbnail。
+- 版本 7 及更舊資料會將影像資料標示為未完成，要求重新解碼。
+- 新快取資料依序寫入 color thumbnail 與 Alpha thumbnail。
+
+**重要界線：**這是原始碼文字契約檢查，不是直接載入真實二進位 v7 快取檔的相容性測試，也不能代替實際快取檔案的 round-trip 測試。
+
+## 3. Log 與 Artifact
+
+每項測試使用獨立 log，包含：
+
+- `algorithm-accuracy.log`
+- `runtime-safety.log`
+- `candidate-bucket-properties.log`
+- `large-image-memory.log`
+- `cache-format-contract.log`
+
+Workflow 以 `if: always()` 上傳已產生的 log，Artifact 名稱為：
+
+`AntiDupl-Native-Regression-Logs`
+
+保留期限為 14 天。若建置 Artifact 或 MSVC 前置條件未就緒，依賴這些條件的原生測試不會執行；快取原始碼契約檢查則有自己的執行條件。
+
+## 4. 與建置流程的分工
+
+- `A_CI.yml`：建置原生 `AntiDupl.vcxproj`、發佈 WinForms 專案，並封裝及上傳 WinForms Portable Artifact。
+- `A_RuntimeTest.yml`：等待相同 commit 的建置成功，下載該 Artifact 一次，執行上述五類測試並上傳測試 log。
+
+目前原生回歸測試集中在單一 `A_RuntimeTest.yml`。本流程不建置 WPF、Deep 或 ONNX 專案，也不代表這些專案已通過 CI 編譯。
+
+## 5. 測試範圍與未涵蓋事項
+
+目前測試提高了演算法 Alpha 回歸、候選桶必要條件、搜尋生命週期、大型 BMP 記憶體壓力及快取格式契約的可檢查性，但仍有明確界線：
+
+- Candidate Bucket Properties 不是完整逐對掃描與快速掃描的端到端結果差分測試。
+- Cache Format Contract 不是二進位舊版快取檔的實際遷移測試。
+- Large-image Memory Stress 使用兩張 BMP，不代表所有格式解碼器的記憶體上限已驗證。
+- 固定生成圖片無法代表所有真實圖片內容及格式組合。
+- 這不是 fuzzing、長時間 soak test 或硬體耐久測試。
+
+後續如需進一步提高比對準確性與穩定性，應優先增加可重現的成對圖片測試、真實格式測試檔、舊版二進位快取 fixture，以及完整掃描與快速掃描的差分測試；新增測試時仍應保持正式比對器與測試 helper 共用必要條件的設計，避免測試公式與正式程式分岔。

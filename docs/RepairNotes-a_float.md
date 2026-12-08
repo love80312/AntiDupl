@@ -42,7 +42,7 @@
 
 `tests/native_algorithm_accuracy.cpp` 的 PNG 測試資料改為 RGBA，RGB-only 測試仍以 Alpha=255 產生；新增五種演算法的 Alpha-only 測試，確保 RGB 相同但局部 Alpha 不同時不會被判定為重複。
 
-現有 Action `A_RuntimeTest.yml` 會編譯並執行此測試檔，無須新增另一條 workflow。
+目前這項測試仍由 `A_RuntimeTest.yml` 編譯並執行，並已與 Runtime Safety、候選桶性質、大圖片記憶體壓力及快取格式契約檢查整合在同一條 workflow。詳細測試流程見下節及 `docs/RepairNotes-a_float-DeepRegression.md`。
 
 ## 本次完整替換檔案
 
@@ -58,6 +58,36 @@
 | `src/AntiDupl/adImageComparer.cpp` | 五種演算法共用 Alpha 差異及候選分組 |
 | `tests/native_algorithm_accuracy.cpp` | RGBA 與 Alpha-only 回歸測試 |
 
+## 整合式 GitHub Actions 測試流程
+
+目前 `a_float` 使用單一 `.github/workflows/A_RuntimeTest.yml` 執行原生回歸測試，不再把深度回歸項目拆到另一個 workflow。流程在 `windows-2025` 上執行，推送至 `a_float` 時自動觸發，也支援 `workflow_dispatch`。
+
+1. Checkout 本次被測試的精確 commit。
+2. 等待 `A_CI.yml` 中相同 commit SHA 的 WinForms 建置成功。
+3. 下載該次 WinForms Portable Artifact 一次，確認其中的 `AntiDupl.dll`、WinForms 執行檔及資源目錄。
+4. 識別 x64 MSVC，編譯並執行四個原生 C++ 測試程式。
+5. 執行快取格式 PowerShell 原始碼契約檢查。
+6. 將各項測試 log 統一上傳。
+
+| 測試項目 | 測試檔案 | 主要檢查範圍 |
+|---|---|---|
+| Algorithm Accuracy | `tests/native_algorithm_accuracy.cpp` | 五種演算法、Alpha 回歸、完整檔名篩選及 Refresh 後結果重建 |
+| Runtime Safety | `tests/native_runtime_safety.cpp` | 搜尋取消、完整搜尋、無效圖片處理、Private Bytes 與資源清理 |
+| Candidate Bucket Properties | `tests/native_candidate_bucket_properties.cpp` | SSIM／LocalColor／Hybrid 候選必要條件、完整掃描回退及 Alpha 位移縮放性質 |
+| Large-image Memory Stress | `tests/native_memory_stress.cpp` | 兩張 3072×3072 BMP 的實際 DLL 搜尋、配對結果及 512 MiB Private Bytes 成長門檻 |
+| Cache Format Contract | `tests/cache_format_contract.ps1` | 快取版本 8、Alpha 讀寫順序及 v7 以前資料重新解碼的原始碼契約 |
+
+測試 log 分開產生，再上傳為 `AntiDupl-Native-Regression-Logs` Artifact，保留 14 天。原生測試程式以 C++17、`/W4`、`/WX` 等設定編譯；使用 DLL 的測試共用該次 WinForms Portable Artifact 中的 `AntiDupl.dll`。
+
+### 測試範圍界線
+
+- Candidate Bucket Properties 是候選半徑必要條件的數學／性質測試，不是完整掃描與快速掃描的端到端結果差分測試。
+- Large-image Memory Stress 以兩張 BMP 測試圖片及 512 MiB Private Bytes 成長門檻執行；這不是所有格式、所有機器或所有圖片數量下的絕對記憶體保證。
+- Cache Format Contract 是原始碼文字契約檢查，不是實際載入二進位 v7 快取檔的相容性測試。
+- 固定產生的測試圖片不能取代大量真實圖片資料集的誤判率／漏判率評估，也不是 fuzzing 或長時間 soak test。
+
+詳細測試案例、每項測試的限制及建置流程分工，請參考 `docs/RepairNotes-a_float-DeepRegression.md`。
+
 ## 驗證狀態
 
-已完成檔案結構、括號配對、關鍵函式與快取讀寫路徑的靜態檢查。這個工作環境沒有 Windows MSVC 建置環境，因此尚未宣稱已完成 Windows 編譯或原生測試執行。覆蓋上傳後，請執行 `A_CI.yml` 與 `A_RuntimeTest.yml`，以該分支實際建置結果作最後確認。
+原始修正階段已完成檔案結構、括號配對、關鍵函式與快取讀寫路徑的靜態檢查。當時的工作環境沒有 Windows MSVC 建置環境，因此未宣稱已在該環境完成 Windows 編譯或原生測試執行。實際 Windows 編譯與測試結果應以 `a_float` 分支 GitHub Actions 對應 commit 的執行記錄為準；本文件不把測試設計描述等同於某次 Action 已通過。
