@@ -1,4 +1,4 @@
-﻿/*
+﻿﻿/*
 * AntiDupl.NET Program (http://ermig1979.github.io/AntiDupl).
 *
 * Copyright (c) 2002-2018 Yermalayeu Ihar.
@@ -78,7 +78,9 @@ namespace AntiDupl.NET.WinForms
             // Keep the content in a scrollable viewport. An AutoSize row can
             // be measured larger than the window after DPI scaling or locale
             // changes, and then gets clipped when FitToWorkingArea reduces it.
-            ClientSize = new Size(500, 620);
+            // The smaller initial height is intentional: the full About panel
+            // remains reachable through its vertical scrollbar.
+            ClientSize = new Size(500, 520);
             FormBorderStyle = FormBorderStyle.FixedDialog;
             StartPosition = FormStartPosition.CenterScreen;
             ShowInTaskbar = false;
@@ -124,8 +126,21 @@ namespace AntiDupl.NET.WinForms
             const int WORK_AREA_MARGIN = 16;
             int nonClientWidth = Math.Max(0, Width - ClientSize.Width);
             int nonClientHeight = Math.Max(0, Height - ClientSize.Height);
-            int maxClientWidth = Math.Max(320, workingArea.Width - nonClientWidth - WORK_AREA_MARGIN * 2);
-            int maxClientHeight = Math.Max(240, workingArea.Height - nonClientHeight - WORK_AREA_MARGIN * 2);
+
+            // Leave a clear border around the startup window at large DPI.
+            // When the About panel needs more room, its vertical scrollbar
+            // keeps the remaining content accessible instead of enlarging
+            // the form over almost the whole display.
+            int proportionalWidth = (int)Math.Floor(workingArea.Width * 0.84);
+            int proportionalHeight = (int)Math.Floor(workingArea.Height * 0.80);
+            int availableClientWidth = Math.Max(320,
+                workingArea.Width - nonClientWidth - WORK_AREA_MARGIN * 2);
+            int availableClientHeight = Math.Max(240,
+                workingArea.Height - nonClientHeight - WORK_AREA_MARGIN * 2);
+            int maxClientWidth = Math.Max(320,
+                Math.Min(availableClientWidth, proportionalWidth - nonClientWidth));
+            int maxClientHeight = Math.Max(240,
+                Math.Min(availableClientHeight, proportionalHeight - nonClientHeight));
 
             ClientSize = new Size(
                 Math.Min(ClientSize.Width, maxClientWidth),

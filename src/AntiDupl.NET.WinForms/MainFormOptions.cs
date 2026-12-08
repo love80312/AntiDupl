@@ -123,10 +123,8 @@ namespace AntiDupl.NET.WinForms
 
         static private Size DefaultSize()
         {
-            Rectangle rect = Screen.PrimaryScreen.WorkingArea;
-            return new Size(
-                Math.Max(MainForm.MIN_WIDTH, Math.Min(MainForm.DEFAULT_WIDTH, rect.Width)),
-                Math.Max(MainForm.MIN_HEIGHT, Math.Min(MainForm.DEFAULT_HEIGHT, rect.Height)));
+            // Share the same DPI-aware, work-area-limited default as MainForm.
+            return MainForm.DefaultWindowSize();
         }
 
         static private Point DefaultLocation()

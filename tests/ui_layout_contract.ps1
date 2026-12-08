@@ -54,18 +54,6 @@ Assert-Contains $mainToolStrip 'foreach\s*\(AlgorithmComparing algorithm in ALGO
     'MainToolStrip must populate the combo box from the complete algorithm list.'
 Write-Output 'PASS toolbar exposes all five implemented algorithms and localized labels.'
 
-$settingsForm = Read-RepositoryText 'src/AntiDupl.NET.WinForms/Form/CoreOptionsForm.cs'
-foreach ($algorithm in $expectedAlgorithms) {
-    if ($settingsForm -notmatch "AlgorithmComparing\.$algorithm\b") {
-        throw "CoreOptionsForm is missing $algorithm."
-    }
-}
-Assert-Contains $settingsForm 'checkTableLayoutPanel\.AutoScroll\s*=\s*true' `
-    'Compare options page must remain scrollable when DPI or localized text increases its height.'
-Assert-Contains $settingsForm 'MaximumSize\s*=\s*new\s+System\.Drawing\.Size\(availableWidth,\s*0\)' `
-    'Algorithm description must wrap to the available tab width.'
-Write-Output 'PASS options page keeps algorithm descriptions width-constrained and scrollable.'
-
 $statusStrip = Read-RepositoryText 'src/AntiDupl.NET.WinForms/GUIControl/MainStatusStrip.cs'
 Assert-NotContains $statusStrip 'Width\s*/\s*3' `
     'MainStatusStrip must not force every label into a fixed one-third width.'
@@ -78,6 +66,56 @@ Assert-Contains $statusStrip 'label\.Overflow\s*=\s*ToolStripItemOverflow\.AsNee
 Assert-Contains $statusStrip 'ShowItemToolTips\s*=\s*true' `
     'MainStatusStrip must expose full text through tooltips when space is limited.'
 Write-Output 'PASS status labels auto-size and retain full text through ToolTips/overflow.'
+
+$mainForm = Read-RepositoryText 'src/AntiDupl.NET.WinForms/Form/MainForm.cs'
+Assert-Contains $mainForm 'DEFAULT_WIDTH\s*=\s*1180' `
+    'Main form default width must be the revised 1180 logical-pixel target.'
+Assert-Contains $mainForm 'DEFAULT_HEIGHT\s*=\s*720' `
+    'Main form default height must be the revised 720 logical-pixel target.'
+Assert-Contains $mainForm 'workingArea\.Width\s*\*\s*0\.78' `
+    'Main form width must be capped to 78 percent of the monitor working area.'
+Assert-Contains $mainForm 'workingArea\.Height\s*\*\s*0\.80' `
+    'Main form height must be capped to 80 percent of the monitor working area.'
+Assert-Contains $mainForm 'FitWindowSize\(m_options\.mainFormOptions\.size,\s*workingArea\)' `
+    'Saved main form sizes must also be constrained for the current display.'
+$mainFormOptions = Read-RepositoryText 'src/AntiDupl.NET.WinForms/MainFormOptions.cs'
+Assert-Contains $mainFormOptions 'return\s+MainForm\.DefaultWindowSize\(\)' `
+    'MainFormOptions must use the same display-aware default-size calculation.'
+Write-Output 'PASS main form defaults and restored dimensions are constrained to the current work area.'
+
+$settingsForm = Read-RepositoryText 'src/AntiDupl.NET.WinForms/Form/CoreOptionsForm.cs'
+foreach ($algorithm in $expectedAlgorithms) {
+    if ($settingsForm -notmatch "AlgorithmComparing\.$algorithm\b") {
+        throw "CoreOptionsForm is missing $algorithm."
+    }
+}
+Assert-Contains $settingsForm 'checkTableLayoutPanel\.AutoScroll\s*=\s*true' `
+    'Compare options page must remain scrollable when DPI or localized text increases its height.'
+Assert-Contains $settingsForm 'MaximumSize\s*=\s*new\s+System\.Drawing\.Size\(availableWidth,\s*0\)' `
+    'Algorithm description must wrap to the available tab width.'
+$settingsLayout = Read-RepositoryText 'src/AntiDupl.NET.WinForms/Form/CoreOptionsForm.Layout.cs'
+Assert-Contains $settingsLayout 'protected\s+override\s+void\s+OnShown' `
+    'Options dialog must apply its final display constraints when it is shown.'
+Assert-Contains $settingsLayout 'workingArea\.Height\s*\*\s*0\.84' `
+    'Options dialog must be capped to 84 percent of the current working-area height.'
+Assert-Contains $settingsLayout 'FormatDescriptionForReading' `
+    'Options descriptions must receive readable paragraph spacing.'
+Assert-Contains $settingsLayout 'TextChanged\s*\+=' `
+    'Algorithm description spacing must be reapplied when the selected algorithm changes.'
+Assert-Contains $settingsLayout 'new\s+Padding\(8,\s*10,\s*8,\s*14\)' `
+    'Option description labels must retain readable outer paragraph spacing.'
+Write-Output 'PASS options dialog is work-area limited and description paragraphs are spaced on load and selection changes.'
+
+$startupForm = Read-RepositoryText 'src/AntiDupl.NET.WinForms/Form/StartFinishForm.cs'
+Assert-Contains $startupForm 'ClientSize\s*=\s*new\s+Size\(500,\s*520\)' `
+    'Startup components dialog must use the reduced initial height.'
+Assert-Contains $startupForm 'workingArea\.Height\s*\*\s*0\.80' `
+    'Startup dialog must be capped to 80 percent of the working-area height.'
+Assert-Contains $startupForm 'm_aboutProgramPanel\.AutoScroll\s*=\s*true' `
+    'Startup information must remain accessible when the dialog is reduced.'
+Assert-Contains $startupForm 'AutoScrollMinSize\s*=\s*new\s+Size\(\s*0,' `
+    'Startup panel must calculate its vertical scroll extent.'
+Write-Output 'PASS startup dialog leaves screen space while retaining scroll access to its content.'
 
 $pathsForm = Read-RepositoryText 'src/AntiDupl.NET.WinForms/Form/CorePathsForm.cs'
 Assert-Contains $pathsForm 'm_searchCheckedList\.HorizontalScrollbar\s*=\s*true' `

@@ -41,10 +41,11 @@ namespace AntiDupl.NET.WinForms
     {
         public const int MIN_HEIGHT = 520;
         public const int MIN_WIDTH = 790;
-        // The larger first-run size gives the results table more usable space.
-        // DefaultWindowSize() still constrains it to the monitor's working area.
-        public const int DEFAULT_HEIGHT = 800;
-        public const int DEFAULT_WIDTH = 1280;
+        // A first-run size that leaves room around the window at 150% DPI on
+        // a 1920x1080 display. The working-area cap also applies to old saved
+        // dimensions so a profile created at 100% cannot fill the screen later.
+        public const int DEFAULT_HEIGHT = 720;
+        public const int DEFAULT_WIDTH = 1180;
 
         private Options m_options;
         private CoreLib m_core;
@@ -177,38 +178,44 @@ namespace AntiDupl.NET.WinForms
         }
 
         /// <summary>
-        /// Returns a larger first-run window while keeping it inside the primary
-        /// screen's usable area. Saved window dimensions are restored separately.
+        /// Returns a practical first-run size and keeps both new and restored
+        /// dimensions within a percentage of the current monitor work area.
         /// </summary>
-        private static Size DefaultWindowSize()
+        internal static Size DefaultWindowSize()
         {
-            Rectangle workingArea = Screen.PrimaryScreen.WorkingArea;
+            return FitWindowSize(new Size(DEFAULT_WIDTH, DEFAULT_HEIGHT), Screen.PrimaryScreen.WorkingArea);
+        }
+
+        private static Size FitWindowSize(Size requested, Rectangle workingArea)
+        {
+            // Percentage limits leave visible desktop space at high DPI instead
+            // of expanding a saved 1280x800 window to the entire 150% work area.
+            int maxWidth = Math.Max(MIN_WIDTH, (int)Math.Floor(workingArea.Width * 0.78));
+            int maxHeight = Math.Max(MIN_HEIGHT, (int)Math.Floor(workingArea.Height * 0.80));
+
             return new Size(
-                Math.Max(MIN_WIDTH, Math.Min(DEFAULT_WIDTH, workingArea.Width)),
-                Math.Max(MIN_HEIGHT, Math.Min(DEFAULT_HEIGHT, workingArea.Height)));
+                Restrict(requested.Width, MIN_WIDTH, maxWidth),
+                Restrict(requested.Height, MIN_HEIGHT, maxHeight));
         }
 
         private void SetLoadedViewOptions()
         {
+            Rectangle workingArea = Screen.PrimaryScreen.WorkingArea;
             Point loc = m_options.mainFormOptions.location;
-            Size size = m_options.mainFormOptions.size;
+            Size size = FitWindowSize(m_options.mainFormOptions.size, workingArea);
 
-            Size sizeMin = new Size(MIN_WIDTH, MIN_HEIGHT);
-            Size sizeMax = Screen.PrimaryScreen.WorkingArea.Size;
-
-            Point locMin = Screen.PrimaryScreen.WorkingArea.Location;
-            Point locMax = locMin + Screen.PrimaryScreen.WorkingArea.Size - sizeMin;
-
-            loc = new Point(Restrict(loc.X, locMin.X, locMax.X), Restrict(loc.Y, locMin.Y, locMax.Y));
-            size = new Size(Restrict(size.Width, sizeMin.Width, sizeMax.Width - loc.X),
-                Restrict(size.Height, sizeMin.Height, sizeMax.Height - loc.Y));
+            int maxX = Math.Max(workingArea.Left, workingArea.Right - size.Width);
+            int maxY = Math.Max(workingArea.Top, workingArea.Bottom - size.Height);
+            loc = new Point(
+                Restrict(loc.X, workingArea.Left, maxX),
+                Restrict(loc.Y, workingArea.Top, maxY));
 
             Location = loc;
             Size = size;
             WindowState = (m_options.mainFormOptions.maximized ? FormWindowState.Maximized : FormWindowState.Normal);
         }
 
-        private int Restrict(int value, int min, int max)
+        private static int Restrict(int value, int min, int max)
         {
             return Math.Min(Math.Max(value, min), max);
         }
