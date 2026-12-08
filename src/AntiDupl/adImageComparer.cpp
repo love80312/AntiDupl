@@ -34,6 +34,7 @@
 #include "adResultStorage.h"
 #include "adImageComparer.h"
 #include "adImageDataStorage.h"
+#include "adCandidateBucket.h"
 
 namespace ad
 {
@@ -138,10 +139,7 @@ namespace ad
 
     int TImageComparer::GetFastMeanIndex(TImageDataPtr pImageData)
     {
-        int sum = 8;
-        for(int i = 0; i < FAST_DATA_SIZE; ++i)
-            sum += pImageData->data->fast[i];
-        return sum >> 4;
+        return CandidateFastMeanIndex(pImageData->data->fast);
     }
 
     void TImageComparer::CompareWithFastMeanBuckets(const Sets &sets, int index, int radius,
@@ -316,8 +314,8 @@ namespace ad
             sum += row;
         }
 
-        const int alphaDx = int(std::floor(double(dx) * COLOR_IMAGE_SIZE / side + (dx >= 0 ? 0.5 : -0.5)));
-        const int alphaDy = int(std::floor(double(dy) * COLOR_IMAGE_SIZE / side + (dy >= 0 ? 0.5 : -0.5)));
+        const int alphaDx = CandidateScaleShiftToThumbnail(dx, COLOR_IMAGE_SIZE, side);
+        const int alphaDy = CandidateScaleShiftToThumbnail(dy, COLOR_IMAGE_SIZE, side);
         double difference = PixelDifference(pFirst, pSecond,
             sqrt(double(sum) / (Simd::Square(PIXEL_MAX_DIFFERENCE) * double(width) * double(height))) * 100,
             alphaDx, alphaDy);
@@ -365,6 +363,8 @@ namespace ad
         const size_t blockCount = n / block;
         const int framePixels = int(std::ceil(n * options->advanced.ignoreFrameWidth / double(DENOMINATOR)));
         const int frameBlocks = (framePixels + int(block) - 1) / int(block);
+        if (frameBlocks < 0 || size_t(frameBlocks) * 2 >= blockCount)
+            return 100.0;
         const int overlapLeft = std::max(framePixels, framePixels - shiftX);
         const int overlapTop = std::max(framePixels, framePixels - shiftY);
         const int overlapRight = std::min(int(n) - framePixels, int(n) - framePixels - shiftX);
@@ -373,6 +373,7 @@ namespace ad
             return 100.0;
 
         uint64_t worst = 0;
+        bool comparedBlock = false;
         const TUInt8 *a = pFirst->data->alpha;
         const TUInt8 *b = pSecond->data->alpha;
         for(size_t by = frameBlocks; by < blockCount - frameBlocks; ++by)
@@ -399,8 +400,11 @@ namespace ad
                     }
                 }
                 worst = std::max(worst, sum);
+                comparedBlock = true;
             }
         }
+        if (!comparedBlock)
+            return 100.0;
         return sqrt(double(worst) / double(block * block)) * DENOMINATOR / PIXEL_MAX_DIFFERENCE;
     }
 
@@ -532,20 +536,10 @@ namespace ad
         C2 = pow(0.03 * PIXEL_MAX_DIFFERENCE, 2);
 
         const size_t side = m_pOptions->advanced.reducedImageSize;
-        const double q = std::max(0.0, std::min(1.0, m_pOptions->compare.thresholdDifference / double(DENOMINATOR)));
-        // For SSIM, SSIM = L*C with C <= 1. A passing pair must therefore
-        // satisfy L >= 1-q, which bounds the mean difference:
-        // (mean1-mean2)^2 <= q*(mean1^2+mean2^2+C1).
-        // Bound the right-hand side over means in [0,255], then add two
-        // levels for the sixteen rounded fast cells and bucket quantisation.
-        m_meanSearchRadius = 255;
-        if (side % FAST_IMAGE_SIZE == 0 &&
-            m_pOptions->advanced.ignoreFrameWidth == 0 &&
-            m_pOptions->compare.shiftedImage == FALSE && q < 1.0)
-        {
-            const double bound = sqrt(q * (2.0 * 255.0 * 255.0 + C1));
-            m_meanSearchRadius = (std::min)(255, int(ceil(bound)) + 2);
-        }
+        m_meanSearchRadius = CandidateSsimMeanSearchRadius(side,
+            m_pOptions->compare.thresholdDifference,
+            m_pOptions->advanced.ignoreFrameWidth,
+            m_pOptions->compare.shiftedImage == TRUE);
         m_sets.resize(256);
     }
 
@@ -649,12 +643,8 @@ namespace ad
         double difference = 100 - double(res) * 100;
         if(difference < 0)
             difference = 0;
-        const int alphaDx = int(dx >= 0 ?
-            std::floor(double(dx) * COLOR_IMAGE_SIZE / side + 0.5) :
-            std::ceil(double(dx) * COLOR_IMAGE_SIZE / side - 0.5));
-        const int alphaDy = int(dy >= 0 ?
-            std::floor(double(dy) * COLOR_IMAGE_SIZE / side + 0.5) :
-            std::ceil(double(dy) * COLOR_IMAGE_SIZE / side - 0.5));
+        const int alphaDx = CandidateScaleShiftToThumbnail(dx, COLOR_IMAGE_SIZE, side);
+        const int alphaDy = CandidateScaleShiftToThumbnail(dy, COLOR_IMAGE_SIZE, side);
         difference = PixelDifference(pFirst, pSecond, difference, alphaDx, alphaDy);
         if(difference > m_pOptions->compare.thresholdDifference)
             return false;
@@ -668,14 +658,13 @@ namespace ad
     {
         const double threshold = m_pOptions->compare.thresholdDifference * double(PIXEL_MAX_DIFFERENCE) / DENOMINATOR;
         m_blockThreshold = uint64_t(floor(COLOR_BLOCK_SIZE * COLOR_BLOCK_SIZE * 3 * threshold * threshold));
-        m_fastCellThreshold = m_pOptions->advanced.ignoreFrameWidth > 0 ? INT_MAX : int(ceil(1.158 * threshold)) + 3;
+        m_fastCellThreshold = m_pOptions->advanced.ignoreFrameWidth > 0 ? INT_MAX :
+            CandidateFastCellThreshold(m_pOptions->compare.thresholdDifference);
         const size_t framePixels = (size_t)ceil(COLOR_IMAGE_SIZE * m_pOptions->advanced.ignoreFrameWidth / double(DENOMINATOR));
         m_frameBlocks = (framePixels + COLOR_BLOCK_SIZE - 1) / COLOR_BLOCK_SIZE;
-
-        m_meanSearchRadius = 255;
-        if (m_pOptions->advanced.reducedImageSize % FAST_IMAGE_SIZE == 0 &&
-            m_pOptions->advanced.ignoreFrameWidth == 0 && m_fastCellThreshold < 253)
-            m_meanSearchRadius = std::min(255, m_fastCellThreshold + 2);
+        m_meanSearchRadius = CandidateLocalColorMeanSearchRadius(
+            m_pOptions->advanced.reducedImageSize,
+            m_pOptions->advanced.ignoreFrameWidth, m_fastCellThreshold);
         m_sets.resize(256);
     }
 
@@ -864,12 +853,8 @@ namespace ad
             if(width <= 0 || height <= 0)
                 return false;
             double difference = CalculateBlockSsimDifference(pFirst, pSecond, x0, y0, width, height, dx, dy);
-            const int alphaDx = int(dx >= 0 ?
-                std::floor(double(dx) * COLOR_IMAGE_SIZE / side + 0.5) :
-                std::ceil(double(dx) * COLOR_IMAGE_SIZE / side - 0.5));
-            const int alphaDy = int(dy >= 0 ?
-                std::floor(double(dy) * COLOR_IMAGE_SIZE / side + 0.5) :
-                std::ceil(double(dy) * COLOR_IMAGE_SIZE / side - 0.5));
+            const int alphaDx = CandidateScaleShiftToThumbnail(dx, COLOR_IMAGE_SIZE, side);
+            const int alphaDy = CandidateScaleShiftToThumbnail(dy, COLOR_IMAGE_SIZE, side);
             difference = PixelDifference(pFirst, pSecond, difference, alphaDx, alphaDy);
             if(difference > m_pOptions->compare.thresholdDifference)
                 return false;
@@ -886,19 +871,17 @@ namespace ad
             const double threshold = m_pOptions->compare.thresholdDifference *
                 double(PIXEL_MAX_DIFFERENCE) / DENOMINATOR;
             m_blockThreshold = uint64_t(floor(COLOR_BLOCK_SIZE * COLOR_BLOCK_SIZE * 3 * threshold * threshold));
-            m_fastCellThreshold = m_pOptions->advanced.ignoreFrameWidth > 0 ?
-                INT_MAX : int(ceil(1.158 * threshold)) + 3;
+            m_fastCellThreshold = m_pOptions->advanced.ignoreFrameWidth > 0 ? INT_MAX :
+                CandidateFastCellThreshold(m_pOptions->compare.thresholdDifference);
             const size_t framePixels = (size_t)ceil(COLOR_IMAGE_SIZE *
                 m_pOptions->advanced.ignoreFrameWidth / double(DENOMINATOR));
             m_frameBlocks = (framePixels + COLOR_BLOCK_SIZE - 1) / COLOR_BLOCK_SIZE;
 
-            // Hybrid also requires every fast cell to pass this conservative
-            // bound. Its global mean is therefore within the same bound.
-            if (m_pOptions->advanced.ignoreFrameWidth == 0 &&
-                m_pOptions->advanced.reducedImageSize % FAST_IMAGE_SIZE == 0)
-                m_meanSearchRadius = (std::min)(m_meanSearchRadius, m_fastCellThreshold + 2);
-            else
-                m_meanSearchRadius = 255;
+            // Keep the production radius tied to the tested shared helper.
+            m_meanSearchRadius = CandidateHybridMeanSearchRadius(
+                m_pOptions->advanced.reducedImageSize,
+                m_pOptions->advanced.ignoreFrameWidth,
+                m_meanSearchRadius, m_fastCellThreshold);
         }
 
     protected:

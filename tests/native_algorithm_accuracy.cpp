@@ -373,6 +373,22 @@ namespace
         return TexturePixel(x - shift, y - shift);
     }
 
+    Pixel AlphaStripePixel(std::uint32_t x, std::uint32_t y)
+    {
+        Pixel pixel = TexturePixel(x, y);
+        // Two source pixels per stripe become one alpha-thumbnail pixel.
+        pixel.alpha = ((x / 2u) & 1u) == 0u ? 0u : 255u;
+        return pixel;
+    }
+
+    Pixel NegativeShiftedAlphaStripePixel(std::uint32_t x, std::uint32_t y)
+    {
+        constexpr std::uint32_t shift = 16u;
+        if (x + shift >= 128u)
+            return Grey(128);
+        return AlphaStripePixel(x + shift, y);
+    }
+
     void WritePair(const std::filesystem::path& root, const std::string& firstName,
         const std::string& secondName)
     {
@@ -384,7 +400,7 @@ namespace
         const std::filesystem::path& userDirectory,
         const std::filesystem::path& searchDirectory,
         adAlgorithmComparing algorithm, double threshold,
-        bool shiftedImage, bool compareSameFileName)
+        bool shiftedImage, bool compareSameFileName, int ignoreFrameWidth = 0)
     {
         CreateDirectory(userDirectory);
 
@@ -446,7 +462,7 @@ namespace
         advancedOptions.collectThreadCount = 1;
         advancedOptions.compareThreadCount = 2;
         advancedOptions.reducedImageSize = 32;
-        advancedOptions.ignoreFrameWidth = 0;
+        advancedOptions.ignoreFrameWidth = ignoreFrameWidth;
         advancedOptions.resultCountMax = 1000;
         Require(api.optionsSet(engine, AD_OPTIONS_ADVANCED, &advancedOptions) == AD_OK,
             "adOptionsSet(AD_OPTIONS_ADVANCED) failed.");
@@ -470,7 +486,7 @@ namespace
         adAlgorithmComparing algorithm, double threshold,
         bool shiftedImage, bool compareSameFileName,
         adSize expectedImages, adSize expectedPairs,
-        const std::string& label)
+        const std::string& label, int ignoreFrameWidth = 0)
     {
         static std::size_t runNumber = 0;
         const std::filesystem::path isolatedDirectory =
@@ -488,7 +504,7 @@ namespace
             " (" + copyError.message() + ")");
 
         ConfigureEngine(api, engine, userDirectory, isolatedDirectory,
-            algorithm, threshold, shiftedImage, compareSameFileName);
+            algorithm, threshold, shiftedImage, compareSameFileName, ignoreFrameWidth);
         Require(api.search(engine) == AD_OK, "adSearch failed: " + label);
 
         adStatistic statistics{};
@@ -698,6 +714,97 @@ namespace
     }
 
 
+    void RunExtendedAlphaTests(Api& api, adEngineHandle engine,
+        const std::filesystem::path& userDirectory,
+        const std::filesystem::path& root)
+    {
+        struct AlgorithmCase
+        {
+            adAlgorithmComparing algorithm;
+            double threshold;
+            const char* name;
+        };
+
+        const std::array<AlgorithmCase, 5> cases = {{
+            { AD_COMPARING_SQUARED_SUM, 1.0, "SquaredSum" },
+            { AD_COMPARING_SSIM, 1.0, "SSIM" },
+            { AD_COMPARING_LOCAL_COLOR, 4.0, "LocalColor" },
+            { AD_COMPARING_BLOCK_SSIM, 1.0, "BlockSSIM" },
+            { AD_COMPARING_HYBRID, 4.0, "Hybrid" }
+        }};
+
+        for (const AlgorithmCase& test : cases)
+        {
+            const std::string prefix = std::string("alpha-extended-") + test.name;
+
+            const std::filesystem::path partialDirectory = root / (prefix + "-half-transparent");
+            WritePng(partialDirectory / L"first" / L"opaque.png", 128, 128, TexturePixel);
+            WritePng(partialDirectory / L"second" / L"half-transparent.png", 128, 128,
+                [](std::uint32_t x, std::uint32_t y)
+                {
+                    Pixel pixel = TexturePixel(x, y);
+                    if (x >= 32u && x < 64u && y >= 32u && y < 64u)
+                        pixel.alpha = 128u;
+                    return pixel;
+                });
+            RunSearch(api, engine, userDirectory, partialDirectory,
+                test.algorithm, test.threshold, false, false, 2, 0,
+                prefix + " rejects a half-transparent local patch");
+
+            const std::filesystem::path gradientDirectory = root / (prefix + "-gradient");
+            WritePng(gradientDirectory / L"first" / L"opaque.png", 128, 128, TexturePixel);
+            WritePng(gradientDirectory / L"second" / L"alpha-gradient.png", 128, 128,
+                [](std::uint32_t x, std::uint32_t y)
+                {
+                    Pixel pixel = TexturePixel(x, y);
+                    pixel.alpha = static_cast<std::uint8_t>(x * 2u);
+                    (void)y;
+                    return pixel;
+                });
+            RunSearch(api, engine, userDirectory, gradientDirectory,
+                test.algorithm, test.threshold, false, false, 2, 0,
+                prefix + " rejects a full-width alpha gradient");
+
+            const std::filesystem::path subtleDirectory = root / (prefix + "-subtle");
+            WritePng(subtleDirectory / L"first" / L"opaque.png", 128, 128, TexturePixel);
+            WritePng(subtleDirectory / L"second" / L"almost-opaque.png", 128, 128,
+                [](std::uint32_t x, std::uint32_t y)
+                {
+                    Pixel pixel = TexturePixel(x, y);
+                    pixel.alpha = 254u;
+                    (void)x;
+                    (void)y;
+                    return pixel;
+                });
+            RunSearch(api, engine, userDirectory, subtleDirectory,
+                test.algorithm, test.threshold, false, false, 2, 1,
+                prefix + " accepts a one-level alpha difference");
+
+            const std::filesystem::path frameDirectory = root / (prefix + "-ignored-frame");
+            WritePng(frameDirectory / L"first" / L"opaque.png", 128, 128, TexturePixel);
+            WritePng(frameDirectory / L"second" / L"frame-transparent.png", 128, 128,
+                [](std::uint32_t x, std::uint32_t y)
+                {
+                    Pixel pixel = TexturePixel(x, y);
+                    if (x < 16u || x >= 112u || y < 16u || y >= 112u)
+                        pixel.alpha = 0u;
+                    return pixel;
+                });
+            RunSearch(api, engine, userDirectory, frameDirectory,
+                test.algorithm, test.threshold, false, false, 2, 1,
+                prefix + " ignores alpha changes inside the configured frame", 12);
+        }
+
+        const std::filesystem::path negativeShiftDirectory = root / L"alpha-negative-shift-rounding";
+        WritePng(negativeShiftDirectory / L"first" / L"original.png", 128, 128,
+            AlphaStripePixel);
+        WritePng(negativeShiftDirectory / L"second" / L"translated-left.png", 128, 128,
+            NegativeShiftedAlphaStripePixel);
+        RunSearch(api, engine, userDirectory, negativeShiftDirectory,
+            AD_COMPARING_SQUARED_SUM, 2.0, true, false, 2, 1,
+            "SquaredSum shifted alpha uses correct negative thumbnail rounding");
+    }
+
     void RunRefreshTest(Api& api, adEngineHandle engine,
         const std::filesystem::path& userDirectory,
         const std::filesystem::path& root)
@@ -788,6 +895,7 @@ int wmain(int argc, wchar_t* argv[])
             RunHybridTests(api, engine, userDirectory, fixtureRoot);
             RunSameFilenameTests(api, engine, userDirectory, fixtureRoot);
             RunAlphaChannelTests(api, engine, userDirectory, fixtureRoot);
+            RunExtendedAlphaTests(api, engine, userDirectory, fixtureRoot);
             RunRefreshTest(api, engine, userDirectory, fixtureRoot);
         }
         catch (...)

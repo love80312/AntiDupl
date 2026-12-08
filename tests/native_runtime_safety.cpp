@@ -325,6 +325,28 @@ namespace
         return counters.PrivateUsage;
     }
 
+    // The first remove_all attempt can race with Windows image/file handles
+    // being released by worker teardown. Retry after the engine and DLL have
+    // already been destroyed; never report a successful test with leftovers.
+    void RemoveTreeWithRetry(const std::filesystem::path& root)
+    {
+        std::error_code error;
+        for (int attempt = 0; attempt < 12; ++attempt)
+        {
+            error.clear();
+            std::filesystem::remove_all(root, error);
+            if (!error)
+            {
+                const bool remains = std::filesystem::exists(root, error);
+                if (!error && !remains)
+                    return;
+            }
+            Sleep(250);
+        }
+        throw std::runtime_error("Could not remove runtime fixture directory after 12 retries: " +
+            root.string() + (error ? " (" + error.message() + ")" : " (directory still exists)"));
+    }
+
     bool WaitForCollection(Api& api, adEngineHandle engine, std::size_t expectedImages,
         std::size_t minimumAssigned, std::size_t minimumOutstanding,
         std::size_t targetCollected, std::atomic<bool>& searchDone,
@@ -546,11 +568,9 @@ int wmain(int argc, wchar_t* argv[])
         }
 
         SetDllDirectoryW(nullptr);
-        std::error_code cleanupError;
-        std::filesystem::remove_all(fixtureRoot, cleanupError);
-        if (cleanupError)
-            std::cout << "NOTICE fixture cleanup returned: " << cleanupError.message() << '\n';
+        RemoveTreeWithRetry(fixtureRoot);
 
+        std::cout << "PASS runtime fixture cleanup: removed after engine and DLL shutdown\n";
         std::cout << "ALL RUNTIME SAFETY TESTS PASSED" << '\n';
         return 0;
     }
