@@ -1,26 +1,27 @@
-name: AntiDupl Native Runtime and Algorithm Tests
+name: AntiDupl Native Runtime and Deep Regression Tests
 
 on:
   push:
     branches:
       - a_float
+  workflow_dispatch:
 
 permissions:
   contents: read
   actions: read
 
 concurrency:
-  group: antidupl-runtime-safety-${{ github.ref }}
+  group: antidupl-native-regression-${{ github.ref }}
   cancel-in-progress: true
 
 jobs:
   native-tests:
-    name: Native runtime safety and image algorithm regression tests
+    name: Native algorithm, runtime, cache and memory regression tests
     runs-on: windows-2025
-    timeout-minutes: 120
+    timeout-minutes: 180
 
     steps:
-      - name: Checkout the exact pushed commit
+      - name: Checkout the exact tested commit
         uses: actions/checkout@v7
         with:
           ref: ${{ github.sha }}
@@ -33,7 +34,7 @@ jobs:
         run: |
           $workflowPath = "A_CI.yml"
           $branch = "a_float"
-          $apiUrl = "$env:GITHUB_API_URL/repos/$env:GITHUB_REPOSITORY/actions/workflows/$workflowPath/runs?branch=$branch&event=push&head_sha=$env:GITHUB_SHA&per_page=20"
+          $apiUrl = "$env:GITHUB_API_URL/repos/$env:GITHUB_REPOSITORY/actions/workflows/$workflowPath/runs?branch=$branch&head_sha=$env:GITHUB_SHA&per_page=20"
           $headers = @{
             Accept = "application/vnd.github+json"
             Authorization = "Bearer $env:GITHUB_TOKEN"
@@ -46,10 +47,7 @@ jobs:
             try {
               $response = Invoke-RestMethod -Method Get -Uri $apiUrl -Headers $headers
               $buildRun = $response.workflow_runs |
-                Where-Object {
-                  $_.head_sha -eq $env:GITHUB_SHA -and
-                  $_.event -eq "push"
-                } |
+                Where-Object { $_.head_sha -eq $env:GITHUB_SHA } |
                 Sort-Object run_number -Descending |
                 Select-Object -First 1
             }
@@ -61,7 +59,7 @@ jobs:
               }
 
               if ($statusCode -in @(401, 403, 404)) {
-                throw "GitHub API rejected the build-run query (HTTP $statusCode). Check Actions: read permission and A_CI.yml workflow path. $($_.Exception.Message)"
+                throw "GitHub API rejected the matching-build query (HTTP $statusCode). Check Actions: read permission and A_CI.yml workflow path. $($_.Exception.Message)"
               }
 
               Write-Warning "Could not query the matching build run yet: $($_.Exception.Message)"
@@ -69,7 +67,7 @@ jobs:
             }
 
             if ($null -ne $buildRun) {
-              Write-Host "Matching build run #$($buildRun.run_number): status=$($buildRun.status), conclusion=$($buildRun.conclusion)"
+              Write-Host "Matching WinForms build run #$($buildRun.run_number): event=$($buildRun.event), status=$($buildRun.status), conclusion=$($buildRun.conclusion)"
 
               if ($buildRun.status -eq "completed") {
                 if ($buildRun.conclusion -ne "success") {
@@ -79,7 +77,7 @@ jobs:
               }
             }
             else {
-              Write-Host "Waiting for A_CI.yml to register the build for commit $env:GITHUB_SHA ..."
+              Write-Host "Waiting for A_CI.yml to register a build for commit $env:GITHUB_SHA ..."
             }
 
             Start-Sleep -Seconds 15
@@ -101,7 +99,7 @@ jobs:
           Write-Host "Build artifact: $artifactName"
           Write-Host "Build commit: $($buildRun.head_sha)"
 
-      - name: Download the portable package from the matching build
+      - name: Download the portable package once for all native tests
         uses: actions/download-artifact@v8
         with:
           name: ${{ steps.build.outputs.artifact_name }}
@@ -167,11 +165,17 @@ jobs:
           "ready=true" >> $env:GITHUB_OUTPUT
           Write-Host "MSVC environment script: $vcvars"
 
-      - name: Compile and execute native algorithm accuracy tests
+      - name: Prepare the unified native regression log directory
         shell: pwsh
         run: |
           $logDirectory = Join-Path $env:RUNNER_TEMP "antidupl-native-test-logs"
           New-Item -ItemType Directory -Path $logDirectory -Force | Out-Null
+
+      - name: Compile and execute native algorithm accuracy tests
+        if: ${{ always() && !cancelled() && steps.package.outputs.ready == 'true' && steps.compiler.outputs.ready == 'true' }}
+        shell: pwsh
+        run: |
+          $logDirectory = Join-Path $env:RUNNER_TEMP "antidupl-native-test-logs"
           $logFile = Join-Path $logDirectory "algorithm-accuracy.log"
           $commandFile = Join-Path $env:RUNNER_TEMP "run-antidupl-algorithm-tests.cmd"
 
@@ -188,7 +192,6 @@ jobs:
           Set-Content -LiteralPath $commandFile -Value $commandLines -Encoding ascii
           cmd.exe /d /c $commandFile 2>&1 | Tee-Object -FilePath $logFile
           $testExitCode = $LASTEXITCODE
-
           if ($testExitCode -ne 0) {
             throw "Native algorithm accuracy tests failed with exit code $testExitCode. See $logFile"
           }
@@ -198,7 +201,6 @@ jobs:
         shell: pwsh
         run: |
           $logDirectory = Join-Path $env:RUNNER_TEMP "antidupl-native-test-logs"
-          New-Item -ItemType Directory -Path $logDirectory -Force | Out-Null
           $logFile = Join-Path $logDirectory "runtime-safety.log"
           $commandFile = Join-Path $env:RUNNER_TEMP "run-antidupl-runtime-tests.cmd"
 
@@ -215,18 +217,78 @@ jobs:
           Set-Content -LiteralPath $commandFile -Value $commandLines -Encoding ascii
           cmd.exe /d /c $commandFile 2>&1 | Tee-Object -FilePath $logFile
           $testExitCode = $LASTEXITCODE
-
           if ($testExitCode -ne 0) {
             throw "Native runtime safety tests failed with exit code $testExitCode. See $logFile"
           }
 
-      - name: Upload native test logs
+      - name: Compile and execute candidate bucket property tests
+        if: ${{ always() && !cancelled() && steps.package.outputs.ready == 'true' && steps.compiler.outputs.ready == 'true' }}
+        shell: pwsh
+        run: |
+          $logDirectory = Join-Path $env:RUNNER_TEMP "antidupl-native-test-logs"
+          $logFile = Join-Path $logDirectory "candidate-bucket-properties.log"
+          $commandFile = Join-Path $env:RUNNER_TEMP "run-antidupl-candidate-properties.cmd"
+
+          $commandLines = @(
+            "@echo off",
+            'call "%ANTIDUPL_VCVARS%" >nul',
+            'if errorlevel 1 exit /b 1',
+            'cl.exe /nologo /std:c++17 /EHsc /O2 /W4 /WX /I "%GITHUB_WORKSPACE%\src\AntiDupl" "%GITHUB_WORKSPACE%\tests\native_candidate_bucket_properties.cpp" /link /OUT:"%RUNNER_TEMP%\AntiDuplCandidateBucketProperties.exe"',
+            'if errorlevel 1 exit /b %errorlevel%',
+            '"%RUNNER_TEMP%\AntiDuplCandidateBucketProperties.exe"',
+            'exit /b %errorlevel%'
+          )
+
+          Set-Content -LiteralPath $commandFile -Value $commandLines -Encoding ascii
+          cmd.exe /d /c $commandFile 2>&1 | Tee-Object -FilePath $logFile
+          $testExitCode = $LASTEXITCODE
+          if ($testExitCode -ne 0) {
+            throw "Candidate bucket property tests failed with exit code $testExitCode. See $logFile"
+          }
+
+      - name: Compile and execute large-image memory stress tests
+        if: ${{ always() && !cancelled() && steps.package.outputs.ready == 'true' && steps.compiler.outputs.ready == 'true' }}
+        shell: pwsh
+        run: |
+          $logDirectory = Join-Path $env:RUNNER_TEMP "antidupl-native-test-logs"
+          $logFile = Join-Path $logDirectory "large-image-memory.log"
+          $commandFile = Join-Path $env:RUNNER_TEMP "run-antidupl-memory-stress.cmd"
+
+          $commandLines = @(
+            "@echo off",
+            'call "%ANTIDUPL_VCVARS%" >nul',
+            'if errorlevel 1 exit /b 1',
+            'cl.exe /nologo /std:c++17 /EHsc /O2 /W4 /WX /DUNICODE /D_UNICODE /I "%GITHUB_WORKSPACE%\src\AntiDupl" "%GITHUB_WORKSPACE%\tests\native_memory_stress.cpp" /link Psapi.lib /OUT:"%RUNNER_TEMP%\AntiDuplMemoryStress.exe"',
+            'if errorlevel 1 exit /b %errorlevel%',
+            '"%RUNNER_TEMP%\AntiDuplMemoryStress.exe" "%ANTIDUPL_DLL_DIR%" "%RUNNER_TEMP%\antidupl-large-image-fixtures"',
+            'exit /b %errorlevel%'
+          )
+
+          Set-Content -LiteralPath $commandFile -Value $commandLines -Encoding ascii
+          cmd.exe /d /c $commandFile 2>&1 | Tee-Object -FilePath $logFile
+          $testExitCode = $LASTEXITCODE
+          if ($testExitCode -ne 0) {
+            throw "Large-image memory stress tests failed with exit code $testExitCode. See $logFile"
+          }
+
+      - name: Verify cache v8 serialization and v7 migration contracts
+        if: ${{ always() && !cancelled() }}
+        shell: pwsh
+        run: |
+          $logDirectory = Join-Path $env:RUNNER_TEMP "antidupl-native-test-logs"
+          $logFile = Join-Path $logDirectory "cache-format-contract.log"
+
+          & "$env:GITHUB_WORKSPACE\tests\cache_format_contract.ps1" *>&1 |
+            Tee-Object -FilePath $logFile
+          if (-not $?) {
+            throw "Cache format source-contract tests failed. See $logFile"
+          }
+
+      - name: Upload unified native regression logs
         if: always()
         uses: actions/upload-artifact@v7
         with:
-          name: AntiDupl-Native-Test-Logs
-          path: |
-            ${{ runner.temp }}/antidupl-native-test-logs/algorithm-accuracy.log
-            ${{ runner.temp }}/antidupl-native-test-logs/runtime-safety.log
+          name: AntiDupl-Native-Regression-Logs
+          path: ${{ runner.temp }}/antidupl-native-test-logs/*.log
           if-no-files-found: ignore
           retention-days: 14
