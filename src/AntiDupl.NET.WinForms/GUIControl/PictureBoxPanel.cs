@@ -80,6 +80,7 @@ namespace AntiDupl.NET.WinForms
         private bool m_currentlyAnimating = false;
 
         private Rectangle[] m_rectanglesOfDifferences;
+        private DifferenceBoundarySegment[] m_differenceBoundarySegments;
 
         private ImagePreviewPanel.Position m_position;
         [DesignerSerializationVisibility(DesignerSerializationVisibility.Hidden)]
@@ -210,6 +211,7 @@ namespace AntiDupl.NET.WinForms
             m_animationEnable = false;
             m_currentlyAnimating = false;
             m_rectanglesOfDifferences = null;
+            m_differenceBoundarySegments = null;
         }
 
         private void DisposeMemoryStream()
@@ -437,12 +439,13 @@ namespace AntiDupl.NET.WinForms
         }
 
         /// <summary>
-        /// 在原圖上方繪製差異標示，不修改或複製原始 Bitmap。
+        /// 在原圖上方繪製差異標示。格子填色保留實際形狀，邊線只繪製區域外輪廓。
         /// </summary>
         private void DrawDifferences(Graphics graphics)
         {
             if (graphics == null || m_bitmap == null ||
                 m_rectanglesOfDifferences == null || m_rectanglesOfDifferences.Length == 0 ||
+                m_differenceBoundarySegments == null || m_differenceBoundarySegments.Length == 0 ||
                 m_bitmap.Width <= 0 || m_bitmap.Height <= 0 ||
                 m_bitmapRect.Width <= 0 || m_bitmapRect.Height <= 0)
                 return;
@@ -478,6 +481,8 @@ namespace AntiDupl.NET.WinForms
                         visibleImageRectangle.X, visibleImageRectangle.Y,
                         visibleImageRectangle.Width, visibleImageRectangle.Height);
 
+                    // Fill each selected cell separately so the highlighted area
+                    // follows the exact irregular union and never fills empty gaps.
                     for (int i = 0; i < m_rectanglesOfDifferences.Length; ++i)
                     {
                         Rectangle source = m_rectanglesOfDifferences[i];
@@ -500,14 +505,29 @@ namespace AntiDupl.NET.WinForms
                             continue;
 
                         RectangleF drawRectangle = new RectangleF(x, y, width, height);
-                        if (!drawRectangle.IntersectsWith(visibleRectangle))
+                        if (drawRectangle.IntersectsWith(visibleRectangle))
+                            graphics.FillRectangle(fillBrush, drawRectangle);
+                    }
+
+                    // Shared edges have already been cancelled. Drawing these
+                    // segments only outlines the external contour of each region.
+                    for (int i = 0; i < m_differenceBoundarySegments.Length; ++i)
+                    {
+                        DifferenceBoundarySegment segment = m_differenceBoundarySegments[i];
+                        float x1 = m_bitmapRect.X + segment.Start.X * scaleX;
+                        float y1 = m_bitmapRect.Y + segment.Start.Y * scaleY;
+                        float x2 = m_bitmapRect.X + segment.End.X * scaleX;
+                        float y2 = m_bitmapRect.Y + segment.End.Y * scaleY;
+
+                        if (!visibleRectangle.IntersectsWith(RectangleF.FromLTRB(
+                            Math.Min(x1, x2) - outerPenWidth,
+                            Math.Min(y1, y2) - outerPenWidth,
+                            Math.Max(x1, x2) + outerPenWidth,
+                            Math.Max(y1, y2) + outerPenWidth)))
                             continue;
 
-                        graphics.FillRectangle(fillBrush, drawRectangle);
-                        graphics.DrawRectangle(outerPen, drawRectangle.X, drawRectangle.Y,
-                            drawRectangle.Width, drawRectangle.Height);
-                        graphics.DrawRectangle(innerPen, drawRectangle.X, drawRectangle.Y,
-                            drawRectangle.Width, drawRectangle.Height);
+                        graphics.DrawLine(outerPen, x1, y1, x2, y2);
+                        graphics.DrawLine(innerPen, x1, y1, x2, y2);
                     }
                 }
             }
@@ -641,7 +661,7 @@ namespace AntiDupl.NET.WinForms
                             }
                         }
                     }
-                    else // если не надо пропорциональными делать
+                    else //если не надо пропорциональными делать
                     {
                         if (m_options.resultsOptions.StretchSmallImages || currentWidth >= clientWidth || currentHeight >= clientHeight)
                         {
@@ -719,7 +739,8 @@ namespace AntiDupl.NET.WinForms
         }
 
         /// <summary>
-        /// 設定差異區域；只儲存座標，實際標示由 OnPaint 覆蓋繪製。
+        /// Sets difference cells and caches the external contour for painting.
+        /// The bitmap itself is never modified.
         /// </summary>
         public bool SetDifference(List<Rectangle> rectanglesOfDifferenceIn)
         {
@@ -737,17 +758,26 @@ namespace AntiDupl.NET.WinForms
                 for (int i = 0; i < rectanglesOfDifferenceIn.Count; ++i)
                 {
                     Rectangle source = rectanglesOfDifferenceIn[i];
+                    // Scale shared edges from their absolute coordinates. Scaling
+                    // each cell width independently can introduce one-pixel seams
+                    // through integer truncation, preventing common edges from cancelling.
+                    int left = (int)(source.Left * multiplierX);
+                    int top = (int)(source.Top * multiplierY);
+                    int right = (int)(source.Right * multiplierX);
+                    int bottom = (int)(source.Bottom * multiplierY);
                     scaledRectangles[i] = new Rectangle(
-                        (int)(source.X * multiplierX), (int)(source.Y * multiplierY),
-                        (int)(source.Width * multiplierX), (int)(source.Height * multiplierY));
+                        left, top, Math.Max(0, right - left), Math.Max(0, bottom - top));
                 }
 
                 m_rectanglesOfDifferences = scaledRectangles;
+                m_differenceBoundarySegments = DifferenceRegionMerger.BuildBoundarySegments(scaledRectangles).ToArray();
                 Invalidate(m_bitmapRect);
                 return true;
             }
             catch (Exception)
             {
+                m_rectanglesOfDifferences = null;
+                m_differenceBoundarySegments = null;
                 return false;
             }
         }
@@ -756,6 +786,7 @@ namespace AntiDupl.NET.WinForms
         {
             HideHoverZoom();
             m_rectanglesOfDifferences = null;
+            m_differenceBoundarySegments = null;
             Invalidate(m_bitmapRect);
         }
 

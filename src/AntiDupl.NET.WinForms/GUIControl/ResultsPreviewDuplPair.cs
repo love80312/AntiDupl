@@ -53,14 +53,14 @@ namespace AntiDupl.NET.WinForms
         private ToolStripButton m_openExternDiffImagesButton;
         private ToolStripButton m_openExternDiffImages2Button;
 
-        private struct RectanglesWithSimilarity
+        private struct RegionWithSimilarity
         {
-            public Rectangle rectangle;
+            public List<int> fragmentIndices;
             public float similarity;
 
-            public RectanglesWithSimilarity(Rectangle rectangle, float similarity)
+            public RegionWithSimilarity(List<int> fragmentIndices, float similarity)
             {
-                this.rectangle = rectangle;
+                this.fragmentIndices = fragmentIndices;
                 this.similarity = similarity;
             }
         }
@@ -335,48 +335,115 @@ namespace AntiDupl.NET.WinForms
             _thread.Start();
         }
 
+        /// <summary>
+        /// Finds the same per-fragment preview differences as before, then groups
+        /// their cells into connected regions. This affects presentation only;
+        /// the native comparison algorithms and their acceptance thresholds stay untouched.
+        /// </summary>
         private void CalculateRectanglesOfDifferences(ComparableBitmap[] bitmap1, ComparableBitmap[] bitmap2, int generation)
         {
             if (bitmap1 == null || bitmap2 == null || bitmap1.Length != bitmap2.Length)
                 return;
 
-            List<RectanglesWithSimilarity> rectangles = new List<RectanglesWithSimilarity>();
-            float similarity;
+            int fragmentCountX = m_options.resultsOptions.AmountOfFragmentsOnX;
+            int fragmentCountY = m_options.resultsOptions.AmountOfFragmentsOnY;
+            int normalizedSize = m_options.resultsOptions.NormalizedSizeOfImage;
+            if (fragmentCountX <= 0 || fragmentCountY <= 0 ||
+                (long)fragmentCountX * fragmentCountY != bitmap1.Length || normalizedSize <= 0)
+                return;
+
+            bool[] markedFragments = new bool[bitmap1.Length];
+            byte[][] firstData = new byte[bitmap1.Length][];
+            byte[][] secondData = new byte[bitmap2.Length][];
+            Rectangle[] fragmentRectangles = new Rectangle[bitmap1.Length];
+            float[] similarities = new float[bitmap1.Length];
+            int markedCount = 0;
+
             for (int i = 0; i < bitmap1.Length; i++)
             {
                 if (_highlightStop || generation != _highlightGeneration)
                     return;
 
-                similarity = Comparator.Similarity(bitmap1[i].GrayscaleData, bitmap2[i].GrayscaleData);
-                if (similarity < m_options.resultsOptions.DifferenceThreshold)
-                    rectangles.Add(new RectanglesWithSimilarity(bitmap1[i].Rect, similarity));
+                float similarity = Comparator.Similarity(bitmap1[i].GrayscaleData, bitmap2[i].GrayscaleData);
+                similarities[i] = similarity;
+                markedFragments[i] = similarity < m_options.resultsOptions.DifferenceThreshold;
+                if (markedFragments[i])
+                    ++markedCount;
+
+                firstData[i] = bitmap1[i].GrayscaleData;
+                secondData[i] = bitmap2[i].GrayscaleData;
+                fragmentRectangles[i] = bitmap1[i].Rect;
             }
 
             if (_highlightStop || generation != _highlightGeneration)
                 return;
 
-            if (m_options.resultsOptions.NotHighlightIfFragmentsMoreThan &&
-                rectangles.Count > m_options.resultsOptions.NotHighlightMaxFragments)
+            if (markedCount == 0)
             {
                 RaiseHighlightComplete(new List<Rectangle>(), generation);
                 return;
             }
 
-            List<Rectangle> result = new List<Rectangle>();
+            int fragmentWidth = bitmap1[0].Rect.Width;
+            int fragmentHeight = bitmap1[0].Rect.Height;
+            byte[] differencePixelMask = DifferenceRegionMerger.BuildDifferencePixelMask(
+                firstData, secondData, fragmentRectangles,
+                normalizedSize, normalizedSize,
+                m_options.resultsOptions.DifferenceThreshold,
+                () => _highlightStop || generation != _highlightGeneration);
+
+            if (_highlightStop || generation != _highlightGeneration)
+                return;
+
+            List<List<int>> regions = DifferenceRegionMerger.Merge(
+                markedFragments, differencePixelMask,
+                normalizedSize, normalizedSize,
+                fragmentCountX, fragmentCountY,
+                fragmentWidth, fragmentHeight, 4);
+
+            if (_highlightStop || generation != _highlightGeneration)
+                return;
+
+            // The safety/display limit now applies to connected regions, not raw
+            // grid cells. A large connected mosaic therefore remains highlightable.
+            if (m_options.resultsOptions.NotHighlightIfFragmentsMoreThan &&
+                regions.Count > Math.Max(0, m_options.resultsOptions.NotHighlightMaxFragments))
+            {
+                RaiseHighlightComplete(new List<Rectangle>(), generation);
+                return;
+            }
+
+            List<RegionWithSimilarity> rankedRegions = new List<RegionWithSimilarity>(regions.Count);
+            for (int regionIndex = 0; regionIndex < regions.Count; ++regionIndex)
+            {
+                List<int> fragmentIndices = regions[regionIndex];
+                double totalSimilarity = 0.0;
+                for (int i = 0; i < fragmentIndices.Count; ++i)
+                    totalSimilarity += similarities[fragmentIndices[i]];
+
+                float averageSimilarity = fragmentIndices.Count == 0
+                    ? 100.0F
+                    : (float)(totalSimilarity / fragmentIndices.Count);
+                rankedRegions.Add(new RegionWithSimilarity(fragmentIndices, averageSimilarity));
+            }
+
             if (!m_options.resultsOptions.HighlightAllDifferences)
             {
-                rectangles.Sort(delegate (RectanglesWithSimilarity a, RectanglesWithSimilarity b)
+                rankedRegions.Sort(delegate (RegionWithSimilarity first, RegionWithSimilarity second)
                 {
-                    return a.similarity.CompareTo(b.similarity);
+                    return first.similarity.CompareTo(second.similarity);
                 });
-                int count = Math.Min(rectangles.Count, m_options.resultsOptions.MaxFragmentsForHighlight);
-                for (int i = 0; i < count; ++i)
-                    result.Add(rectangles[i].rectangle);
+                int count = Math.Min(rankedRegions.Count, Math.Max(0, m_options.resultsOptions.MaxFragmentsForHighlight));
+                if (count < rankedRegions.Count)
+                    rankedRegions.RemoveRange(count, rankedRegions.Count - count);
             }
-            else
+
+            List<Rectangle> result = new List<Rectangle>(markedCount);
+            for (int regionIndex = 0; regionIndex < rankedRegions.Count; ++regionIndex)
             {
-                for (int i = 0; i < rectangles.Count; ++i)
-                    result.Add(rectangles[i].rectangle);
+                List<int> fragmentIndices = rankedRegions[regionIndex].fragmentIndices;
+                for (int i = 0; i < fragmentIndices.Count; ++i)
+                    result.Add(fragmentRectangles[fragmentIndices[i]]);
             }
 
             if (!_highlightStop && generation == _highlightGeneration)

@@ -138,5 +138,34 @@ Assert-Contains $verticalColumns 'columnsTableLayoutPanel\.AutoScroll\s*=\s*true
     'Vertical column selector must scroll when content exceeds the monitor working area.'
 Write-Output 'PASS hotkey and column-selection dialogs keep overflow content reachable.'
 
-Write-Output 'ALL WINFORMS UI LAYOUT CONTRACT TESTS PASSED'
-Write-Output 'NOTE: This is a source-layout contract test; it does not replace interactive screenshot testing at real Windows DPI settings.'
+# Difference-marker source contracts protect the grouping and drawing behaviour.
+$pairPreview = Read-RepositoryText 'src/AntiDupl.NET.WinForms/GUIControl/ResultsPreviewDuplPair.cs'
+$picturePanel = Read-RepositoryText 'src/AntiDupl.NET.WinForms/GUIControl/PictureBoxPanel.cs'
+$regionMerger = Read-RepositoryText 'src/AntiDupl.NET.WinForms/GUIControl/DifferenceRegionMerger.cs'
+Assert-Contains $pairPreview 'DifferenceRegionMerger\.Merge\(' `
+    'Pair preview must group marked fragments into connected regions.'
+Assert-Contains $pairPreview 'regions\.Count\s*>\s*Math\.Max\(0,\s*m_options\.resultsOptions\.NotHighlightMaxFragments\)' `
+    'The display suppression limit must count connected regions instead of raw cells.'
+Assert-NotContains $pairPreview 'rectangles\.Count\s*>\s*m_options\.resultsOptions\.NotHighlightMaxFragments' `
+    'The old all-or-nothing raw-fragment suppression gate must be removed.'
+Assert-Contains $picturePanel 'DifferenceRegionMerger\.BuildBoundarySegments\(scaledRectangles\)' `
+    'PictureBoxPanel must cache the merged external contour.'
+Assert-Contains $picturePanel 'graphics\.DrawLine\(outerPen,\s*x1,\s*y1,\s*x2,\s*y2\)' `
+    'PictureBoxPanel must draw outer contour segments rather than every cell rectangle.'
+Assert-NotContains $picturePanel 'graphics\.DrawRectangle\(' `
+    'Per-cell rectangle outlines would reintroduce visible internal grid lines.'
+Assert-Contains $picturePanel 'graphics\.FillRectangle\(fillBrush,\s*drawRectangle\)' `
+    'Difference fills must remain confined to the actual marked cells.'
+Assert-Contains $regionMerger 'HasFourConnectedCornerPath' `
+    'Diagonal merging must be gated by a four-connected pixel path.'
+Assert-Contains $regionMerger 'if\s*\(x\s*>\s*0\s*&&\s*markedFragments\[index\s*-\s*1\]\)' `
+    'Four-direction horizontal adjacency must always merge.'
+Write-Output 'PASS difference-region grouping and external-contour rendering source contracts.'
+
+& (Join-Path $PSScriptRoot 'difference_region_merge_tests.ps1')
+if (-not $?) {
+    throw 'Difference-region merge regression tests failed.'
+}
+
+Write-Output 'ALL WINFORMS UI AND DIFFERENCE REGION CONTRACT TESTS PASSED'
+Write-Output 'NOTE: These tests verify source contracts and merge geometry; they do not replace interactive screenshot testing at real Windows DPI settings.'
