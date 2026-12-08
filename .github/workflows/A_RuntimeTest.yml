@@ -16,7 +16,7 @@ concurrency:
 
 jobs:
   native-tests:
-    name: Native algorithm, runtime, cache and memory regression tests
+    name: Native algorithm, runtime, memory, cache and UI regression tests
     runs-on: windows-2025
     timeout-minutes: 180
 
@@ -178,6 +178,7 @@ jobs:
           $logDirectory = Join-Path $env:RUNNER_TEMP "antidupl-native-test-logs"
           $logFile = Join-Path $logDirectory "algorithm-accuracy.log"
           $commandFile = Join-Path $env:RUNNER_TEMP "run-antidupl-algorithm-tests.cmd"
+          $fixtureRoot = Join-Path $env:RUNNER_TEMP "antidupl-algorithm-fixtures"
 
           $commandLines = @(
             "@echo off",
@@ -190,10 +191,38 @@ jobs:
           )
 
           Set-Content -LiteralPath $commandFile -Value $commandLines -Encoding ascii
-          cmd.exe /d /c $commandFile 2>&1 | Tee-Object -FilePath $logFile
+          $testOutput = @(& cmd.exe /d /c $commandFile 2>&1)
           $testExitCode = $LASTEXITCODE
+          $testOutput | Tee-Object -FilePath $logFile
+
+          # The native test process may still own image/cache handles while its
+          # in-process cleanup runs. Retry from the workflow only after the EXE
+          # has exited and its DLL/engine objects have been destroyed.
+          $cleanupComplete = $false
+          for ($attempt = 1; $attempt -le 12; $attempt++) {
+            try {
+              if (Test-Path -LiteralPath $fixtureRoot) {
+                Remove-Item -LiteralPath $fixtureRoot -Recurse -Force -ErrorAction Stop
+              }
+              if (-not (Test-Path -LiteralPath $fixtureRoot)) {
+                $cleanupComplete = $true
+                break
+              }
+            }
+            catch {
+              Write-Warning "Algorithm fixture cleanup attempt $attempt failed: $($_.Exception.Message)"
+            }
+            Start-Sleep -Milliseconds 250
+          }
+
+          if ($cleanupComplete) {
+            Add-Content -LiteralPath $logFile -Value "PASS algorithm fixture cleanup after test process exit"
+          }
           if ($testExitCode -ne 0) {
             throw "Native algorithm accuracy tests failed with exit code $testExitCode. See $logFile"
+          }
+          if (-not $cleanupComplete) {
+            throw "Algorithm accuracy fixture directory could not be removed after the test process exited: $fixtureRoot"
           }
 
       - name: Compile and execute native runtime safety tests
@@ -284,7 +313,20 @@ jobs:
             throw "Cache format source-contract tests failed. See $logFile"
           }
 
-      - name: Upload unified native regression logs
+      - name: Verify WinForms UI layout contracts
+        if: ${{ always() && !cancelled() }}
+        shell: pwsh
+        run: |
+          $logDirectory = Join-Path $env:RUNNER_TEMP "antidupl-native-test-logs"
+          $logFile = Join-Path $logDirectory "ui-layout-contract.log"
+
+          & "$env:GITHUB_WORKSPACE\tests\ui_layout_contract.ps1" *>&1 |
+            Tee-Object -FilePath $logFile
+          if (-not $?) {
+            throw "WinForms UI layout contract tests failed. See $logFile"
+          }
+
+      - name: Upload unified regression logs
         if: always()
         uses: actions/upload-artifact@v7
         with:
