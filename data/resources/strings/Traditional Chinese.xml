@@ -52,24 +52,24 @@
   <CoreOptionsForm_CompareTabPage_Text>比對</CoreOptionsForm_CompareTabPage_Text>
   <CoreOptionsForm_CheckOnEqualityCheckBox_Text>搜尋重複圖片</CoreOptionsForm_CheckOnEqualityCheckBox_Text>
   <CoreOptionsForm_TransformedImageCheckBox_Text>搜尋旋轉和鏡像的重複圖片</CoreOptionsForm_TransformedImageCheckBox_Text>
-  <CoreOptionsForm_SizeControlCheckBox_Text>控制圖片大小</CoreOptionsForm_SizeControlCheckBox_Text>
-  <CoreOptionsForm_TypeControlCheckBox_Text>控制圖片類型</CoreOptionsForm_TypeControlCheckBox_Text>
+  <CoreOptionsForm_SizeControlCheckBox_Text>限制圖片尺寸</CoreOptionsForm_SizeControlCheckBox_Text>
+  <CoreOptionsForm_TypeControlCheckBox_Text>限制圖片類型</CoreOptionsForm_TypeControlCheckBox_Text>
   <CoreOptionsForm_RatioControlCheckBox_Text>控制圖片寬高比例</CoreOptionsForm_RatioControlCheckBox_Text>
   <CoreOptionsForm_AlgorithmComparingLabeledComboBox_Text>圖片比對演算法</CoreOptionsForm_AlgorithmComparingLabeledComboBox_Text>
   <CoreOptionsForm_AlgorithmComparingLabeledComboBox_SquaredSum>均方差</CoreOptionsForm_AlgorithmComparingLabeledComboBox_SquaredSum>
-  <CoreOptionsForm_ThresholdDifferenceLabeledComboBox_Text>差異閾值</CoreOptionsForm_ThresholdDifferenceLabeledComboBox_Text>
+  <CoreOptionsForm_ThresholdDifferenceLabeledComboBox_Text>差異門檻</CoreOptionsForm_ThresholdDifferenceLabeledComboBox_Text>
   <CoreOptionsForm_MinimalImageSizeLabeledIntegerEdit_Text>最小圖片寬度/高度</CoreOptionsForm_MinimalImageSizeLabeledIntegerEdit_Text>
   <CoreOptionsForm_MaximalImageSizeLabeledIntegerEdit_Text>最大圖片寬度/高度</CoreOptionsForm_MaximalImageSizeLabeledIntegerEdit_Text>
-  <CoreOptionsForm_CompareInsideOneFolderCheckBox_Text>比對同一目錄內的圖片</CoreOptionsForm_CompareInsideOneFolderCheckBox_Text>
+  <CoreOptionsForm_CompareInsideOneFolderCheckBox_Text>比對同一資料夾內的圖片</CoreOptionsForm_CompareInsideOneFolderCheckBox_Text>
   <CoreOptionsForm_CompareInsideOneSearchPathCheckBox_Text>比對同一搜尋路徑中的圖片</CoreOptionsForm_CompareInsideOneSearchPathCheckBox_Text>
   <CoreOptionsForm_DefectTabPage_Text>瑕疵</CoreOptionsForm_DefectTabPage_Text>
   <CoreOptionsForm_CheckOnDefectCheckBox_Text>檢查瑕疵</CoreOptionsForm_CheckOnDefectCheckBox_Text>
   <CoreOptionsForm_CheckOnBlockinessCheckBox_Text>檢查區塊效應</CoreOptionsForm_CheckOnBlockinessCheckBox_Text>
-  <CoreOptionsForm_BlockinessThresholdLabeledComboBox_Text>區塊效應閾值</CoreOptionsForm_BlockinessThresholdLabeledComboBox_Text>
+  <CoreOptionsForm_BlockinessThresholdLabeledComboBox_Text>區塊效應門檻</CoreOptionsForm_BlockinessThresholdLabeledComboBox_Text>
   <CoreOptionsForm_CheckOnBlockinessOnlyNotJpegCheckBox_Text>僅檢查非 JPEG 的區塊效應</CoreOptionsForm_CheckOnBlockinessOnlyNotJpegCheckBox_Text>
   <CoreOptionsForm_CheckOnBlurringCheckBox_Text>檢查模糊</CoreOptionsForm_CheckOnBlurringCheckBox_Text>
-  <CoreOptionsForm_BlurringThresholdLabeledComboBox_Text>模糊閾值</CoreOptionsForm_BlurringThresholdLabeledComboBox_Text>
-  <CoreOptionsForm_DefectDescriptionLabel_Text>瑕疵：圖片讀取、解碼異常或 JPEG 結束標記缺失等問題。&#xA;區塊效應：壓縮後出現方塊狀痕跡或不自然的區塊邊界。&#xA;模糊：依圖片細節與邊緣清晰度判斷。&#xA;閾值越低越敏感，越容易列入結果；閾值越高越寬鬆。&#xA;「僅檢查非 JPEG」只影響區塊效應檢查。區塊效應與模糊檢查僅適用於符合「比對」分頁中圖片最小、最大尺寸限制的圖片。</CoreOptionsForm_DefectDescriptionLabel_Text>
+  <CoreOptionsForm_BlurringThresholdLabeledComboBox_Text>模糊門檻</CoreOptionsForm_BlurringThresholdLabeledComboBox_Text>
+  <CoreOptionsForm_DefectDescriptionLabel_Text>瑕疵：圖片讀取、解碼異常或 JPEG 結束標記缺失等問題。&#xA;區塊效應：壓縮後出現方塊狀痕跡或不自然的區塊邊界。&#xA;模糊：依圖片細節與邊緣清晰度判斷。&#xA;門檻越低越敏感，越容易列入結果；門檻越高越寬鬆。&#xA;「僅檢查非 JPEG」只影響區塊效應檢查。區塊效應與模糊檢查僅適用於符合「比對」分頁中圖片最小、最大尺寸限制的圖片。</CoreOptionsForm_DefectDescriptionLabel_Text>
   <CoreOptionsForm_AdvancedTabPage_Text>進階</CoreOptionsForm_AdvancedTabPage_Text>
   <CoreOptionsForm_DeleteToRecycleBinCheckBox_Text>刪除到資源回收筒</CoreOptionsForm_DeleteToRecycleBinCheckBox_Text>
   <CoreOptionsForm_MistakeDataBaseCheckBox_Text>記錄誤判</CoreOptionsForm_MistakeDataBaseCheckBox_Text>
@@ -86,17 +86,17 @@
   <CoreOptionsForm_HighlightTabPage_Text>標示</CoreOptionsForm_HighlightTabPage_Text>
   <CoreOptionsForm_HighlightDifferenceCheckBox_Text>標示差異</CoreOptionsForm_HighlightDifferenceCheckBox_Text>
   <CoreOptionsForm_DifrentValue_Text>差異值</CoreOptionsForm_DifrentValue_Text>
-  <CoreOptionsForm_NotHighlightIfFragmentsMoreThemCheckBox_Text>若區塊超過此數量則不標示差異：</CoreOptionsForm_NotHighlightIfFragmentsMoreThemCheckBox_Text>
-  <CoreOptionsForm_MaxFragmentsForDisableHighlightLabeledIntegerEdit_Text>停用標示的區塊數量上限</CoreOptionsForm_MaxFragmentsForDisableHighlightLabeledIntegerEdit_Text>
+  <CoreOptionsForm_NotHighlightIfFragmentsMoreThemCheckBox_Text>差異區域數量超過此值時，不顯示標記：</CoreOptionsForm_NotHighlightIfFragmentsMoreThemCheckBox_Text>
+  <CoreOptionsForm_MaxFragmentsForDisableHighlightLabeledIntegerEdit_Text>停用差異標記的區域數量門檻</CoreOptionsForm_MaxFragmentsForDisableHighlightLabeledIntegerEdit_Text>
   <CoreOptionsForm_HighlightAllDifferencesCheckBox_Text>標示所有差異</CoreOptionsForm_HighlightAllDifferencesCheckBox_Text>
-  <CoreOptionsForm_MaxFragmentsForHighlightLabeledIntegerEdit_Text>標示區塊數量上限</CoreOptionsForm_MaxFragmentsForHighlightLabeledIntegerEdit_Text>
+  <CoreOptionsForm_MaxFragmentsForHighlightLabeledIntegerEdit_Text>最多標示的差異區域數量</CoreOptionsForm_MaxFragmentsForHighlightLabeledIntegerEdit_Text>
   <CoreOptionsForm_AmountOfFragmentsOnXLabeledIntegerEdit_Text>X 軸區塊數量</CoreOptionsForm_AmountOfFragmentsOnXLabeledIntegerEdit_Text>
   <CoreOptionsForm_AmountOfFragmentsOnYLabeledIntegerEdit_Text>Y 軸區塊數量</CoreOptionsForm_AmountOfFragmentsOnYLabeledIntegerEdit_Text>
   <CoreOptionsForm_NormalizedSizeOfImageLabeledIntegerEdit_Text>標準化圖片大小</CoreOptionsForm_NormalizedSizeOfImageLabeledIntegerEdit_Text>
-  <CoreOptionsForm_PenThicknessLabeledIntegerEdit_Text>筆觸粗細</CoreOptionsForm_PenThicknessLabeledIntegerEdit_Text>
+  <CoreOptionsForm_PenThicknessLabeledIntegerEdit_Text>標記框線粗細</CoreOptionsForm_PenThicknessLabeledIntegerEdit_Text>
   <CoreOptionsForm_ImageDiffTabPage_Text>圖片差異工具</CoreOptionsForm_ImageDiffTabPage_Text>
   <CoreOptionsForm_ImageDiffExecutablePathLabeledStringEdit_Text>執行檔路徑：</CoreOptionsForm_ImageDiffExecutablePathLabeledStringEdit_Text>
-  <CoreOptionsForm_ImageDiffExecutableArgumentsLabeledStringEdit_Text>執行檔參數（由"%1" "%2"指定）：</CoreOptionsForm_ImageDiffExecutableArgumentsLabeledStringEdit_Text>
+  <CoreOptionsForm_ImageDiffExecutableArgumentsLabeledStringEdit_Text>執行檔參數（由\"%1\" \"%2\"指定）：</CoreOptionsForm_ImageDiffExecutableArgumentsLabeledStringEdit_Text>
   <CorePathsForm_Text>路徑</CorePathsForm_Text>
   <CorePathsForm_SearchTabPage_Text>搜尋</CorePathsForm_SearchTabPage_Text>
   <CorePathsForm_IgnoreTabPage_Text>忽略</CorePathsForm_IgnoreTabPage_Text>
@@ -107,8 +107,8 @@
   <CorePathsForm_ChangeButton_Text>變更</CorePathsForm_ChangeButton_Text>
   <CorePathsForm_RemoveButton_Text>移除</CorePathsForm_RemoveButton_Text>
   <CorePathsForm_IgnoreFilenameFilter_Text>檔名篩選：</CorePathsForm_IgnoreFilenameFilter_Text>
-  <CorePathsForm_IgnoreFilenameFilter_ToolTip_Text>輸入正規表示式，符合的檔名會從搜尋中排除（不是只搜尋符合的檔案）。例如：.*_thumb\.jpg$ 會忽略檔名以「_thumb.jpg」結尾的圖片；留白表示不依檔名排除。</CorePathsForm_IgnoreFilenameFilter_ToolTip_Text>
-  <CorePathsForm_SearchCheckedListBox_ToolTip_Text>勾選方塊表示在此目錄的子目錄中搜尋。</CorePathsForm_SearchCheckedListBox_ToolTip_Text>
+  <CorePathsForm_IgnoreFilenameFilter_ToolTip_Text>輸入正規表示式，符合的檔名會從搜尋中排除（不是只搜尋符合的檔案）。例如：.*_thumb\\.jpg$ 會忽略檔名以「_thumb.jpg」結尾的圖片；留白表示不依檔名排除。</CorePathsForm_IgnoreFilenameFilter_ToolTip_Text>
+  <CorePathsForm_SearchCheckedListBox_ToolTip_Text>勾選方塊表示在此資料夾的子資料夾中搜尋。</CorePathsForm_SearchCheckedListBox_ToolTip_Text>
   <ProgressUtils_Completed>已完成 {0}%</ProgressUtils_Completed>
   <ProgressUtils_5HoursRemaining>剩餘 {0} 小時</ProgressUtils_5HoursRemaining>
   <ProgressUtils_2HoursRemaining>剩餘 {0} 小時</ProgressUtils_2HoursRemaining>
@@ -235,7 +235,7 @@
   <MainMenu_Search_PathsMenuItem_Text>路徑</MainMenu_Search_PathsMenuItem_Text>
   <MainMenu_Search_OptionsMenuItem_Text>選項</MainMenu_Search_OptionsMenuItem_Text>
   <MainMenu_Search_OnePathMenuItem_Text>單一搜尋路徑</MainMenu_Search_OnePathMenuItem_Text>
-  <MainMenu_Search_UseImageDataBaseMenuItem_Text>使用圖片資料庫</MainMenu_Search_UseImageDataBaseMenuItem_Text>
+  <MainMenu_Search_UseImageDataBaseMenuItem_Text>使用圖片快取</MainMenu_Search_UseImageDataBaseMenuItem_Text>
   <MainMenu_Search_CheckResultsAtLoadingMenuItem_Text>載入時檢查結果有效性</MainMenu_Search_CheckResultsAtLoadingMenuItem_Text>
   <MainMenu_Search_CheckMistakesAtLoadingMenuItem_Text>載入時檢查誤判資料庫</MainMenu_Search_CheckMistakesAtLoadingMenuItem_Text>
   <MainMenu_Search_UseImageDataBaseMenuItem_ToolTip_Text>將圖片分析資料存入本機快取，供後續搜尋重複使用。此快取與上次搜尋結果（.adr）分開保存。</MainMenu_Search_UseImageDataBaseMenuItem_ToolTip_Text>
@@ -255,7 +255,7 @@
   <ViewModeMenuItem_GroupedThumbnailsMenuItem_Text>群組縮圖</ViewModeMenuItem_GroupedThumbnailsMenuItem_Text>
   <ImagePreviewContextMenu_ZoomPreview_Text>懸浮放大預覽</ImagePreviewContextMenu_ZoomPreview_Text>
   <ImagePreviewContextMenu_CopyPathItem_Text>複製路徑</ImagePreviewContextMenu_CopyPathItem_Text>
-  <ImagePreviewContextMenu_CopyFileNameItem_Text>複製圖片名稱</ImagePreviewContextMenu_CopyFileNameItem_Text>
+  <ImagePreviewContextMenu_CopyFileNameItem_Text>複製檔名</ImagePreviewContextMenu_CopyFileNameItem_Text>
   <ImagePreviewContextMenu_OpenImageItem_Text>開啟圖片</ImagePreviewContextMenu_OpenImageItem_Text>
   <ImagePreviewContextMenu_OpenFolderItem_Text>開啟所在資料夾</ImagePreviewContextMenu_OpenFolderItem_Text>
   <ImagePreviewContextMenu_AddToIgnore_Text>新增至忽略清單</ImagePreviewContextMenu_AddToIgnore_Text>
@@ -284,7 +284,7 @@
   <CoreOptionsForm_SkipHardlinksCheckBox_ToolTip_Text>略過不同路徑但實際共用同一份檔案資料的硬連結。硬連結不是捷徑；這項設定不會略過一般捷徑或一般重複檔案。</CoreOptionsForm_SkipHardlinksCheckBox_ToolTip_Text>
   <CoreOptionsForm_CompareSameFileNameCheckBox_Text>僅比對完整檔名相同的圖片（包含副檔名）</CoreOptionsForm_CompareSameFileNameCheckBox_Text>
   <CoreOptionsForm_ImageDiff2ExecutablePathLabeledStringEdit_Text>第二個工具的執行檔路徑：</CoreOptionsForm_ImageDiff2ExecutablePathLabeledStringEdit_Text>
-  <CoreOptionsForm_ImageDiff2ExecutableArgumentsLabeledStringEdit_Text>第二個工具的執行參數（以 "%1"、"%2" 代入兩張圖片的路徑）：</CoreOptionsForm_ImageDiff2ExecutableArgumentsLabeledStringEdit_Text>
+  <CoreOptionsForm_ImageDiff2ExecutableArgumentsLabeledStringEdit_Text>第二個工具的執行參數（以 \"%1\"、\"%2\" 代入兩張圖片的路徑）：</CoreOptionsForm_ImageDiff2ExecutableArgumentsLabeledStringEdit_Text>
   <ResultsPreviewDuplPair_ExternDiffImages2Button_ToolTip_Text>使用第二個外部圖片差異工具檢視圖片差異</ResultsPreviewDuplPair_ExternDiffImages2Button_ToolTip_Text>
   <ResultRowSetter_Difference_HardLink_ToolTip_Text>硬連結：不同路徑實際指向同一份檔案資料；不是一般捷徑。</ResultRowSetter_Difference_HardLink_ToolTip_Text>
   <ResultRowSetter_Difference_ByteIdentical_ToolTip_Text>檔案內容完全相同</ResultRowSetter_Difference_ByteIdentical_ToolTip_Text>
@@ -298,10 +298,10 @@
   <CoreOptionsForm_AlgorithmComparingLabeledComboBox_SSIM>SSIM（結構相似度）</CoreOptionsForm_AlgorithmComparingLabeledComboBox_SSIM>
   <CoreOptionsForm_AlgorithmComparingLabeledComboBox_BlockSSIM>區塊 SSIM（Block SSIM）</CoreOptionsForm_AlgorithmComparingLabeledComboBox_BlockSSIM>
   <CoreOptionsForm_AlgorithmComparingLabeledComboBox_Hybrid>混合 SSIM + 局部色彩（Hybrid）</CoreOptionsForm_AlgorithmComparingLabeledComboBox_Hybrid>
-  <CoreOptionsForm_AlgorithmComparingSquaredSumDescription>均方差（MSD）&#xA;以縮小後的灰階影像計算像素平均平方差；搜尋時會依圖片數量與閾值選擇 0D、1D 或 3D 候選分組方式，適合大量圖片的快速初步篩選。它主要比較亮度，不直接比較 RGB 色彩；只有頭髮、服裝、眼睛或膚色改變、但灰階亮度接近時，可能不夠敏感。&#xA;二次元圖片範例：同一張插圖以不同 JPEG 品質儲存、略微縮放時，可先用此法快速找候選；若要找局部上色或水印變更，改用局部色彩或 Hybrid。&#xA;建議：先用預設差異閾值 5；候選太少可逐步提高，誤判太多則降低。</CoreOptionsForm_AlgorithmComparingSquaredSumDescription>
-  <CoreOptionsForm_AlgorithmComparingSSIMDescription>SSIM（結構相似度）&#xA;以縮小後的灰階影像計算整體亮度、對比與結構資訊，綜合平均值、變異數及共變異數估算相似程度。支援位移補償，適合整體構圖相同、但壓縮、尺寸或輕微亮度有差異的圖片。整張圖片的分數可能稀釋小面積修改，因此不適合單獨用來找很小的文字、水印或局部上色。&#xA;二次元圖片範例：同一張角色立繪經過 JPEG 壓縮、輕微縮放或整體亮度調整，通常可先用 SSIM 找出相近版本。&#xA;建議：預設差異閾值 20；若想抓出細微局部變更，改用 Block SSIM 或 Hybrid。</CoreOptionsForm_AlgorithmComparingSSIMDescription>
-  <CoreOptionsForm_AlgorithmComparingLocalColorDescription>局部色彩差異&#xA;將縮小後的彩色影像分區塊計算 RGB 平方差，並以差異最大的區塊作為判斷依據。對局部顏色變更敏感，例如只改變頭髮、服裝、眼睛、膚色或背景色；不支援位移補償，圖片稍微錯位也可能提高差異。&#xA;二次元圖片範例：同一張角色圖只有髮色、瞳色或服裝配色不同時，可用此演算法找出色彩差異。&#xA;建議：預設差異閾值 4；若顏色改動漏掉，可逐步提高；若錯位或壓縮造成太多結果，降低閾值或改用支援位移補償的演算法。</CoreOptionsForm_AlgorithmComparingLocalColorDescription>
-  <CoreOptionsForm_AlgorithmComparingBlockSSIMDescription>區塊 SSIM（4 × 4 區域結構相似度）&#xA;將縮小後的灰階影像分成 16 個區域，各自計算 SSIM，再以 80% 區域加權平均差異及 20% 最大區域差異組合分數，降低小範圍結構變更被整張圖片平均值掩蓋的機會。支援位移補償。&#xA;二次元圖片範例：同一張插圖只有台詞、簽名、Logo、水印或一小塊背景被修改，適合用 Block SSIM 優先檢查局部結構差異。&#xA;建議：預設差異閾值 20；比對結果太少再逐步提高。</CoreOptionsForm_AlgorithmComparingBlockSSIMDescription>
-  <CoreOptionsForm_AlgorithmComparingHybridDescription>混合 SSIM + 局部色彩（Hybrid）&#xA;必須同時通過整張灰階 SSIM 與局部 RGB 區塊色彩比較，並以兩者較大的差異值作為最終結果。兼顧整體結構與局部色彩變化，條件較嚴格；不支援位移補償。&#xA;二次元圖片範例：希望同時找出構圖相近、但局部衣服顏色、眼睛顏色、背景色或小型彩色裝飾不同的版本，可使用 Hybrid。&#xA;建議：預設差異閾值 5；先以預設值搜尋，再依誤判或漏判情況微調。</CoreOptionsForm_AlgorithmComparingHybridDescription>
-  <CoreOptionsForm_AlgorithmComparingThresholdDescription>差異閾值只在同一種演算法內比較，不同演算法的數值不能直接互換。切換演算法時會套用該演算法自己的範圍與預設值：均方差預設 5（範圍上限 15）；SSIM 預設 20；局部色彩預設 4；區塊 SSIM 預設 20；Hybrid 預設 5（後四者範圍上限 50）。通常閾值越高越寬鬆、納入越多候選；越低越嚴格。建議先使用預設值，再依結果逐步調整。</CoreOptionsForm_AlgorithmComparingThresholdDescription>
+  <CoreOptionsForm_AlgorithmComparingSquaredSumDescription>均方差（MSD）&#xA;以縮小後的灰階影像計算像素平均平方差；搜尋時會依圖片數量與門檻選擇 0D、1D 或 3D 候選分組方式，適合大量圖片的快速初步篩選。它主要比較亮度，不直接比較 RGB 色彩；只有頭髮、服裝、眼睛或膚色改變、但灰階亮度接近時，可能不夠敏感。&#xA;二次元圖片範例：同一張插圖以不同 JPEG 品質儲存、略微縮放時，可先用此法快速找候選；若要找局部上色或水印變更，改用局部色彩或 Hybrid。&#xA;建議：先用預設差異門檻 5；候選太少可逐步提高，誤判太多則降低。</CoreOptionsForm_AlgorithmComparingSquaredSumDescription>
+  <CoreOptionsForm_AlgorithmComparingSSIMDescription>SSIM（結構相似度）&#xA;以縮小後的灰階影像計算整體亮度、對比與結構資訊，綜合平均值、變異數及共變異數估算相似程度。支援位移補償，適合整體構圖相同、但壓縮、尺寸或輕微亮度有差異的圖片。整張圖片的分數可能稀釋小面積修改，因此不適合單獨用來找很小的文字、水印或局部上色。&#xA;二次元圖片範例：同一張角色立繪經過 JPEG 壓縮、輕微縮放或整體亮度調整，通常可先用 SSIM 找出相近版本。&#xA;建議：預設差異門檻 20；若想抓出細微局部變更，改用 Block SSIM 或 Hybrid。</CoreOptionsForm_AlgorithmComparingSSIMDescription>
+  <CoreOptionsForm_AlgorithmComparingLocalColorDescription>局部色彩差異&#xA;將縮小後的彩色影像分區塊計算 RGB 平方差，並以差異最大的區塊作為判斷依據。對局部顏色變更敏感，例如只改變頭髮、服裝、眼睛、膚色或背景色；不支援位移補償，圖片稍微錯位也可能提高差異。&#xA;二次元圖片範例：同一張角色圖只有髮色、瞳色或服裝配色不同時，可用此演算法找出色彩差異。&#xA;建議：預設差異門檻 4；若顏色改動漏掉，可逐步提高；若錯位或壓縮造成太多結果，降低門檻或改用支援位移補償的演算法。</CoreOptionsForm_AlgorithmComparingLocalColorDescription>
+  <CoreOptionsForm_AlgorithmComparingBlockSSIMDescription>區塊 SSIM（4 × 4 區域結構相似度）&#xA;將縮小後的灰階影像分成 16 個區域，各自計算 SSIM，再以 80% 區域加權平均差異及 20% 最大區域差異組合分數，降低小範圍結構變更被整張圖片平均值掩蓋的機會。支援位移補償。&#xA;二次元圖片範例：同一張插圖只有台詞、簽名、Logo、水印或一小塊背景被修改，適合用 Block SSIM 優先檢查局部結構差異。&#xA;建議：預設差異門檻 20；比對結果太少再逐步提高。</CoreOptionsForm_AlgorithmComparingBlockSSIMDescription>
+  <CoreOptionsForm_AlgorithmComparingHybridDescription>混合 SSIM + 局部色彩（Hybrid）&#xA;必須同時通過整張灰階 SSIM 與局部 RGB 區塊色彩比較，並以兩者較大的差異值作為最終結果。兼顧整體結構與局部色彩變化，條件較嚴格；不支援位移補償。&#xA;二次元圖片範例：希望同時找出構圖相近、但局部衣服顏色、眼睛顏色、背景色或小型彩色裝飾不同的版本，可使用 Hybrid。&#xA;建議：預設差異門檻 5；先以預設值搜尋，再依誤判或漏判情況微調。</CoreOptionsForm_AlgorithmComparingHybridDescription>
+  <CoreOptionsForm_AlgorithmComparingThresholdDescription>差異門檻只在同一種演算法內比較，不同演算法的數值不能直接互換。切換演算法時會套用該演算法自己的範圍與預設值：均方差預設 5（範圍上限 15）；SSIM 預設 20；局部色彩預設 4；區塊 SSIM 預設 20；Hybrid 預設 5（後四者範圍上限 50）。通常門檻越高越寬鬆、納入越多候選；越低越嚴格。建議先使用預設值，再依結果逐步調整。&#xA;Alpha 處理：具有 Alpha 通道的圖片會將透明度差異納入比對；完全透明像素中不可見的 RGB 顏色不會額外造成差異。</CoreOptionsForm_AlgorithmComparingThresholdDescription>
 </Strings>

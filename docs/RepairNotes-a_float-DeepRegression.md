@@ -85,12 +85,12 @@
 
 檢查原始碼契約：
 
-- 快取 `FILE_VERSION` 維持為 8。
-- 版本 8 讀取時載入 Alpha thumbnail。
-- 版本 7 及更舊資料要求重新解碼。
+- 快取 `FILE_VERSION` 維持為 9。
+- 版本 9 讀取時載入 Alpha thumbnail。
+- 版本 8 及更舊資料要求重新解碼。
 - 新快取資料依序寫入 color thumbnail 與 Alpha thumbnail。
 
-**範圍界線：**這是原始碼契約檢查，不是直接載入真實二進位 v7 快取檔的相容性測試，也不能代替實際快取檔 round-trip 測試。
+**範圍界線：**這是原始碼契約檢查，不是直接載入真實二進位 v8 快取檔的相容性測試，也不能代替實際快取檔 round-trip 測試。
 
 ### 2.6 WinForms UI Layout Contracts
 

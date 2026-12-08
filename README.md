@@ -53,7 +53,11 @@ AntiDupl 依圖片內容比對，不要求兩張圖片的檔名相同。例如 `
 
 ### 內建差異標記
 
-在 `Options > Highlight` 設定差異標記。啟用後，AntiDupl 會將圖片分割成區塊，並在差異區域繪製標記框。可調整差異門檻、區塊數量與標記筆畫粗細。完全相同的圖片會略過額外的區塊差異計算；此功能只影響預覽區標記，不會改變搜尋結果或圖片比較門檻。
+在 `Options > Highlight` 設定差異標記。啟用後，AntiDupl 會將圖片分割成網格區塊，並將相鄰的差異區塊合併成差異區域，再繪製標記框。可調整差異門檻、X／Y 軸區塊數量、差異區域數量上限與標記框線粗細。相關數量上限以合併後的差異區域計算，不是原始網格區塊數量。完全相同的圖片會略過額外的區塊差異計算；此功能只影響預覽區標記，不會改變搜尋結果或圖片比較門檻。
+
+### Alpha 與透明像素
+
+對解碼器提供 Alpha 通道的圖片，圖片透明度差異也會納入比對。完全透明像素中不可見的 RGB 顏色不會額外造成差異；透明圖片產生色彩縮圖時，會先以白色背景合成，避免透明區域底下的隱藏顏色干擾比對。
 
 ### 外部圖片差異工具
 
@@ -153,7 +157,7 @@ WPF、Deep 與 ONNX 原始碼仍保留在儲存庫中，但 `a_float` 的新版�
 - **Runtime Safety**：檢查搜尋取消、完整搜尋、無效圖片處理、Private Bytes 變化及 engine／DLL 關閉後的測試資料清理。
 - **Candidate Bucket Properties**：檢查 SSIM、LocalColor、Hybrid 候選桶必要條件、條件不適用時的完整掃描回退，以及旋轉／鏡像索引不變性與 Alpha 位移縮放。這是數學／性質測試，不是完整掃描與快速掃描的端到端結果差分測試。
 - **Large-image Memory Stress**：以實際 DLL 搜尋兩張 3072×3072 BMP，確認收集及配對結果，並檢查 Private Bytes 成長不超過 512 MiB。這是 CI 測試門檻，不是所有圖片格式與硬體環境的絕對記憶體保證。
-- **Cache Format Contract**：檢查快取版本 8、Alpha 縮圖讀寫順序，以及 v7 以前快取必須重新解碼的原始碼契約；不是二進位舊版快取檔的實際遷移測試。
+- **Cache Format Contract**：檢查快取版本 9、Alpha 縮圖讀寫順序，以及 v8 以前快取必須重新解碼的原始碼契約；不是二進位舊版快取檔的實際遷移測試。
 - **WinForms UI Layout Contracts**：檢查主工具列五種演算法選項、設定頁籤說明換行、狀態列自動尺寸／overflow、長路徑水平捲軸與其他視窗捲動契約。這是原始碼版面契約檢查，不等於多 DPI／解析度的實際畫面截圖驗證。
 
 六項測試結果分別產生 log，並統一上傳為 `AntiDupl-Native-Regression-Logs` Artifact，保留 14 天。此流程只使用 WinForms 建置產物與 Native DLL，不會建置 WPF、Deep 或 ONNX。完整測試內容及限制見 `docs/RepairNotes-a_float-DeepRegression.md`。
