@@ -358,6 +358,13 @@ namespace ad
     static double CalculateAlphaDifference(TImageDataPtr pFirst, TImageDataPtr pSecond,
         TOptions *options, int shiftX, int shiftY)
     {
+        // Opaque pairs have no alpha-shape difference to measure. This guard
+        // avoids scanning all 64x64 alpha samples for the overwhelmingly common
+        // opaque-image case, while retaining the full metric when either image
+        // contains meaningful transparency.
+        if (!pFirst->data->hasTransparency && !pSecond->data->hasTransparency)
+            return 0.0;
+
         const size_t n = COLOR_IMAGE_SIZE;
         const size_t block = COLOR_BLOCK_SIZE;
         const size_t blockCount = n / block;

@@ -106,6 +106,7 @@ namespace ad
             memcpy(data->fast, imageData.data->fast, data->full);
             memcpy(data->color, imageData.data->color, COLOR_DATA_SIZE);
             memcpy(data->alpha, imageData.data->alpha, COLOR_ALPHA_DATA_SIZE);
+            data->hasTransparency = imageData.data->hasTransparency;
             data->filled = imageData.data->filled;
             data->average = imageData.data->average;
             data->varianceSquare = imageData.data->varianceSquare;

@@ -278,7 +278,98 @@ namespace ad
         }
     }
 
-    static void FillColor(const TView & view, TUInt8 * color)
+    // Composite each source pixel over white before reducing it. This avoids
+    // allowing RGB values hidden under fully transparent pixels to affect the
+    // colour thumbnail. Work is bounded to the 64x64 output; no full-size
+    // intermediate bitmap is allocated.
+    static void FillColorAlphaToWhite(const TView & view, TUInt8 * color, bool hasTransparency)
+    {
+        const size_t n = COLOR_IMAGE_SIZE;
+        const bool rgba = view.format == TView::Rgba32;
+        const size_t blueIndex = rgba ? 2 : 0;
+        const size_t greenIndex = 1;
+        const size_t redIndex = rgba ? 0 : 2;
+
+        if (view.width < n || view.height < n)
+        {
+            for (size_t oy = 0; oy < n; ++oy)
+            {
+                const double fy = (oy + 0.5) * double(view.height) / n - 0.5;
+                const int y0i = static_cast<int>(std::floor(fy));
+                const int y1i = y0i + 1;
+                const double wy = fy - y0i;
+                const size_t y0 = static_cast<size_t>(std::max(0, std::min(int(view.height) - 1, y0i)));
+                const size_t y1 = static_cast<size_t>(std::max(0, std::min(int(view.height) - 1, y1i)));
+                for (size_t ox = 0; ox < n; ++ox)
+                {
+                    const double fx = (ox + 0.5) * double(view.width) / n - 0.5;
+                    const int x0i = static_cast<int>(std::floor(fx));
+                    const int x1i = x0i + 1;
+                    const double wx = fx - x0i;
+                    const size_t x0 = static_cast<size_t>(std::max(0, std::min(int(view.width) - 1, x0i)));
+                    const size_t x1 = static_cast<size_t>(std::max(0, std::min(int(view.width) - 1, x1i)));
+                    const size_t sourceIndices[4] = { y0 * view.stride + x0 * 4, y0 * view.stride + x1 * 4,
+                        y1 * view.stride + x0 * 4, y1 * view.stride + x1 * 4 };
+                    const double weights[4] = { (1.0 - wx) * (1.0 - wy), wx * (1.0 - wy),
+                        (1.0 - wx) * wy, wx * wy };
+                    double sums[3] = { 0.0, 0.0, 0.0 };
+                    for (size_t k = 0; k < 4; ++k)
+                    {
+                        const TUInt8 *p = view.data + sourceIndices[k];
+                        const unsigned int a = hasTransparency ? p[3] : 255u;
+                        sums[0] += ((static_cast<unsigned int>(p[blueIndex]) * a + 255u * (255u - a) + 127u) / 255u) * weights[k];
+                        sums[1] += ((static_cast<unsigned int>(p[greenIndex]) * a + 255u * (255u - a) + 127u) / 255u) * weights[k];
+                        sums[2] += ((static_cast<unsigned int>(p[redIndex]) * a + 255u * (255u - a) + 127u) / 255u) * weights[k];
+                    }
+                    const size_t out = (oy * n + ox) * 3;
+                    for (size_t c = 0; c < 3; ++c)
+                        color[out + c] = TUInt8(std::max(0.0, std::min(255.0, sums[c] + 0.5)));
+                }
+            }
+            return;
+        }
+
+        const double scaleX = double(view.width) / n;
+        const double scaleY = double(view.height) / n;
+        for (size_t oy = 0; oy < n; ++oy)
+        {
+            const double sy0 = oy * scaleY;
+            const double sy1 = (oy + 1) * scaleY;
+            const size_t y0 = static_cast<size_t>(std::floor(sy0));
+            const size_t y1 = (std::min)(view.height, static_cast<size_t>(std::ceil(sy1)));
+            for (size_t ox = 0; ox < n; ++ox)
+            {
+                const double sx0 = ox * scaleX;
+                const double sx1 = (ox + 1) * scaleX;
+                const size_t x0 = static_cast<size_t>(std::floor(sx0));
+                const size_t x1 = (std::min)(view.width, static_cast<size_t>(std::ceil(sx1)));
+                double sums[3] = { 0.0, 0.0, 0.0 };
+                double totalWeight = 0.0;
+                for (size_t y = y0; y < y1; ++y)
+                {
+                    const double wy = (std::min)(sy1, double(y + 1)) - (std::max)(sy0, double(y));
+                    const TUInt8 *row = view.data + y * view.stride;
+                    for (size_t x = x0; x < x1; ++x)
+                    {
+                        const double wx = (std::min)(sx1, double(x + 1)) - (std::max)(sx0, double(x));
+                        const double weight = wx * wy;
+                        const TUInt8 *p = row + x * 4;
+                        const unsigned int a = hasTransparency ? p[3] : 255u;
+                        sums[0] += ((static_cast<unsigned int>(p[blueIndex]) * a + 255u * (255u - a) + 127u) / 255u) * weight;
+                        sums[1] += ((static_cast<unsigned int>(p[greenIndex]) * a + 255u * (255u - a) + 127u) / 255u) * weight;
+                        sums[2] += ((static_cast<unsigned int>(p[redIndex]) * a + 255u * (255u - a) + 127u) / 255u) * weight;
+                        totalWeight += weight;
+                    }
+                }
+                const size_t out = (oy * n + ox) * 3;
+                for (size_t c = 0; c < 3; ++c)
+                    color[out + c] = totalWeight > 0.0 ?
+                        TUInt8(std::min(255.0, sums[c] / totalWeight + 0.5)) : 255;
+            }
+        }
+    }
+
+    static void FillColor(const TView & view, TUInt8 * color, bool hasTransparency)
     {
         const size_t n = COLOR_IMAGE_SIZE;
         if (view.format != TView::Bgra32 && view.format != TView::Rgba32 && view.format != TView::Rgb24 &&
@@ -287,16 +378,15 @@ namespace ad
             memset(color, 0, COLOR_DATA_SIZE);
             return;
         }
+        if (view.format == TView::Bgra32 || view.format == TView::Rgba32)
+        {
+            FillColorAlphaToWhite(view, color, hasTransparency);
+            return;
+        }
         TView thumb(n, n, view.format, NULL);
         AreaResize(view, thumb);
         switch (view.format)
         {
-        case TView::Bgra32:
-            SimdBgraToBgr(thumb.data, n, n, thumb.stride, color, n*3);
-            break;
-        case TView::Rgba32:
-            SimdBgraToRgb(thumb.data, n, n, thumb.stride, color, n*3);
-            break;
         case TView::Rgb24:
             SimdBgrToRgb(thumb.data, n, n, thumb.stride, color, n*3);
             break;
@@ -312,17 +402,20 @@ namespace ad
 
     // Downsample alpha directly into the 64x64 plane. This deliberately avoids
     // allocating another full-resolution image-sized buffer. Non-alpha formats
-    // are represented as fully opaque.
-    static void FillAlpha(const TView & view, TUInt8 * alpha)
+    // are represented as fully opaque. Transparency detection is collected
+    // during this pass, so no second full-resolution alpha scan is needed.
+    static bool FillAlpha(const TView & view, TUInt8 * alpha)
     {
         const size_t n = COLOR_IMAGE_SIZE;
         const bool hasAlpha = view.format == TView::Bgra32 || view.format == TView::Rgba32;
         if (!hasAlpha)
         {
             memset(alpha, 0xFF, COLOR_ALPHA_DATA_SIZE);
-            return;
+            return false;
         }
 
+        TUInt8 minimumAlpha = 255;
+        TUInt8 maximumAlpha = 0;
         const double scaleX = double(view.width) / n;
         const double scaleY = double(view.height) / n;
         for (size_t oy = 0; oy < n; ++oy)
@@ -347,12 +440,37 @@ namespace ad
                     {
                         const double wx = (std::min)(sx1, double(x + 1)) - (std::max)(sx0, double(x));
                         const double weight = wx * wy;
-                        sum += row[x * 4 + 3] * weight;
+                        const TUInt8 value = row[x * 4 + 3];
+                        minimumAlpha = (std::min)(minimumAlpha, value);
+                        maximumAlpha = (std::max)(maximumAlpha, value);
+                        sum += value * weight;
                         totalWeight += weight;
                     }
                 }
                 alpha[oy * n + ox] = totalWeight > 0.0 ?
                     TUInt8(std::min(255.0, sum / totalWeight + 0.5)) : 255;
+            }
+        }
+        // An all-zero fourth channel is common in 32-bit BMP data where alpha
+        // is unused. Treat it as opaque-compatible rather than as real alpha.
+        return minimumAlpha < 255 && maximumAlpha > 0;
+    }
+
+    // Grayscale conversion is linear in RGB. Compositing the gray value with
+    // the same alpha therefore produces the white-background luminance without
+    // an additional full-resolution RGB buffer.
+    static void CompositeGrayToWhite(const TView & source, TView & gray, bool hasTransparency)
+    {
+        if (!hasTransparency || (source.format != TView::Bgra32 && source.format != TView::Rgba32))
+            return;
+        for (size_t y = 0; y < source.height; ++y)
+        {
+            const TUInt8 *src = source.data + y * source.stride;
+            TUInt8 *dst = gray.data + y * gray.stride;
+            for (size_t x = 0; x < source.width; ++x)
+            {
+                const unsigned int a = src[x * 4 + 3];
+                dst[x] = TUInt8((static_cast<unsigned int>(dst[x]) * a + 255u * (255u - a) + 127u) / 255u);
             }
         }
     }
@@ -466,6 +584,9 @@ namespace ad
         pImageData->width = static_cast<TUInt32>(sourceView->width);
         pImageData->type = static_cast<TImageType>(image->Format());
 
+        TPixelData& data = *pImageData->data;
+        data.hasTransparency = FillAlpha(*sourceView, data.alpha);
+
         TView gray(sourceView->width, sourceView->height, TView::Gray8, NULL);
         if (gray.data == NULL || gray.stride == 0)
         {
@@ -483,6 +604,7 @@ namespace ad
         else
             Simd::BgraToGray(*sourceView, gray);
 
+        CompositeGrayToWhite(*sourceView, gray, data.hasTransparency);
         pImageData->blockiness = GetBlockiness(gray);
         TBlurringDetector blurringDetector;
         pImageData->blurring = blurringDetector.Detect(gray);
@@ -492,12 +614,10 @@ namespace ad
         for (size_t i = 1; i < m_pGrayBuffers.size(); ++i)
             Simd::ReduceGray2x2(*m_pGrayBuffers[i - 1], *m_pGrayBuffers[i]);
 
-        TPixelData& data = *pImageData->data;
         TView reducedView(data.side, data.side, data.side, TView::Gray8, data.main);
         ReduceGray2x2(*m_pGrayBuffers.back(), reducedView);
         data.pixelHash = GetPixelHash(*sourceView);
-        FillColor(*sourceView, data.color);
-        FillAlpha(*sourceView, data.alpha);
+        FillColor(*sourceView, data.color, data.hasTransparency);
         data.filled = true;
     }
 

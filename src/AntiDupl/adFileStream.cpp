@@ -176,6 +176,10 @@ namespace ad
             Load(pixelData.color, COLOR_DATA_SIZE);
         if (m_version > 7)
             Load(pixelData.alpha, COLOR_ALPHA_DATA_SIZE);
+        if (m_version > 8)
+            Load(pixelData.hasTransparency);
+        else
+            pixelData.hasTransparency = false;
     }
 
     void TInputFileStream::Load(TImageData & imageData) const
@@ -185,6 +189,7 @@ namespace ad
         Load(imageData.crc32c);
         Load(imageData.data->filled);
         imageData.data->pixelHash = 0;
+        imageData.data->hasTransparency = false;
         if (imageData.data->filled)
             Load(*imageData.data);
 
@@ -194,10 +199,11 @@ namespace ad
             imageData.blockiness = -1;
             imageData.blurring = -1;
         }
-        else if (m_version < 8)
+        else if (m_version < 9)
         {
-            // Version 7 and earlier do not contain the alpha thumbnail.
-            // Re-decode before a cached image can be used for comparisons.
+            // Versions before 9 have no persisted transparency-presence flag,
+            // and their thumbnails may contain uncomposited hidden RGB values.
+            // Re-decode before using them for image comparisons.
             imageData.data->filled = false;
         }
     }
@@ -323,6 +329,7 @@ namespace ad
         Save(pixelData.pixelHash);
         Save(pixelData.color, COLOR_DATA_SIZE);
         Save(pixelData.alpha, COLOR_ALPHA_DATA_SIZE);
+        Save(pixelData.hasTransparency);
     }
 
     void TOutputFileStream::Save(const TImageData & imageData) const

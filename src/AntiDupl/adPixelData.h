@@ -36,8 +36,9 @@ namespace ad
         const size_t full;
         TUInt8* const fast;
         TUInt8* const main;
-        TUInt8* const color; // 64x64 BGR thumbnail.
+        TUInt8* const color; // 64x64 BGR thumbnail composited over white.
         TUInt8* const alpha; // 64x64 area-averaged alpha thumbnail.
+        bool hasTransparency; // True only when decoded alpha contains transparency.
         bool filled;
         float average;
         float varianceSquare;

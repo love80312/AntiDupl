@@ -113,7 +113,9 @@ namespace ad
     // Version 7: area-averaged grayscale and RGB thumbnail.
     // Version 8: persist the area-averaged alpha thumbnail; old records
     // are decoded again so alpha is never silently treated as opaque.
-    const TUInt32 FILE_VERSION = 8;
+    // Version 9: persist whether the decoded source has meaningful transparency;
+    //            comparison thumbnails are composited over white before caching.
+    const TUInt32 FILE_VERSION = 9;
     const size_t SIZE_CHECK_LIMIT = 2147483646;
 
     const size_t BLOCKINESS_SIZE = 8;
