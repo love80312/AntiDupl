@@ -878,7 +878,12 @@ namespace ad
             if(!PassControls(pFirst, pSecond))
                 return false;
             const int side = int(pFirst->data->side);
-            double difference = CalculateBlockSsimDifference(pFirst, pSecond, 0, 0, side, side);
+            const int frame = m_pOptions->GetIgnoreWidthFrame();
+            if (frame > 0 && size_t(frame) * 2 >= size_t(side))
+                return false;
+            const int innerSide = frame > 0 ? side - frame * 2 : side;
+            double difference = CalculateBlockSsimDifference(
+                pFirst, pSecond, frame, frame, innerSide, innerSide);
             difference = PixelDifference(pFirst, pSecond, difference);
             if(difference > m_pOptions->compare.thresholdDifference)
                 return false;
