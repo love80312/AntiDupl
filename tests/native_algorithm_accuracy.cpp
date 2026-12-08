@@ -679,7 +679,7 @@ namespace
         std::vector<std::uint8_t> dds;
         dds.reserve(128u + static_cast<std::size_t>(blockCount) * 8u);
         const std::uint32_t linearSize = blockCount * 8u;
-        AppendDdsHeader(dds, width, height, 0x80007u, linearSize, 0x4u,
+        AppendDdsHeader(dds, width, height, 0x81007u, linearSize, 0x4u,
             0x31545844u, 0u, 0u, 0u, 0u, 0u);
 
         for (std::uint32_t by = 0; by < height; by += 4u)
@@ -720,7 +720,7 @@ namespace
         std::vector<std::uint8_t> dds;
         dds.reserve(128u + static_cast<std::size_t>(blockCount) * 16u);
         const std::uint32_t linearSize = blockCount * 16u;
-        AppendDdsHeader(dds, width, height, 0x80007u, linearSize, 0x4u,
+        AppendDdsHeader(dds, width, height, 0x81007u, linearSize, 0x4u,
             0x33545844u, 0u, 0u, 0u, 0u, 0u);
 
         for (std::uint32_t by = 0; by < height; by += 4u)
@@ -763,7 +763,7 @@ namespace
         std::vector<std::uint8_t> dds;
         dds.reserve(128u + static_cast<std::size_t>(blockCount) * 16u);
         const std::uint32_t linearSize = blockCount * 16u;
-        AppendDdsHeader(dds, width, height, 0x80007u, linearSize, 0x4u,
+        AppendDdsHeader(dds, width, height, 0x81007u, linearSize, 0x4u,
             0x35545844u, 0u, 0u, 0u, 0u, 0u);
 
         for (std::uint32_t by = 0; by < height; by += 4u)
