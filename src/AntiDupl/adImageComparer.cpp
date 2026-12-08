@@ -577,24 +577,68 @@ namespace ad
             return false;
 
         const size_t side = pFirst->data->side;
-        uint64_t correlationSum = 0;
-        SimdCorrelationSum(pFirst->data->main, side, pSecond->data->main, side, side, side, &correlationSum);
-
         double difference;
-        if(correlationSum == pFirst->data->sumSquare && correlationSum == pSecond->data->sumSquare)
-            difference = 0;
+        const int frame = m_pOptions->GetIgnoreWidthFrame();
+        if (frame <= 0)
+        {
+            // Preserve the existing whole-image SSIM calculation exactly when
+            // no frame is excluded.
+            uint64_t correlationSum = 0;
+            SimdCorrelationSum(pFirst->data->main, side, pSecond->data->main,
+                side, side, side, &correlationSum);
+
+            if(correlationSum == pFirst->data->sumSquare && correlationSum == pSecond->data->sumSquare)
+                difference = 0;
+            else
+            {
+                const double n = double(pFirst->data->size);
+                const double average1 = double(pFirst->data->sum) / n;
+                const double average2 = double(pSecond->data->sum) / n;
+                const double variance1 = double(pFirst->data->sumSquare) / n - average1 * average1;
+                const double variance2 = double(pSecond->data->sumSquare) / n - average2 * average2;
+                const double covariance = double(correlationSum) / n - average1 * average2;
+                const double ssim = (2 * average1 * average2 + C1) * (2 * covariance + C2) /
+                    ((average1 * average1 + average2 * average2 + C1) * (variance1 + variance2 + C2));
+                difference = 100 * (1 - ssim);
+                if(difference < 0)
+                    difference = 0;
+            }
+        }
         else
         {
-            const double n = double(pFirst->data->size);
-            const double average1 = double(pFirst->data->sum) / n;
-            const double average2 = double(pSecond->data->sum) / n;
-            const double variance1 = double(pFirst->data->sumSquare) / n - average1 * average1;
-            const double variance2 = double(pSecond->data->sumSquare) / n - average2 * average2;
+            // Ignore-frame mode must exclude the same border from the SSIM
+            // statistics as the other pixel comparers. This is especially
+            // important for alpha-composited thumbnails: transparent pixels
+            // that become white in the excluded border must not change SSIM.
+            if (size_t(frame) * 2 >= side)
+                return false;
+
+            const size_t begin = static_cast<size_t>(frame);
+            const size_t innerSide = side - begin * 2;
+            uint64_t sum1 = 0, sum2 = 0, squareSum1 = 0, squareSum2 = 0;
+            uint64_t correlationSum = 0, row = 0;
+            for (size_t y = begin; y < side - begin; ++y)
+            {
+                const TUInt8 *row1 = pFirst->data->main + y * side + begin;
+                const TUInt8 *row2 = pSecond->data->main + y * side + begin;
+                SimdValueSum(row1, side, innerSide, 1, &row); sum1 += row;
+                SimdValueSum(row2, side, innerSide, 1, &row); sum2 += row;
+                SimdSquareSum(row1, side, innerSide, 1, &row); squareSum1 += row;
+                SimdSquareSum(row2, side, innerSide, 1, &row); squareSum2 += row;
+                SimdCorrelationSum(row1, side, row2, side, innerSide, 1, &row);
+                correlationSum += row;
+            }
+
+            const double n = double(innerSide) * double(innerSide);
+            const double average1 = double(sum1) / n;
+            const double average2 = double(sum2) / n;
+            const double variance1 = (std::max)(0.0, double(squareSum1) / n - average1 * average1);
+            const double variance2 = (std::max)(0.0, double(squareSum2) / n - average2 * average2);
             const double covariance = double(correlationSum) / n - average1 * average2;
             const double ssim = (2 * average1 * average2 + C1) * (2 * covariance + C2) /
                 ((average1 * average1 + average2 * average2 + C1) * (variance1 + variance2 + C2));
             difference = 100 * (1 - ssim);
-            if(difference < 0)
+            if (difference < 0)
                 difference = 0;
         }
         difference = PixelDifference(pFirst, pSecond, difference);
