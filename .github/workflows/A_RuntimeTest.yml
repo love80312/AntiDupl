@@ -300,7 +300,7 @@ jobs:
             throw "Large-image memory stress tests failed with exit code $testExitCode. See $logFile"
           }
 
-      - name: Verify cache v8 serialization and v7 migration contracts
+      - name: Verify cache v9 serialization and v8 migration contracts
         if: ${{ always() && !cancelled() }}
         shell: pwsh
         run: |
