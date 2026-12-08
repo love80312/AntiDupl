@@ -3,20 +3,20 @@
 *
 * Copyright (c) 2002-2018 Yermalayeu Ihar.
 *
-* Permission is hereby granted, free of charge, to any person obtaining a copy 
+* Permission is hereby granted, free of charge, to any person obtaining a copy
 * of this software and associated documentation files (the "Software"), to deal
 * in the Software without restriction, including without limitation the rights
-* to use, copy, modify, merge, publish, distribute, sublicense, and/or sell 
-* copies of the Software, and to permit persons to whom the Software is 
+* to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
+* copies of the Software, and to permit persons to whom the Software is
 * furnished to do so, subject to the following conditions:
 *
-* The above copyright notice and this permission notice shall be included in 
+* The above copyright notice and this permission notice shall be included in
 * all copies or substantial portions of the Software.
 *
-* THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR 
-* IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY, 
-* FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE 
-* AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER 
+* THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
+* IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
+* FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
+* AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
 * LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
 * OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 * SOFTWARE.
@@ -54,10 +54,19 @@ namespace AntiDupl.NET.WinForms
         private ToolStripButton m_optionsButton;
         private ToolStripComboBox m_thresholdDifferenceComboBox;
         private ToolStripComboBox m_algorithmComparingComboBox;
-        // The algorithm list's entries in order: its index is not the enum's
-        // value, which leaves a gap where Dinov2 is.
+
+        // The toolbar deliberately exposes every implemented native comparer.
+        // Dinov2 keeps its enum slot for compatibility but is not an option in
+        // this CPU-only branch.
         private static readonly AlgorithmComparing[] ALGORITHMS =
-            { AlgorithmComparing.SquaredSum, AlgorithmComparing.SSIM, AlgorithmComparing.LocalColor };
+        {
+            AlgorithmComparing.SquaredSum,
+            AlgorithmComparing.SSIM,
+            AlgorithmComparing.LocalColor,
+            AlgorithmComparing.BlockSSIM,
+            AlgorithmComparing.Hybrid
+        };
+
         // The algorithm the threshold list was filled for.
         private AlgorithmComparing m_thresholdAlgorithm;
         // Set while the lists are changed from code, whose selection events
@@ -122,13 +131,10 @@ namespace AntiDupl.NET.WinForms
 
             m_algorithmComparingComboBox = new ToolStripComboBox();
             m_algorithmComparingComboBox.AutoSize = false;
-            m_algorithmComparingComboBox.Size = new System.Drawing.Size(70, 20);
+            m_algorithmComparingComboBox.Size = new System.Drawing.Size(92, 20);
             m_algorithmComparingComboBox.DropDownStyle = ComboBoxStyle.DropDownList;
             m_algorithmComparingComboBox.FlatStyle = FlatStyle.Popup;
             m_algorithmComparingComboBox.SelectedIndexChanged += new EventHandler(OnAlgorithmComparingChanged);
-            m_algorithmComparingComboBox.Items.Add(Resources.Strings.Current.CoreOptionsForm_AlgorithmComparingLabeledComboBox_SquaredSum);
-            m_algorithmComparingComboBox.Items.Add("SSIM");
-            m_algorithmComparingComboBox.Items.Add(Resources.Strings.Current.CoreOptionsForm_AlgorithmComparingLabeledComboBox_LocalColor);
 
             m_undoButton = InitFactory.ToolButton.Create("UndoButton", null, m_mainMenu.UndoAction);
             m_redoButton = InitFactory.ToolButton.Create("RedoButton", null, m_mainMenu.RedoAction);
@@ -191,21 +197,48 @@ namespace AntiDupl.NET.WinForms
             RefreshAlgorithmItems(s);
         }
 
+        private static string AlgorithmDisplayName(Strings strings, AlgorithmComparing algorithm)
+        {
+            switch (algorithm)
+            {
+                case AlgorithmComparing.SquaredSum:
+                    return strings.CoreOptionsForm_AlgorithmComparingLabeledComboBox_SquaredSum;
+                case AlgorithmComparing.SSIM:
+                    return "SSIM";
+                case AlgorithmComparing.LocalColor:
+                    return strings.CoreOptionsForm_AlgorithmComparingLabeledComboBox_LocalColor;
+                case AlgorithmComparing.BlockSSIM:
+                    return strings.CoreOptionsForm_AlgorithmComparingLabeledComboBox_BlockSSIM;
+                case AlgorithmComparing.Hybrid:
+                    return strings.CoreOptionsForm_AlgorithmComparingLabeledComboBox_Hybrid;
+                default:
+                    return algorithm.ToString();
+            }
+        }
+
         /// <summary>
-        /// Rebuilds the localized algorithm names and sizes the visible and
-        /// drop-down portions to the widest translated item.
+        /// Rebuilds all implemented algorithm names and sizes the visible and
+        /// drop-down portions to the widest translated item. Selection is
+        /// restored by enum identity rather than a hard-coded list position.
         /// </summary>
         private void RefreshAlgorithmItems(Strings strings)
         {
-            int selectedIndex = m_algorithmComparingComboBox.SelectedIndex;
+            AlgorithmComparing selectedAlgorithm = m_coreOptions.compareOptions.algorithmComparing;
             bool previousSettingState = m_settingItems;
             m_settingItems = true;
             m_algorithmComparingComboBox.Items.Clear();
-            m_algorithmComparingComboBox.Items.Add(strings.CoreOptionsForm_AlgorithmComparingLabeledComboBox_SquaredSum);
-            m_algorithmComparingComboBox.Items.Add("SSIM");
-            m_algorithmComparingComboBox.Items.Add(strings.CoreOptionsForm_AlgorithmComparingLabeledComboBox_LocalColor);
-            if (selectedIndex >= 0 && selectedIndex < m_algorithmComparingComboBox.Items.Count)
-                m_algorithmComparingComboBox.SelectedIndex = selectedIndex;
+
+            int selectedIndex = -1;
+            int index = 0;
+            foreach (AlgorithmComparing algorithm in ALGORITHMS)
+            {
+                m_algorithmComparingComboBox.Items.Add(AlgorithmDisplayName(strings, algorithm));
+                if (algorithm == selectedAlgorithm)
+                    selectedIndex = index;
+                ++index;
+            }
+
+            m_algorithmComparingComboBox.SelectedIndex = selectedIndex;
             m_settingItems = previousSettingState;
 
             ComboBox list = m_algorithmComparingComboBox.ComboBox;
@@ -215,7 +248,7 @@ namespace AntiDupl.NET.WinForms
 
             int width = widest + SystemInformation.VerticalScrollBarWidth + 8;
             list.DropDownWidth = width;
-            m_algorithmComparingComboBox.Size = new Size(Math.Max(70, width), 20);
+            m_algorithmComparingComboBox.Size = new Size(Math.Max(92, width), 20);
         }
 
         private void OnVisibleChanged(bool visible)

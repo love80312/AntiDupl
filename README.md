@@ -7,6 +7,8 @@
 - 新增 **Block SSIM**：將縮小後的灰階圖片分成 4 × 4 區域，各區域獨立計算 SSIM，以 80% 面積加權平均差異與 20% 最大區域差異組合結果；支援位移補償。
 - 新增 **Hybrid（SSIM + Local Color）**：整張灰階 SSIM 與局部 RGB 色彩區塊比較必須同時通過，最終差異採兩者較大值；不支援位移補償。
 - 保留原有 `SquaredSum`、`SSIM`、`LocalColor` 計算方式與既有預設值。
+- 主工具列與設定視窗同步提供五種已實作演算法，切換語言時重建本地化名稱並依演算法列舉值還原選取項。
+- 狀態列改用內容自動尺寸及 overflow，避免固定三等分寬度造成長文字／大數字截斷。
 - 保留 `Dinov2 = 2` 的列舉編號，不佔用既有值；此項不是本次新增的原生演算法選項。
 - 版本號統一更新為 `2.5.0`，包含 `src/version.txt`、WinForms 與 Core 專案版本及網站版本 XML。
 
@@ -67,7 +69,9 @@ AntiDupl 可將目前結果中的兩張圖片交給外部差異檢視程式。�
 
 ### 介面字型與視窗文字自動適應
 
-本分支調整 WinForms 介面的預設字型尺寸，並改善部分視窗在固定像素配置下造成的文字裁切問題。啟動畫面、關於視窗、路徑設定、快捷鍵設定、選項控制項及搜尋進度資訊會依文字高度、字型與螢幕工作區配置。實際顯示仍會受到 Windows DPI 縮放、系統字型、語言字串長度及螢幕工作區影響。
+本分支調整 WinForms 介面的預設字型尺寸，並改善部分視窗在固定像素配置下造成的文字裁切問題。啟動畫面、關於視窗、路徑設定、快捷鍵設定、選項控制項及搜尋進度資訊會依文字高度、字型與螢幕工作區配置。狀態列不再固定將三個資訊標籤分成等寬欄位，而是依內容自動尺寸；空間不足時可透過 ToolStrip overflow 與 ToolTip 存取完整資訊。
+
+實際顯示仍會受到 Windows DPI 縮放、系統字型、語言字串長度及螢幕工作區影響。`tests/ui_layout_contract.ps1` 會檢查重要的版面結構契約，但不會啟動 GUI 產生截圖，也不取代不同 DPI／解析度下的實際畫面驗證。
 
 ## 圖片比對演算法
 
@@ -143,15 +147,16 @@ AntiDupl 可將目前結果中的兩張圖片交給外部差異檢視程式。�
 
 WPF、Deep 與 ONNX 原始碼仍保留在儲存庫中，但 `a_float` 的新版建置及測試流程不會編譯或測試這些專案。vcpkg 二進位快取透過 GitHub Actions Cache 保存於 `.vcpkg-cache`；首次執行或快取失效時，仍可能需要完整編譯相依套件。
 
-`.github/workflows/A_RuntimeTest.yml` 是整合後的單一原生回歸測試 workflow。它會在 `a_float` 分支推送後執行，也支援手動觸發；先等待 `A_CI.yml` 中相同 commit SHA 的 WinForms 建置成功，再下載同一份 WinForms Portable Artifact 一次，確認其中的 `AntiDupl.dll`、WinForms 執行檔及資源目錄，並使用 x64 MSVC 執行五類測試：
+`.github/workflows/A_RuntimeTest.yml` 是整合後的單一回歸測試 workflow。它會在 `a_float` 分支推送後執行，也支援手動觸發；先等待 `A_CI.yml` 中相同 commit SHA 的 WinForms 建置成功，再下載同一份 WinForms Portable Artifact 一次，確認其中的 `AntiDupl.dll`、WinForms 執行檔及資源目錄，並使用 x64 MSVC 執行四項原生測試與兩項 PowerShell 契約檢查：
 
-- **Algorithm Accuracy**：以程式產生的 BMP／PNG 測試圖片，檢查 SquaredSum、SSIM、LocalColor、Block SSIM、Hybrid、Alpha 回歸、完整檔名篩選及 Refresh 後結果重建。這不取代大量真實圖片集的誤判率與漏判率評估。
+- **Algorithm Accuracy**：以程式產生的 BMP／PNG 測試圖片，檢查 SquaredSum、SSIM、LocalColor、Block SSIM、Hybrid、Alpha 回歸、完整檔名篩選及 Refresh 後結果重建。此測試不取代大量真實圖片集的誤判率與漏判率評估。
 - **Runtime Safety**：檢查搜尋取消、完整搜尋、無效圖片處理、Private Bytes 變化及 engine／DLL 關閉後的測試資料清理。
 - **Candidate Bucket Properties**：檢查 SSIM、LocalColor、Hybrid 候選桶必要條件、條件不適用時的完整掃描回退，以及旋轉／鏡像索引不變性與 Alpha 位移縮放。這是數學／性質測試，不是完整掃描與快速掃描的端到端結果差分測試。
 - **Large-image Memory Stress**：以實際 DLL 搜尋兩張 3072×3072 BMP，確認收集及配對結果，並檢查 Private Bytes 成長不超過 512 MiB。這是 CI 測試門檻，不是所有圖片格式與硬體環境的絕對記憶體保證。
 - **Cache Format Contract**：檢查快取版本 8、Alpha 縮圖讀寫順序，以及 v7 以前快取必須重新解碼的原始碼契約；不是二進位舊版快取檔的實際遷移測試。
+- **WinForms UI Layout Contracts**：檢查主工具列五種演算法選項、設定頁籤說明換行、狀態列自動尺寸／overflow、長路徑水平捲軸與其他視窗捲動契約。這是原始碼版面契約檢查，不等於多 DPI／解析度的實際畫面截圖驗證。
 
-五項測試在同一個 workflow job 內執行，個別產生 log，並統一上傳為 `AntiDupl-Native-Regression-Logs` Artifact，保留 14 天。此流程只使用 WinForms 建置產物與 Native DLL，不會建置 WPF、Deep 或 ONNX。完整測試內容及範圍界線見 `docs/RepairNotes-a_float-DeepRegression.md`。
+六項測試結果分別產生 log，並統一上傳為 `AntiDupl-Native-Regression-Logs` Artifact，保留 14 天。此流程只使用 WinForms 建置產物與 Native DLL，不會建置 WPF、Deep 或 ONNX。完整測試內容及限制見 `docs/RepairNotes-a_float-DeepRegression.md`。
 
 ## 相關專案
 
