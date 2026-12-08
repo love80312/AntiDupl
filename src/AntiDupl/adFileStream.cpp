@@ -32,8 +32,6 @@
 
 namespace ad
 {
-    // Database paths, EXIF strings and serialized text fields should not be
-    // allowed to request multi-gigabyte allocations from an untrusted file.
     static const size_t FILE_STREAM_STRING_SIZE_MAX = 16u * 1024u * 1024u;
 
     TFileStream::TFileStream(const TChar * fileName, const char * format)
@@ -49,8 +47,6 @@ namespace ad
         if (m_hFile != INVALID_HANDLE_VALUE)
             ::CloseHandle(m_hFile);
     }
-
-    //-------------------------------------------------------------------------
 
     TInputFileStream::TInputFileStream(const TChar * fileName, const char * format_)
         : TFileStream(fileName, format_)
@@ -178,6 +174,8 @@ namespace ad
             Load(pixelData.pixelHash);
         if (m_version > 6)
             Load(pixelData.color, COLOR_DATA_SIZE);
+        if (m_version > 7)
+            Load(pixelData.alpha, COLOR_ALPHA_DATA_SIZE);
     }
 
     void TInputFileStream::Load(TImageData & imageData) const
@@ -186,18 +184,20 @@ namespace ad
         Load(imageData.defect);
         Load(imageData.crc32c);
         Load(imageData.data->filled);
-        // A record without pixel data must not keep a previous record's hash.
         imageData.data->pixelHash = 0;
         if (imageData.data->filled)
             Load(*imageData.data);
+
         if (m_version < 5)
         {
             imageData.data->filled = false;
             imageData.blockiness = -1;
             imageData.blurring = -1;
         }
-        else if (m_version < 7)
+        else if (m_version < 8)
         {
+            // Version 7 and earlier do not contain the alpha thumbnail.
+            // Re-decode before a cached image can be used for comparisons.
             imageData.data->filled = false;
         }
     }
@@ -215,7 +215,6 @@ namespace ad
         Load(result.hint);
     }
 
-    // Загружаем Exif
     void TInputFileStream::Load(TImageExif & imageExif) const
     {
         Load(imageExif.isEmpty);
@@ -227,8 +226,6 @@ namespace ad
         Load(imageExif.artist);
         Load(imageExif.userComment);
     }
-
-    //-------------------------------------------------------------------------
 
     TOutputFileStream::TOutputFileStream(const TChar * fileName, const char * format)
         : TFileStream(fileName, format)
@@ -255,7 +252,6 @@ namespace ad
         Save<TUInt64>(static_cast<TUInt64>(size));
     }
 
-    // Сохраняем Exif
     void TOutputFileStream::Save(const TImageExif & imageExif) const
     {
         Save(imageExif.isEmpty);
@@ -268,7 +264,6 @@ namespace ad
         Save(imageExif.userComment);
     }
 
-    // Записываем данные любого типа заданого размера
     void TOutputFileStream::Save(const void * buffer, size_t size) const
     {
         if (size == 0)
@@ -319,7 +314,6 @@ namespace ad
         Save(imageInfo.imageExif);
     }
 
-    // Сохраняем пиксели изображения
     void TOutputFileStream::Save(const TPixelData & pixelData) const
     {
         SaveSize(pixelData.side);
@@ -328,9 +322,9 @@ namespace ad
         Save(pixelData.varianceSquare);
         Save(pixelData.pixelHash);
         Save(pixelData.color, COLOR_DATA_SIZE);
+        Save(pixelData.alpha, COLOR_ALPHA_DATA_SIZE);
     }
 
-    // Сохранение в потоке изображения
     void TOutputFileStream::Save(const TImageData & imageData) const
     {
         Save((const TImageInfo&)imageData);

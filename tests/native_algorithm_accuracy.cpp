@@ -137,6 +137,7 @@ namespace
         std::uint8_t red;
         std::uint8_t green;
         std::uint8_t blue;
+        std::uint8_t alpha = 255;
     };
 
     void Require(bool condition, const std::string& message)
@@ -180,8 +181,6 @@ namespace
         infoHeader.verticalResolution = 2835;
 
         std::vector<std::uint8_t> pixels(pixelBytes, 0);
-        // A positive BMP height is bottom-up. Write logical rows in reverse so
-        // the decoded pixels have the same orientation as the PNG fixtures.
         for (std::uint32_t fileY = 0; fileY < height; ++fileY)
         {
             const std::uint32_t logicalY = height - 1u - fileY;
@@ -252,19 +251,20 @@ namespace
     {
         CreateDirectory(path.parent_path());
 
-        // A standards-compliant RGB PNG using zlib stored DEFLATE blocks.
-        // This keeps the fixture encoder independent of third-party codecs.
+        // RGBA PNG with zlib stored DEFLATE blocks; alpha defaults to 255
+        // for fixtures which only specify RGB.
         std::vector<std::uint8_t> raw;
-        raw.reserve((static_cast<std::size_t>(width) * 3u + 1u) * height);
+        raw.reserve((static_cast<std::size_t>(width) * 4u + 1u) * height);
         for (std::uint32_t y = 0; y < height; ++y)
         {
-            raw.push_back(0); // PNG filter: None
+            raw.push_back(0);
             for (std::uint32_t x = 0; x < width; ++x)
             {
                 const Pixel pixel = pixelFactory(x, y);
                 raw.push_back(pixel.red);
                 raw.push_back(pixel.green);
                 raw.push_back(pixel.blue);
+                raw.push_back(pixel.alpha);
             }
         }
 
@@ -305,11 +305,11 @@ namespace
         std::vector<std::uint8_t> header;
         AppendBigEndian(header, width);
         AppendBigEndian(header, height);
-        header.push_back(8); // bit depth
-        header.push_back(2); // truecolour RGB
-        header.push_back(0); // compression
-        header.push_back(0); // filter
-        header.push_back(0); // interlace
+        header.push_back(8);
+        header.push_back(6); // truecolour RGBA
+        header.push_back(0);
+        header.push_back(0);
+        header.push_back(0);
         AppendPngChunk(png, "IHDR", header);
         AppendPngChunk(png, "IDAT", zlib);
         AppendPngChunk(png, "IEND", std::vector<std::uint8_t>{});
@@ -328,9 +328,6 @@ namespace
 
     Pixel TexturePixel(std::uint32_t x, std::uint32_t y)
     {
-        // A deterministic, non-periodic pattern of 4x4 source-pixel cells.
-        // Each 2x2-cell block contains the same four luminance values, so the
-        // localized inversion fixture preserves the whole-image mean/variance.
         static constexpr std::array<std::uint8_t, 4> values = { 64, 96, 160, 192 };
         const std::uint32_t cellX = x / 4u;
         const std::uint32_t cellY = y / 4u;
@@ -355,13 +352,11 @@ namespace
 
     Pixel ChromaOnly(Pixel pixel)
     {
-        // Native grayscale weights are approximately 0.299 R + 0.587 G +
-        // 0.114 B. The channel adjustment below keeps luminance within rounding
-        // noise while creating a large, measurable RGB colour difference.
         return Pixel{
             static_cast<std::uint8_t>(pixel.red + 59u),
             static_cast<std::uint8_t>(pixel.green - 30u),
-            pixel.blue
+            pixel.blue,
+            pixel.alpha
         };
     }
 
@@ -477,10 +472,6 @@ namespace
         adSize expectedImages, adSize expectedPairs,
         const std::string& label)
     {
-        // Use a unique physical search path for every run. The native engine
-        // caches collected image data by path; reusing a fixture path after
-        // changing the algorithm or shift setting can therefore return zero
-        // newly collected images and accidentally reuse prior test state.
         static std::size_t runNumber = 0;
         const std::filesystem::path isolatedDirectory =
             searchDirectory.parent_path() /
@@ -555,10 +546,7 @@ namespace
         const std::filesystem::path fullImageDirectory = root / L"local-color-chroma";
         WriteBitmap(fullImageDirectory / L"first" / L"neutral.bmp", 128, 128, TexturePixel);
         WriteBitmap(fullImageDirectory / L"second" / L"chroma.bmp", 128, 128,
-            [](std::uint32_t x, std::uint32_t y)
-            {
-                return ChromaOnly(TexturePixel(x, y));
-            });
+            [](std::uint32_t x, std::uint32_t y) { return ChromaOnly(TexturePixel(x, y)); });
         RunSearch(api, engine, userDirectory, fullImageDirectory,
             AD_COMPARING_LOCAL_COLOR, 4.0, false, false, 2, 0,
             "LocalColor rejects luminance-matched RGB change");
@@ -591,8 +579,6 @@ namespace
                 return (x < 32u && y < 32u) ? Invert(pixel) : pixel;
             });
 
-        // The changed 1/16 region preserves the whole-image mean and variance.
-        // Whole-image SSIM should pass at 16%, while the worst 4x4 region should fail.
         RunSearch(api, engine, userDirectory, localizedDirectory,
             AD_COMPARING_SSIM, 16.0, false, false, 2, 1,
             "SSIM accepts the localized-change control pair");
@@ -603,7 +589,6 @@ namespace
         const std::filesystem::path shiftedDirectory = root / L"block-ssim-shifted";
         WriteBitmap(shiftedDirectory / L"first" / L"original.bmp", 128, 128, TexturePixel);
         WriteBitmap(shiftedDirectory / L"second" / L"translated.bmp", 128, 128, ShiftedTexturePixel);
-
         RunSearch(api, engine, userDirectory, shiftedDirectory,
             AD_COMPARING_BLOCK_SSIM, 2.0, false, false, 2, 0,
             "BlockSSIM without shift compensation");
@@ -619,10 +604,7 @@ namespace
         const std::filesystem::path chromaDirectory = root / L"hybrid-chroma";
         WriteBitmap(chromaDirectory / L"first" / L"neutral.bmp", 128, 128, TexturePixel);
         WriteBitmap(chromaDirectory / L"second" / L"chroma.bmp", 128, 128,
-            [](std::uint32_t x, std::uint32_t y)
-            {
-                return ChromaOnly(TexturePixel(x, y));
-            });
+            [](std::uint32_t x, std::uint32_t y) { return ChromaOnly(TexturePixel(x, y)); });
         RunSearch(api, engine, userDirectory, chromaDirectory,
             AD_COMPARING_HYBRID, 5.0, false, false, 2, 0,
             "Hybrid rejects RGB differences with matched luminance");
@@ -630,10 +612,7 @@ namespace
         const std::filesystem::path grayGateDirectory = root / L"hybrid-gray-gate";
         WriteBitmap(grayGateDirectory / L"first" / L"low-contrast.bmp", 128, 128, LowContrastPixel);
         WriteBitmap(grayGateDirectory / L"second" / L"inverted-low-contrast.bmp", 128, 128,
-            [](std::uint32_t x, std::uint32_t y)
-            {
-                return Invert(LowContrastPixel(x, y));
-            });
+            [](std::uint32_t x, std::uint32_t y) { return Invert(LowContrastPixel(x, y)); });
         RunSearch(api, engine, userDirectory, grayGateDirectory,
             AD_COMPARING_LOCAL_COLOR, 16.0, false, false, 2, 1,
             "LocalColor control accepts RGB differences below its block threshold");
@@ -677,6 +656,47 @@ namespace
             AD_COMPARING_SSIM, 1.0, false, true, 2, 0,
             "Same filename rejects a different basename");
     }
+
+
+    void RunAlphaChannelTests(Api& api, adEngineHandle engine,
+        const std::filesystem::path& userDirectory,
+        const std::filesystem::path& root)
+    {
+        struct AlgorithmCase
+        {
+            adAlgorithmComparing algorithm;
+            double threshold;
+            const char* name;
+        };
+
+        const std::array<AlgorithmCase, 5> cases = {{
+            { AD_COMPARING_SQUARED_SUM, 1.0, "SquaredSum rejects alpha-only change" },
+            { AD_COMPARING_SSIM, 1.0, "SSIM rejects alpha-only change" },
+            { AD_COMPARING_LOCAL_COLOR, 4.0, "LocalColor rejects alpha-only change" },
+            { AD_COMPARING_BLOCK_SSIM, 1.0, "BlockSSIM rejects alpha-only change" },
+            { AD_COMPARING_HYBRID, 4.0, "Hybrid rejects alpha-only change" }
+        }};
+
+        for (const AlgorithmCase& test : cases)
+        {
+            const std::filesystem::path directory =
+                root / (std::string("alpha-") + test.name);
+            WritePng(directory / L"first" / L"opaque.png", 128, 128, TexturePixel);
+            WritePng(directory / L"second" / L"alpha-changed.png", 128, 128,
+                [](std::uint32_t x, std::uint32_t y)
+                {
+                    Pixel pixel = TexturePixel(x, y);
+                    // RGB remains byte-for-byte identical; only alpha changes.
+                    if (x >= 32u && x < 64u && y >= 32u && y < 64u)
+                        pixel.alpha = 0;
+                    return pixel;
+                });
+
+            RunSearch(api, engine, userDirectory, directory,
+                test.algorithm, test.threshold, false, false, 2, 0, test.name);
+        }
+    }
+
 
     void RunRefreshTest(Api& api, adEngineHandle engine,
         const std::filesystem::path& userDirectory,
@@ -767,6 +787,7 @@ int wmain(int argc, wchar_t* argv[])
             RunBlockSsimTests(api, engine, userDirectory, fixtureRoot);
             RunHybridTests(api, engine, userDirectory, fixtureRoot);
             RunSameFilenameTests(api, engine, userDirectory, fixtureRoot);
+            RunAlphaChannelTests(api, engine, userDirectory, fixtureRoot);
             RunRefreshTest(api, engine, userDirectory, fixtureRoot);
         }
         catch (...)

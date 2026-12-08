@@ -1,4 +1,4 @@
-﻿/*
+/*
 * AntiDupl.NET Program (http://ermig1979.github.io/AntiDupl).
 *
 * Copyright (c) 2002-2018 Yermalayeu Ihar, 2013-2018 Borisov Dmitry.
@@ -27,6 +27,7 @@
 #include <memory>
 #include <atomic>
 #include <limits>
+#include <cmath>
 
 #include "adPerformance.h"
 #include "adEngine.h"
@@ -50,6 +51,8 @@ namespace ad
         static const size_t MAX_DECODE_IMAGE_PIXELS = 64u * 1024u * 1024u;
         static const size_t MAX_DECODE_IMAGE_DIMENSION = 32768u;
         static const size_t MAX_DECODE_WORKING_BYTES = 768u * 1024u * 1024u;
+        static const size_t MAX_COLLECT_IMAGE_BYTES = 256u * 1024u * 1024u;
+        static const size_t MAX_DECODE_HEADROOM_BYTES = 64u * 1024u * 1024u;
         static std::atomic<size_t> g_reservedDecodeBytes(0);
 
         static size_t DecodeWorkingSetBudget()
@@ -120,8 +123,15 @@ namespace ad
 
         static size_t EstimateDecodeBytes(const TImageData *imageData)
         {
+            // A file not yet decoded has no dimensions. Reserve the maximum
+            // accepted source buffer (256 MiB), maximum gray plane (64 MiB),
+            // and bounded decoder/intermediate headroom (64 MiB). The previous
+            // 544 MiB guess could exceed a 2 GiB machine's 1/4-memory budget.
+            const size_t maximumAccepted =
+                MAX_COLLECT_IMAGE_BYTES + MAX_DECODE_IMAGE_PIXELS + MAX_DECODE_HEADROOM_BYTES;
+
             if (imageData == NULL || imageData->width == 0 || imageData->height == 0)
-                return 544u * 1024u * 1024u; // Unknown dimensions: serialize conservatively.
+                return maximumAccepted;
 
             const size_t width = static_cast<size_t>(imageData->width);
             const size_t height = static_cast<size_t>(imageData->height);
@@ -133,27 +143,24 @@ namespace ad
             const size_t overhead = 32u * 1024u * 1024u;
             if (pixels > ((std::numeric_limits<size_t>::max)() - overhead) / 8u)
                 return 0;
-            // Reserve decoded source, grayscale copy, and decoder/intermediate headroom.
-            return pixels * 8u + overhead;
+
+            // Keep the more conservative dimension-based estimate for small
+            // images, but never reserve more than the enforced accepted limit.
+            return (std::min)(pixels * 8u + overhead, maximumAccepted);
         }
     }
 
-    // Агрегация сумм по BLOCKINESS_SIZE-блокам: (max−next)/(max+next)×100.
     static double GetBlockinessSums(const std::vector<unsigned int> & sums)
     {
         std::vector<unsigned int> block(BLOCKINESS_SIZE, 0);
-        size_t end = (sums.size() - 1)/block.size()*block.size(); 
+        size_t end = (sums.size() - 1)/block.size()*block.size();
         for(size_t i = 0; i < end; ++i)
             block[i%block.size()] += sums[i];
         std::sort(block.rbegin(), block.rend());
         const double denominator = double(block[0]) + double(block[1]);
-        // Плоское изображение (суммы нулевые) — нулевой знаменатель: 0 вместо NaN.
         return denominator == 0.0 ? 0.0 : double(block[0] - block[1])/denominator*100.0;
     }
 
-    // Алгоритм идентичен классическому пайплайну (TDataCollector::GetBlockiness):
-    // суммы |dY| по строкам и |dX| по столбцам серого растра, агрегация по 8×8-блокам,
-    // (max−next)/(max+next)×100 по минимальному из двух направлений.
     double ComputeBlockiness(const TView & gray)
     {
         AD_FUNCTION_PERFORMANCE_TEST
@@ -171,10 +178,7 @@ namespace ad
 
         return std::min(verticalBlockiness, horizontalBlockiness);
     }
-  
-    // XXH3-64 of the image as BGRA rows, the layout most decoders give; the
-    // others are converted row by row, so the same pixels hash the same
-    // whatever the file format. 0 is kept for "unknown".
+
     static uint64_t GetPixelHash(const TView & view)
     {
         if (view.format != TView::Bgra32 && view.format != TView::Rgba32 && view.format != TView::Rgb24)
@@ -194,7 +198,7 @@ namespace ad
                 continue;
             }
             if (view.format == TView::Rgba32)
-                SimdBgraToRgba(src, view.width, 1, view.stride, row.data(), rowSize); // swaps red and blue
+                SimdBgraToRgba(src, view.width, 1, view.stride, row.data(), rowSize);
             else
                 SimdRgbToBgra(src, view.width, 1, view.stride, row.data(), rowSize, 0xFF);
             XXH3_64bits_update(state, row.data(), rowSize);
@@ -204,9 +208,6 @@ namespace ad
         return hash == 0 ? 1 : hash;
     }
 
-    // For each source column (row): the output column it starts in, and the
-    // share of it that falls there; the rest falls in the next one. A source
-    // pixel never spans more than two outputs when the image shrinks.
     static void AreaShares(size_t srcSize, size_t dstSize, std::vector<size_t> & index, std::vector<double> & share)
     {
         const double scale = double(srcSize) / dstSize;
@@ -220,14 +221,6 @@ namespace ad
         }
     }
 
-    // Area averaging, a box filter: each output pixel is the mean of the
-    // input it covers, a partly covered input pixel weighted by its share.
-    // Bilinear samples a few input pixels and aliases, and Simd's
-    // SimdResizeMethodArea comes out darker the more it shrinks (about 2
-    // levels at 1/16, 10 at 1/60), which makes copies of a picture at
-    // different sizes differ. Byte channels, the same format in and out;
-    // an input smaller than the output in either direction is enlarged
-    // bilinearly.
     static void AreaResize(const TView & src, TView & dst)
     {
         if (src.width < dst.width || src.height < dst.height)
@@ -285,8 +278,6 @@ namespace ad
         }
     }
 
-    // The COLOR_IMAGE_SIZE square colour thumbnail, B, G, R bytes, whatever
-    // the decoder's channel order, so every format compares alike.
     static void FillColor(const TView & view, TUInt8 * color)
     {
         const size_t n = COLOR_IMAGE_SIZE;
@@ -304,10 +295,10 @@ namespace ad
             SimdBgraToBgr(thumb.data, n, n, thumb.stride, color, n*3);
             break;
         case TView::Rgba32:
-            SimdBgraToRgb(thumb.data, n, n, thumb.stride, color, n*3); // swaps red and blue
+            SimdBgraToRgb(thumb.data, n, n, thumb.stride, color, n*3);
             break;
         case TView::Rgb24:
-            SimdBgrToRgb(thumb.data, n, n, thumb.stride, color, n*3); // swaps red and blue
+            SimdBgrToRgb(thumb.data, n, n, thumb.stride, color, n*3);
             break;
         case TView::Bgr24:
             for (size_t y = 0; y < n; ++y)
@@ -319,22 +310,68 @@ namespace ad
         }
     }
 
+    // Downsample alpha directly into the 64x64 plane. This deliberately avoids
+    // allocating another full-resolution image-sized buffer. Non-alpha formats
+    // are represented as fully opaque.
+    static void FillAlpha(const TView & view, TUInt8 * alpha)
+    {
+        const size_t n = COLOR_IMAGE_SIZE;
+        const bool hasAlpha = view.format == TView::Bgra32 || view.format == TView::Rgba32;
+        if (!hasAlpha)
+        {
+            memset(alpha, 0xFF, COLOR_ALPHA_DATA_SIZE);
+            return;
+        }
+
+        const double scaleX = double(view.width) / n;
+        const double scaleY = double(view.height) / n;
+        for (size_t oy = 0; oy < n; ++oy)
+        {
+            const double sy0 = oy * scaleY;
+            const double sy1 = (oy + 1) * scaleY;
+            const size_t y0 = static_cast<size_t>(std::floor(sy0));
+            const size_t y1 = (std::min)(view.height, static_cast<size_t>(std::ceil(sy1)));
+            for (size_t ox = 0; ox < n; ++ox)
+            {
+                const double sx0 = ox * scaleX;
+                const double sx1 = (ox + 1) * scaleX;
+                const size_t x0 = static_cast<size_t>(std::floor(sx0));
+                const size_t x1 = (std::min)(view.width, static_cast<size_t>(std::ceil(sx1)));
+                double sum = 0.0;
+                double totalWeight = 0.0;
+                for (size_t y = y0; y < y1; ++y)
+                {
+                    const double wy = (std::min)(sy1, double(y + 1)) - (std::max)(sy0, double(y));
+                    const TUInt8 *row = view.data + y * view.stride;
+                    for (size_t x = x0; x < x1; ++x)
+                    {
+                        const double wx = (std::min)(sx1, double(x + 1)) - (std::max)(sx0, double(x));
+                        const double weight = wx * wy;
+                        sum += row[x * 4 + 3] * weight;
+                        totalWeight += weight;
+                    }
+                }
+                alpha[oy * n + ox] = totalWeight > 0.0 ?
+                    TUInt8(std::min(255.0, sum / totalWeight + 0.5)) : 255;
+            }
+        }
+    }
+
     TDataCollector::TDataCollector(TEngine *pEngine)
         :m_pOptions(pEngine->Options()),
         m_pResult(pEngine->Result()),
         m_pStatus(pEngine->Status())
     {
         for(int size = INITIAL_REDUCED_IMAGE_SIZE; size > m_pOptions->advanced.reducedImageSize; size >>= 1)
-			m_pGrayBuffers.push_back(new TView(size, size, size, TView::Gray8, NULL));
+            m_pGrayBuffers.push_back(new TView(size, size, size, TView::Gray8, NULL));
     }
 
-    TDataCollector::~TDataCollector() 
+    TDataCollector::~TDataCollector()
     {
         for(size_t i = 0; i < m_pGrayBuffers.size(); ++i)
             delete m_pGrayBuffers[i];
     }
-    
-	// Собирание информации об изображение из переданной TImageData
+
     void TDataCollector::Fill(TImageData* pImageData)
     {
         AD_FUNCTION_PERFORMANCE_TEST
@@ -360,20 +397,15 @@ namespace ad
             CheckOnDefect(pImageData);
         if (m_pStatus != NULL && m_pStatus->Stopped())
             return;
-		TDefectType defect = pImageData->GetDefect(m_pOptions);
+        TDefectType defect = pImageData->GetDefect(m_pOptions);
         if(defect > AD_DEFECT_NONE)
             m_pResult->AddDefectImage(pImageData, defect);
         pImageData->FillOther(m_pOptions);
     }
 
-	// Заполняем переданный TImageData из TImage хранящейся в глобальном хуке pImageData, создание уменьшенного изображения
     void TDataCollector::FillPixelData(TImageData* pImageData)
     {
         AD_FUNCTION_PERFORMANCE_TEST
-        // A full-resolution gray copy is created below in addition to the
-        // decoded source. Reject dimensions that would make either allocation
-        // unreasonable, including extreme one-row panoramas.
-        static const size_t MAX_COLLECT_IMAGE_BYTES = 256u * 1024u * 1024u;
 
         if (pImageData->data == NULL || pImageData->hGlobal == NULL || m_pGrayBuffers.empty())
         {
@@ -465,6 +497,7 @@ namespace ad
         ReduceGray2x2(*m_pGrayBuffers.back(), reducedView);
         data.pixelHash = GetPixelHash(*sourceView);
         FillColor(*sourceView, data.color);
+        FillAlpha(*sourceView, data.alpha);
         data.filled = true;
     }
 
@@ -510,7 +543,7 @@ namespace ad
 
         pImageData->defect = AD_DEFECT_NONE;
     }
-    
+
     void TDataCollector::SetCrc32c(TImageData* pImageData)
     {
         AD_FUNCTION_PERFORMANCE_TEST
@@ -534,13 +567,13 @@ namespace ad
         }
     }
 
-	double TDataCollector::GetBlockiness(const TView & gray)
-	{
-		return ComputeBlockiness(gray);
-	}
+    double TDataCollector::GetBlockiness(const TView & gray)
+    {
+        return ComputeBlockiness(gray);
+    }
 
-	double TDataCollector::GetBlockiness(const std::vector<unsigned int> & sums)
-	{
-		return GetBlockinessSums(sums);
-	}
+    double TDataCollector::GetBlockiness(const std::vector<unsigned int> & sums)
+    {
+        return GetBlockinessSums(sums);
+    }
 }

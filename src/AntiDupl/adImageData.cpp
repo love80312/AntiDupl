@@ -28,186 +28,178 @@
 
 namespace ad
 {
-	TImageData::TImageData(size_t reducedImageSize)
-	{
-		Init();
-		SetData(reducedImageSize);
-	}
+    TImageData::TImageData(size_t reducedImageSize)
+    {
+        Init();
+        SetData(reducedImageSize);
+    }
 
-	TImageData::TImageData(const TImageInfo& imageInfo, size_t reducedImageSize)
-		: TImageInfo(imageInfo) 
-	{
-		Init();
-		SetData(reducedImageSize);
-	}
+    TImageData::TImageData(const TImageInfo& imageInfo, size_t reducedImageSize)
+        : TImageInfo(imageInfo) 
+    {
+        Init();
+        SetData(reducedImageSize);
+    }
 
-	TImageData::TImageData(const TImageData& imageData) 
-	{
-		Init(); 
-		*this = imageData;
-	}
+    TImageData::TImageData(const TImageData& imageData) 
+    {
+        Init(); 
+        *this = imageData;
+    }
 
-	void TImageData::Init()
-	{
-		ratio = 0;
-		valid = false;
-		index = AD_IS_NOT_EXIST;
-		defect = AD_DEFECT_UNDEFINE;
-		crc32c = 0;
-		data = NULL;
-		m_owner = false;
-		hGlobal = NULL;
-		hGlobalSize = 0;
-	}
+    void TImageData::Init()
+    {
+        ratio = 0;
+        valid = false;
+        index = AD_IS_NOT_EXIST;
+        defect = AD_DEFECT_UNDEFINE;
+        crc32c = 0;
+        data = NULL;
+        m_owner = false;
+        hGlobal = NULL;
+        hGlobalSize = 0;
+    }
 
-	void TImageData::SetData(size_t reducedImageSize)
-	{
-		if(data == NULL || data->side != reducedImageSize)
-		{
-			if(m_owner && data != NULL)
-			{
-				delete data;
-				m_owner = false;
-			}
-			data = new TPixelData(reducedImageSize);
-			m_owner = true;
-		}
-	}
+    void TImageData::SetData(size_t reducedImageSize)
+    {
+        if(data == NULL || data->side != reducedImageSize)
+        {
+            if(m_owner && data != NULL)
+            {
+                delete data;
+                m_owner = false;
+            }
+            data = new TPixelData(reducedImageSize);
+            m_owner = true;
+        }
+    }
 
-	TImageData::~TImageData()
-	{
-		if(m_owner)
-		{
-			delete data;
-		}
-		FreeGlobal();
-	}
+    TImageData::~TImageData()
+    {
+        if(m_owner)
+        {
+            delete data;
+        }
+        FreeGlobal();
+    }
 
-	// Копируем TImageData
-	TImageData& TImageData::operator = (const TImageData& imageData)
-	{
-		*(static_cast<TImageInfo*>(this)) = imageData;
-		ratio = imageData.ratio;
-		valid = imageData.valid;
-		defect = imageData.defect;
-		crc32c = imageData.crc32c;
-		index = imageData.index;
-		if(m_owner && imageData.data->side != data->side)
-		{
-			delete data;
-			m_owner = false;
-		}
-		if(!m_owner)
-		{
-			data = new TPixelData(*imageData.data);
-			m_owner = true;
-		}
-		else
-		{
-			memcpy(data->fast, imageData.data->fast, data->full);
-			memcpy(data->color, imageData.data->color, COLOR_DATA_SIZE);
-			data->average = imageData.data->average;
-			data->varianceSquare = imageData.data->varianceSquare;
-			data->sum = imageData.data->sum;
-			data->sumSquare = imageData.data->sumSquare;
-			data->pixelHash = imageData.data->pixelHash;
-		}
-		return *this;
-	}
+    TImageData& TImageData::operator = (const TImageData& imageData)
+    {
+        *(static_cast<TImageInfo*>(this)) = imageData;
+        ratio = imageData.ratio;
+        valid = imageData.valid;
+        defect = imageData.defect;
+        crc32c = imageData.crc32c;
+        index = imageData.index;
+        if(m_owner && imageData.data->side != data->side)
+        {
+            delete data;
+            m_owner = false;
+        }
+        if(!m_owner)
+        {
+            data = new TPixelData(*imageData.data);
+            m_owner = true;
+        }
+        else
+        {
+            memcpy(data->fast, imageData.data->fast, data->full);
+            memcpy(data->color, imageData.data->color, COLOR_DATA_SIZE);
+            memcpy(data->alpha, imageData.data->alpha, COLOR_ALPHA_DATA_SIZE);
+            data->filled = imageData.data->filled;
+            data->average = imageData.data->average;
+            data->varianceSquare = imageData.data->varianceSquare;
+            data->sum = imageData.data->sum;
+            data->sumSquare = imageData.data->sumSquare;
+            data->pixelHash = imageData.data->pixelHash;
+        }
+        return *this;
+    }
 
-	bool TImageData::PixelDataFillingNeed(const TOptions * pOptions) const
-	{
-		return (pOptions->compare.checkOnEquality == TRUE || 
-			pOptions->defect.checkOnDefect == TRUE || 
-			pOptions->defect.checkOnBlockiness == TRUE  || 
-			pOptions->defect.checkOnBlurring == TRUE) && 
-			(!data->filled || blockiness < 0 || blurring < 0) &&
-			type != AD_IMAGE_NONE;
-	}
+    bool TImageData::PixelDataFillingNeed(const TOptions * pOptions) const
+    {
+        return (pOptions->compare.checkOnEquality == TRUE || 
+            pOptions->defect.checkOnDefect == TRUE || 
+            pOptions->defect.checkOnBlockiness == TRUE  || 
+            pOptions->defect.checkOnBlurring == TRUE) && 
+            (!data->filled || blockiness < 0 || blurring < 0) &&
+            type != AD_IMAGE_NONE;
+    }
 
-	bool TImageData::DefectCheckingNeed(const TOptions * pOptions) const
-	{
-		const adDefectOptions & options = pOptions->defect;
-		return (options.checkOnDefect == TRUE && defect == AD_DEFECT_UNDEFINE) ||
-			(options.checkOnBlockiness == TRUE && (defect == AD_DEFECT_UNDEFINE || defect == AD_DEFECT_NONE) && blockiness > options.blockinessThreshold) || 
-			(options.checkOnBlurring == TRUE && (defect == AD_DEFECT_UNDEFINE || defect == AD_DEFECT_NONE) && blurring > options.blurringThreshold); 
-	}
+    bool TImageData::DefectCheckingNeed(const TOptions * pOptions) const
+    {
+        const adDefectOptions & options = pOptions->defect;
+        return (options.checkOnDefect == TRUE && defect == AD_DEFECT_UNDEFINE) ||
+            (options.checkOnBlockiness == TRUE && (defect == AD_DEFECT_UNDEFINE || defect == AD_DEFECT_NONE) && blockiness > options.blockinessThreshold) || 
+            (options.checkOnBlurring == TRUE && (defect == AD_DEFECT_UNDEFINE || defect == AD_DEFECT_NONE) && blurring > options.blurringThreshold); 
+    }
 
-	TDefectType TImageData::GetDefect(const TOptions * pOptions) const
-	{
-		// A file that couldn't be read or decoded has no size for the limits
-		// below to judge, and would vanish without a trace.
-		if(pOptions->defect.checkOnDefect == TRUE && defect == AD_DEFECT_UNKNOWN)
-			return defect;
+    TDefectType TImageData::GetDefect(const TOptions * pOptions) const
+    {
+        if(pOptions->defect.checkOnDefect == TRUE && defect == AD_DEFECT_UNKNOWN)
+            return defect;
 
-		TUInt32 maxSize = pOptions->compare.maximalImageSize;
-		TUInt32 minSize = pOptions->compare.minimalImageSize;
-		if(width >= minSize && width <= maxSize && height >= minSize && height <= maxSize)
-		{
-			if(pOptions->defect.checkOnDefect == TRUE && defect > AD_DEFECT_NONE && defect < AD_DEFECT_BLOCKINESS)
-				return defect;
-			
-			if(pOptions->defect.checkOnBlockiness == TRUE && blockiness > pOptions->defect.blockinessThreshold)
-			{
-				if((pOptions->defect.checkOnBlockinessOnlyNotJpeg != TRUE || type != AD_IMAGE_JPEG))
-					return AD_DEFECT_BLOCKINESS;
-			}
+        TUInt32 maxSize = pOptions->compare.maximalImageSize;
+        TUInt32 minSize = pOptions->compare.minimalImageSize;
+        if(width >= minSize && width <= maxSize && height >= minSize && height <= maxSize)
+        {
+            if(pOptions->defect.checkOnDefect == TRUE && defect > AD_DEFECT_NONE && defect < AD_DEFECT_BLOCKINESS)
+                return defect;
 
-			if(pOptions->defect.checkOnBlurring == TRUE && blurring > pOptions->defect.blurringThreshold)
-					return AD_DEFECT_BLURRING;
-		}
-		return AD_DEFECT_NONE;
-	}
+            if(pOptions->defect.checkOnBlockiness == TRUE && blockiness > pOptions->defect.blockinessThreshold)
+            {
+                if((pOptions->defect.checkOnBlockinessOnlyNotJpeg != TRUE || type != AD_IMAGE_JPEG))
+                    return AD_DEFECT_BLOCKINESS;
+            }
 
-	// Создание сильно уменьшенного изображения
-	void TImageData::FillOther(TOptions *pOptions)
-	{
-		if(type > AD_IMAGE_NONE)
-		{
-			data->FillFast(pOptions->GetIgnoreWidthFrame());
-			data->FillMoments();
+            if(pOptions->defect.checkOnBlurring == TRUE && blurring > pOptions->defect.blurringThreshold)
+                return AD_DEFECT_BLURRING;
+        }
+        return AD_DEFECT_NONE;
+    }
 
-			const int resolution = pOptions->advanced.ratioResolution;
-			if(width > height)
-			{
-				ratio = height*resolution/width - resolution;
-			}
-			else
-			{
-				ratio = resolution - width*resolution/height;
-			}
+    void TImageData::FillOther(TOptions *pOptions)
+    {
+        if(type > AD_IMAGE_NONE)
+        {
+            data->FillFast(pOptions->GetIgnoreWidthFrame());
+            data->FillMoments();
 
-			valid = pOptions->validPaths.IsHasSubPath(path) != AD_IS_NOT_EXIST || 
-				pOptions->validPaths.IsHasPath(path) != AD_IS_NOT_EXIST;
+            const int resolution = pOptions->advanced.ratioResolution;
+            if(width > height)
+                ratio = height*resolution/width - resolution;
+            else
+                ratio = resolution - width*resolution/height;
 
-			//узнаем в каком из путей содержится и записываем индекс путя.
-			index = pOptions->searchPaths.IsHasSubPath(path);
-		}
-	}
+            valid = pOptions->validPaths.IsHasSubPath(path) != AD_IS_NOT_EXIST || 
+                pOptions->validPaths.IsHasPath(path) != AD_IS_NOT_EXIST;
+            index = pOptions->searchPaths.IsHasSubPath(path);
+        }
+    }
 
-	void TImageData::Turn(TUInt8 *pBuffer)
-	{
-		std::swap(width, height);
-		ratio = -ratio;
-		data->Turn(pBuffer);
-	}
+    void TImageData::Turn(TUInt8 *pBuffer)
+    {
+        std::swap(width, height);
+        ratio = -ratio;
+        data->Turn(pBuffer);
+    }
 
-	void TImageData::Mirror(TUInt8 *pBuffer)
-	{
-		data->Mirror(pBuffer);
-	}
+    void TImageData::Mirror(TUInt8 *pBuffer)
+    {
+        data->Mirror(pBuffer);
+    }
 
-	void TImageData::FreeGlobal()
-	{
-		if (hGlobal && FreeFileMemory(hGlobal, hGlobalSize))
-		{
-			hGlobal = NULL;
-			hGlobalSize = 0;
-		}
-	}
+    void TImageData::FreeGlobal()
+    {
+        if (hGlobal && FreeFileMemory(hGlobal, hGlobalSize))
+        {
+            hGlobal = NULL;
+            hGlobalSize = 0;
+        }
+    }
 
-	bool TImageData::NeedToSave() const 
-	{
-		return (data != NULL && data->filled) || defect != AD_DEFECT_UNDEFINE;
-	}
+    bool TImageData::NeedToSave() const 
+    {
+        return (data != NULL && data->filled) || defect != AD_DEFECT_UNDEFINE;
+    }
 }

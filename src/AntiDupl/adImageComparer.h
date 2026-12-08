@@ -1,4 +1,4 @@
-/*
+﻿/*
 * AntiDupl.NET Program (http://ermig1979.github.io/AntiDupl).
 *
 * Copyright (c) 2002-2018 Yermalayeu Ihar.
@@ -34,17 +34,16 @@ namespace ad
     struct TOptions;
     class TEngine;
     class TResultStorage;
-	class TImageDataStorage;
+    class TImageDataStorage;
     typedef TImageData* TImageDataPtr;
-    //-------------------------------------------------------------------------
-	// Общий класс движка
+
     class TImageComparer
     {
     protected:
         typedef std::list<TImageDataPtr> TImageDataPtrList;
         struct Set
         {
-            TImageDataPtrList valid; //проверенные
+            TImageDataPtrList valid;
             TImageDataPtrList other;
         };
         typedef std::vector<Set> Sets;
@@ -58,26 +57,31 @@ namespace ad
         void Accept(TImageDataPtr pImageData, bool add);
 
     protected:
-        virtual void Add(TImageDataPtr pImageData) = 0; // pure virtual or abstract function and requires to be overwritten in an derived class
+        virtual void Add(TImageDataPtr pImageData) = 0;
         virtual void Compare(TImageDataPtr pOriginal, TImageDataPtr pTransformed, adTransformType transform) = 0;
-		virtual bool IsDuplPair(TImageDataPtr pFirst, TImageDataPtr pSecond, double *pDifference); //виртуальная функция, но не обязательно ее переопределять
-        //Comparison of images with search of the optimal shift (shiftedImage option).
+        virtual bool IsDuplPair(TImageDataPtr pFirst, TImageDataPtr pSecond, double *pDifference);
         virtual bool ShiftedDifference(TImageDataPtr pFirst, TImageDataPtr pSecond, double *pDifference);
         bool PassControls(TImageDataPtr pFirst, TImageDataPtr pSecond);
-        //Search of a nonzero shift of the reduced images that minimizes the squared difference.
         bool FindShift(TImageDataPtr pFirst, TImageDataPtr pSecond, int &dx, int &dy);
         void AddToSet(Set &set, TImageDataPtr pImageData);
         void CompareWithSet(const Set &set, TImageDataPtr pOriginal, TImageDataPtr pTransformed, adTransformType transform);
 
-        TUInt8* m_pMask;      //mask of the central comparison area (ignoreFrameWidth)
-        int m_fastThreshold;  //threshold for the 4x4 fast signature
-        // A metric's value for two images, made 0 exactly when their decoded
-        // pixels are the same: reduced images can be equal for images that
-        // differ, which then get MIN_DIFFERENCE_OF_DIFFERENT_PIXELS at least.
-        static double PixelDifference(TImageDataPtr pFirst, TImageDataPtr pSecond, double metric);
+        // The mean of the sixteen rounded fast cells, in [0,255]. Its
+        // rounding error against the reduced-image mean is at most one level.
+        static int GetFastMeanIndex(TImageDataPtr pImageData);
+        void CompareWithFastMeanBuckets(const Sets &sets, int index, int radius,
+            TImageDataPtr pOriginal, TImageDataPtr pTransformed, adTransformType transform);
+
+        TUInt8* m_pMask;
+        int m_fastThreshold;
+
+        // Alpha is compared as a local 4x4-block RMS difference as well as the
+        // selected algorithm's own metric. alphaShiftX/Y align the thumbnail
+        // when the caller is evaluating a shifted-image candidate.
+        double PixelDifference(TImageDataPtr pFirst, TImageDataPtr pSecond,
+            double metric, int alphaShiftX = 0, int alphaShiftY = 0);
 
     private:
-        //Comparison of an image pair without shift and (if enabled) with shift compensation; the smaller difference is kept.
         bool IsDuplPairAny(TImageDataPtr pFirst, TImageDataPtr pSecond, double *pDifference);
 
         TResultStorage *m_pResult;
@@ -88,99 +92,83 @@ namespace ad
         int m_maxDifference;
         size_t m_mainSize;
     };
-    //-------------------------------------------------------------------------
-    class TImageComparer_0D : public TImageComparer 
+
+    class TImageComparer_0D : public TImageComparer
     {
     public:
-        TImageComparer_0D(TEngine *pEngine); //конструктор
-
+        TImageComparer_0D(TEngine *pEngine);
     protected:
         virtual void Add(TImageDataPtr pImageData);
         virtual void Compare(TImageDataPtr pOriginal, TImageDataPtr pTransformed, adTransformType transform);
     };
-    //-------------------------------------------------------------------------
+
     class TImageComparer_1D : public TImageComparer
     {
         static const int RANGE = 256;
-
     public:
         TImageComparer_1D(TEngine *pEngine);
-
     protected:
         virtual void Add(TImageDataPtr pImageData);
         virtual void Compare(TImageDataPtr pOriginal, TImageDataPtr pTransformed, adTransformType transform);
-
     private:
         int GetIndex(TImageDataPtr pImageData);
-
         int m_halfCompareRange;
     };
-    //-------------------------------------------------------------------------
+
     class TImageComparer_3D : public TImageComparer
     {
-		// Многомерные индексы
         struct TIndex
         {
-            int s;//total sum of fast data pixels;
-            int x;//difference between left and right half of fast data pixels;
-            int y;//difference between bottom and top half of fast data pixels;
+            int s;
+            int x;
+            int y;
         };
     public:
         TImageComparer_3D(TEngine *pEngine);
-
     protected:
         virtual void Add(TImageDataPtr pImageData);
         virtual void Compare(TImageDataPtr pOriginal, TImageDataPtr pTransformed, adTransformType transform);
-
     private:
         void GetIndex(TImageDataPtr pImageData, TIndex& index);
-
         int m_maxRange;
         int m_halfCompareRange;
         TIndex m_shift, m_range, m_stride;
     };
-	//-------------------------------------------------------------------------
-    class TImageComparer_SSIM : public TImageComparer 
+
+    class TImageComparer_SSIM : public TImageComparer
     {
     public:
-        TImageComparer_SSIM(TEngine *pEngine); //конструктор
-
-    protected:
-        virtual void Add(TImageDataPtr pImageData);
-        virtual void Compare(TImageDataPtr pOriginal, TImageDataPtr pTransformed, adTransformType transform);
-		virtual bool IsDuplPair(TImageDataPtr pFirst, TImageDataPtr pSecond, double *pDifference);
-        virtual bool ShiftedDifference(TImageDataPtr pFirst, TImageDataPtr pSecond, double *pDifference);
-
-    private:
-		double C1;
-		double C2;
-    };
-    //-------------------------------------------------------------------------
-    // Local colour difference: the colour thumbnails split into
-    // COLOR_BLOCK_SIZE square blocks, each block's RMS difference over its
-    // pixels and B, G, R, and the worst block as the difference, in percent
-    // of 255. A change confined to a small area counts in full, and so does
-    // a change of colour that keeps the brightness.
-    class TImageComparer_LocalColor : public TImageComparer
-    {
-    public:
-        TImageComparer_LocalColor(TEngine *pEngine);
-
+        TImageComparer_SSIM(TEngine *pEngine);
     protected:
         virtual void Add(TImageDataPtr pImageData);
         virtual void Compare(TImageDataPtr pOriginal, TImageDataPtr pTransformed, adTransformType transform);
         virtual bool IsDuplPair(TImageDataPtr pFirst, TImageDataPtr pSecond, double *pDifference);
-        // None here: the base's shift search measures the grey reduced images
-        // in mean square's percents, which aren't this comparer's differences.
         virtual bool ShiftedDifference(TImageDataPtr pFirst, TImageDataPtr pSecond, double *pDifference);
 
+        // Conservative necessary-condition bucket radius. Specialised
+        // descendants can tighten it or set it to 255 (full candidate set).
+        int m_meanSearchRadius;
     private:
-        size_t m_frameBlocks; // blocks left out along each edge (Ignore frame width)
-        uint64_t m_blockThreshold; // a block's squared-difference sum above this fails the pair
-        int m_fastCellThreshold; // so does a fast-data cell difference above this
+        double C1;
+        double C2;
     };
-    //-------------------------------------------------------------------------
+
+    class TImageComparer_LocalColor : public TImageComparer
+    {
+    public:
+        TImageComparer_LocalColor(TEngine *pEngine);
+    protected:
+        virtual void Add(TImageDataPtr pImageData);
+        virtual void Compare(TImageDataPtr pOriginal, TImageDataPtr pTransformed, adTransformType transform);
+        virtual bool IsDuplPair(TImageDataPtr pFirst, TImageDataPtr pSecond, double *pDifference);
+        virtual bool ShiftedDifference(TImageDataPtr pFirst, TImageDataPtr pSecond, double *pDifference);
+    private:
+        size_t m_frameBlocks;
+        uint64_t m_blockThreshold;
+        int m_fastCellThreshold;
+        int m_meanSearchRadius;
+    };
+
     TImageComparer* CreateImageComparer(TEngine *pEngine);
-    //-------------------------------------------------------------------------
 }
-#endif//__adImageComparer_h__ 
+#endif//__adImageComparer_h__

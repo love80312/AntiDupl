@@ -22,6 +22,7 @@
 * SOFTWARE.
 */
 #include <math.h>
+#include <cmath>
 #include <climits>
 #include <cstdlib>
 
@@ -38,8 +39,6 @@ namespace ad
 {
     const unsigned char FRAME_MASK_INDEX = 0xFF;
 
-    //-------------------------------------------------------------------------
-
     TImageComparer::TImageComparer(TEngine *pEngine)
         :m_pOptions(pEngine->Options()),
         m_pResult(pEngine->Result()),
@@ -47,9 +46,6 @@ namespace ad
         m_pBuffer(NULL),
         m_pMask(NULL)
     {
-        // The threshold may be a fraction of a percent: kept as a double, and
-        // the sums derived from it rounded up, so that they let through
-        // every pair the exact difference is then checked on.
         double thresholdPerPixel = Simd::Square(m_pOptions->compare.thresholdDifference * PIXEL_MAX_DIFFERENCE) /
             Simd::Square(double(DENOMINATOR));
         m_fastThreshold = int(ceil(FAST_DATA_SIZE * thresholdPerPixel));
@@ -87,9 +83,7 @@ namespace ad
     TImageComparer::~TImageComparer()
     {
         if(m_pOptions->advanced.ignoreFrameWidth > 0)
-        {
             SimdFree(m_pMask);
-        }
 
         if(m_pOptions->compare.transformedImage == TRUE)
         {
@@ -116,23 +110,17 @@ namespace ad
             Add(pImageData);
     }
 
-    // Переданное изображение свравнивается с набором проверенных и остальных.
-    // pOriginal - оригинальное изображение.
-    // pTransformed - трансформированное, если применяется трансформация или то же что и оригинальное.
     void TImageComparer::CompareWithSet(const Set &set, TImageDataPtr pOriginal, TImageDataPtr pTransformed, adTransformType transform)
     {
         double difference;
-        // Если картинка не в проверенных
         if(!pTransformed->valid)
         {
-            // Сравниваем с набором проверенных
             for(TImageDataPtrList::const_iterator i = set.valid.begin(); i != set.valid.end(); ++i)
             {
                 if(IsDuplPairAny(pTransformed, *i, &difference))
                     m_pResult->AddDuplImagePair(pOriginal, *i, difference, transform);
             }
         }
-        // Сравниваем с набором остальных
         for(TImageDataPtrList::const_iterator i = set.other.begin(); i != set.other.end(); ++i)
         {
             if(IsDuplPairAny(pTransformed, *i, &difference))
@@ -148,23 +136,35 @@ namespace ad
             set.other.push_back(pImageData);
     }
 
-    // Сравнение двух картинок
+    int TImageComparer::GetFastMeanIndex(TImageDataPtr pImageData)
+    {
+        int sum = 8;
+        for(int i = 0; i < FAST_DATA_SIZE; ++i)
+            sum += pImageData->data->fast[i];
+        return sum >> 4;
+    }
+
+    void TImageComparer::CompareWithFastMeanBuckets(const Sets &sets, int index, int radius,
+        TImageDataPtr pOriginal, TImageDataPtr pTransformed, adTransformType transform)
+    {
+        const int first = std::max(0, index - radius);
+        const int last = std::min(255, index + radius);
+        for(int i = first; i <= last; ++i)
+            CompareWithSet(sets[i], pOriginal, pTransformed, transform);
+    }
+
     bool TImageComparer::IsDuplPair(TImageDataPtr pFirst, TImageDataPtr pSecond, double *pDifference)
     {
-        if(m_pOptions->compare.typeControl == TRUE &&
-            pFirst->type != pSecond->type)
+        if(m_pOptions->compare.typeControl == TRUE && pFirst->type != pSecond->type)
             return false;
 
         if(m_pOptions->compare.sizeControl == TRUE &&
-            (pFirst->height != pSecond->height ||
-            pFirst->width != pSecond->width))
+            (pFirst->height != pSecond->height || pFirst->width != pSecond->width))
             return false;
 
-        if(m_pOptions->compare.ratioControl == TRUE)
-        {
-            if(Simd::Square(pFirst->ratio - pSecond->ratio) > Simd::Square(RATIO_THRESHOLD_DIFFERENCE))
-                return false;
-        }
+        if(m_pOptions->compare.ratioControl == TRUE &&
+            Simd::Square(pFirst->ratio - pSecond->ratio) > Simd::Square(RATIO_THRESHOLD_DIFFERENCE))
+            return false;
 
         if(m_pOptions->compare.compareInsideOneFolder == FALSE && TPath::EqualByDirectory(pFirst->path, pSecond->path))
             return false;
@@ -201,55 +201,41 @@ namespace ad
         return true;
     }
 
-    //Common checks of an image pair before the difference calculation (type, size, ratio, paths).
     bool TImageComparer::PassControls(TImageDataPtr pFirst, TImageDataPtr pSecond)
     {
-        if(m_pOptions->compare.typeControl == TRUE &&
-            pFirst->type != pSecond->type)
+        if(m_pOptions->compare.typeControl == TRUE && pFirst->type != pSecond->type)
             return false;
-
         if(m_pOptions->compare.sizeControl == TRUE &&
-            (pFirst->height != pSecond->height ||
-            pFirst->width != pSecond->width))
+            (pFirst->height != pSecond->height || pFirst->width != pSecond->width))
             return false;
-
-        if(m_pOptions->compare.ratioControl == TRUE)
-        {
-            if(Simd::Square(pFirst->ratio - pSecond->ratio) > Simd::Square(RATIO_THRESHOLD_DIFFERENCE))
-                return false;
-        }
-
+        if(m_pOptions->compare.ratioControl == TRUE &&
+            Simd::Square(pFirst->ratio - pSecond->ratio) > Simd::Square(RATIO_THRESHOLD_DIFFERENCE))
+            return false;
         if(m_pOptions->compare.compareInsideOneFolder == FALSE && TPath::EqualByDirectory(pFirst->path, pSecond->path))
             return false;
-
         if(m_pOptions->compare.compareInsideOneSearchPath == FALSE && pFirst->index == pSecond->index)
             return false;
-
         return true;
     }
 
-    //Absolute value of an int.
     static int AbsInt(int value)
     {
         return value < 0 ? -value : value;
     }
 
-    //Squared difference of two images on the overlap area at shift (dx, dy): pFirst[y][x] ~ pSecond[y + dy][x + dx].
     static uint64_t ShiftedSquaredDifference(const TUInt8 *pFirst, const TUInt8 *pSecond, size_t side,
         int dx, int dy, int x0, int y0, int width, int height)
     {
         uint64_t sum = 0, row = 0;
         for(int y = y0; y < y0 + height; ++y)
         {
-            SimdSquaredDifferenceSum(pFirst + y * side + x0, side, pSecond + (y + dy) * side + x0 + dx, side, width, 1, &row);
+            SimdSquaredDifferenceSum(pFirst + y * side + x0, side,
+                pSecond + (y + dy) * side + x0 + dx, side, width, 1, &row);
             sum += row;
         }
         return sum;
     }
 
-    //Search of a nonzero shift of the second reduced image relative to the first one.
-    //Two-stage search on the reduced images: a strided global scan over the whole admissible range locates a rough minimum, then a dense window of one stride around it refines the shift to pixel precision. Both stages keep only candidates whose area-normalized squared difference passes the relaxed threshold and whose overlap covers at least a half of the image.
-    //Returns false if no suitable nonzero shift is found.
     bool TImageComparer::FindShift(TImageDataPtr pFirst, TImageDataPtr pSecond, int &dx, int &dy)
     {
         const size_t side = m_pOptions->advanced.reducedImageSize;
@@ -266,7 +252,7 @@ namespace ad
             const int centerDy = pass == 0 ? 0 : bestDy;
             const int border = pass == 0 ? maxShift : stride;
             const int step = pass == 0 ? stride : 1;
-            uint64_t passBest = bestMain; //keep the previous stage result as the fallback
+            uint64_t passBest = bestMain;
             int passDx = bestDx, passDy = bestDy;
             for(int sy = centerDy - border; sy <= centerDy + border; sy += step)
             {
@@ -282,7 +268,8 @@ namespace ad
                     int height = int(side) - AbsInt(sy);
                     if(size_t(width) * size_t(height) < minArea)
                         continue;
-                    uint64_t difference = ShiftedSquaredDifference(pFirst->data->main, pSecond->data->main, side, sx, sy, x0, y0, width, height);
+                    uint64_t difference = ShiftedSquaredDifference(
+                        pFirst->data->main, pSecond->data->main, side, sx, sy, x0, y0, width, height);
                     if(difference * size_t(side) * size_t(side) > mainThreshold * size_t(width) * size_t(height))
                         continue;
                     if(difference < passBest)
@@ -305,7 +292,6 @@ namespace ad
         return true;
     }
 
-    //Comparison of images with shift compensation: the shift minimizing the difference is found, and the difference is computed on the overlap area normalized by its area.
     bool TImageComparer::ShiftedDifference(TImageDataPtr pFirst, TImageDataPtr pSecond, double *pDifference)
     {
         int dx, dy;
@@ -314,8 +300,6 @@ namespace ad
 
         const size_t side = m_pOptions->advanced.reducedImageSize;
         int frame = m_pOptions->GetIgnoreWidthFrame();
-
-        //Overlap area in coordinates of the first image, taking the ignored frame into account.
         int x0 = std::max(frame, frame - dx);
         int y0 = std::max(frame, frame - dy);
         int x1 = std::min(int(side) - frame, int(side) - frame - dx);
@@ -332,21 +316,19 @@ namespace ad
             sum += row;
         }
 
+        const int alphaDx = int(std::floor(double(dx) * COLOR_IMAGE_SIZE / side + (dx >= 0 ? 0.5 : -0.5)));
+        const int alphaDy = int(std::floor(double(dy) * COLOR_IMAGE_SIZE / side + (dy >= 0 ? 0.5 : -0.5)));
         double difference = PixelDifference(pFirst, pSecond,
-            sqrt(double(sum) / (Simd::Square(PIXEL_MAX_DIFFERENCE) * double(width) * double(height))) * 100);
+            sqrt(double(sum) / (Simd::Square(PIXEL_MAX_DIFFERENCE) * double(width) * double(height))) * 100,
+            alphaDx, alphaDy);
         if(difference > m_pOptions->compare.thresholdDifference)
             return false;
         *pDifference = difference;
         return true;
     }
 
-    //Comparison of an image pair without shift and (if the option is enabled) with shift compensation.
-    //When the option is enabled, the smaller of the two differences is chosen, so that the compensation improves the estimate even when the images match without any shift.
     bool TImageComparer::IsDuplPairAny(TImageDataPtr pFirst, TImageDataPtr pSecond, double *pDifference)
     {
-        // Apply the optional exact filename-and-extension filter before any
-        // comparison path, including shifted-image compensation.
-        // TPath compares normalized names without directory paths and ignores case.
         if(m_pOptions->compare.compareSameFileName == TRUE &&
             !TPath::EqualByNameWithExtension(pFirst->path, pSecond->path))
             return false;
@@ -371,15 +353,68 @@ namespace ad
         return matched;
     }
 
-    double TImageComparer::PixelDifference(TImageDataPtr pFirst, TImageDataPtr pSecond, double metric)
+    // The alpha metric is computed over aligned 4x4 thumbnail blocks. For
+    // shifted comparisons, only complete blocks inside the overlap are used;
+    // edge fragments are deliberately excluded to avoid treating translation
+    // padding as transparency changes.
+    static double CalculateAlphaDifference(TImageDataPtr pFirst, TImageDataPtr pSecond,
+        TOptions *options, int shiftX, int shiftY)
+    {
+        const size_t n = COLOR_IMAGE_SIZE;
+        const size_t block = COLOR_BLOCK_SIZE;
+        const size_t blockCount = n / block;
+        const int framePixels = int(std::ceil(n * options->advanced.ignoreFrameWidth / double(DENOMINATOR)));
+        const int frameBlocks = (framePixels + int(block) - 1) / int(block);
+        const int overlapLeft = std::max(framePixels, framePixels - shiftX);
+        const int overlapTop = std::max(framePixels, framePixels - shiftY);
+        const int overlapRight = std::min(int(n) - framePixels, int(n) - framePixels - shiftX);
+        const int overlapBottom = std::min(int(n) - framePixels, int(n) - framePixels - shiftY);
+        if(overlapRight <= overlapLeft || overlapBottom <= overlapTop)
+            return 100.0;
+
+        uint64_t worst = 0;
+        const TUInt8 *a = pFirst->data->alpha;
+        const TUInt8 *b = pSecond->data->alpha;
+        for(size_t by = frameBlocks; by < blockCount - frameBlocks; ++by)
+        {
+            const int y0 = int(by * block);
+            const int y1 = y0 + int(block);
+            if(y0 < overlapTop || y1 > overlapBottom)
+                continue;
+            for(size_t bx = frameBlocks; bx < blockCount - frameBlocks; ++bx)
+            {
+                const int x0 = int(bx * block);
+                const int x1 = x0 + int(block);
+                if(x0 < overlapLeft || x1 > overlapRight)
+                    continue;
+
+                uint64_t sum = 0;
+                for(int y = y0; y < y1; ++y)
+                {
+                    for(int x = x0; x < x1; ++x)
+                    {
+                        const int d = int(a[size_t(y) * n + size_t(x)]) -
+                            int(b[size_t(y + shiftY) * n + size_t(x + shiftX)]);
+                        sum += uint64_t(d * d);
+                    }
+                }
+                worst = std::max(worst, sum);
+            }
+        }
+        return sqrt(double(worst) / double(block * block)) * DENOMINATOR / PIXEL_MAX_DIFFERENCE;
+    }
+
+    double TImageComparer::PixelDifference(TImageDataPtr pFirst, TImageDataPtr pSecond,
+        double metric, int alphaShiftX, int alphaShiftY)
     {
         if(pFirst->data->pixelHash != 0 && pFirst->data->pixelHash == pSecond->data->pixelHash &&
             pFirst->width == pSecond->width && pFirst->height == pSecond->height)
             return 0;
-        return std::max(metric, MIN_DIFFERENCE_OF_DIFFERENT_PIXELS);
+        const double alphaDifference = CalculateAlphaDifference(
+            pFirst, pSecond, m_pOptions, alphaShiftX, alphaShiftY);
+        return std::max(std::max(metric, alphaDifference), MIN_DIFFERENCE_OF_DIFFERENT_PIXELS);
     }
 
-    //-------------------------------------------------------------------------
     TImageComparer_0D::TImageComparer_0D(TEngine *pEngine)
         :TImageComparer(pEngine)
     {
@@ -396,7 +431,6 @@ namespace ad
         CompareWithSet(m_sets[0], pOriginal, pTransformed, transform);
     }
 
-    //-------------------------------------------------------------------------
     TImageComparer_1D::TImageComparer_1D(TEngine *pEngine)
         :TImageComparer(pEngine)
     {
@@ -418,13 +452,9 @@ namespace ad
 
     int TImageComparer_1D::GetIndex(TImageDataPtr pImageData)
     {
-        int sum = 8;
-        for(int i = 0; i < FAST_DATA_SIZE; ++i)
-            sum += pImageData->data->fast[i];
-        return sum >> 4;
+        return GetFastMeanIndex(pImageData);
     }
 
-    //-------------------------------------------------------------------------
     TImageComparer_3D::TImageComparer_3D(TEngine *pEngine)
         :TImageComparer(pEngine)
     {
@@ -472,9 +502,7 @@ namespace ad
             for(int x = lo.x; x < hi.x; x += m_stride.x)
             {
                 for(int y = lo.y; y < hi.y; y += m_stride.y)
-                {
                     CompareWithSet(m_sets[s + x + y], pOriginal, pTransformed, transform);
-                }
             }
         }
     }
@@ -497,47 +525,53 @@ namespace ad
         index.y = std::max(0, std::min(m_range.y - 1, index.y - m_shift.y));
     }
 
-    //-------------------------------------------------------------------------
     TImageComparer_SSIM::TImageComparer_SSIM(TEngine *pEngine)
         :TImageComparer(pEngine)
     {
-        //константы
         C1 = pow(0.01 * PIXEL_MAX_DIFFERENCE, 2);
         C2 = pow(0.03 * PIXEL_MAX_DIFFERENCE, 2);
-        m_sets.resize(1);
+
+        const size_t side = m_pOptions->advanced.reducedImageSize;
+        const double q = std::max(0.0, std::min(1.0, m_pOptions->compare.thresholdDifference / double(DENOMINATOR)));
+        // For SSIM, SSIM = L*C with C <= 1. A passing pair must therefore
+        // satisfy L >= 1-q, which bounds the mean difference:
+        // (mean1-mean2)^2 <= q*(mean1^2+mean2^2+C1).
+        // Bound the right-hand side over means in [0,255], then add two
+        // levels for the sixteen rounded fast cells and bucket quantisation.
+        m_meanSearchRadius = 255;
+        if (side % FAST_IMAGE_SIZE == 0 &&
+            m_pOptions->advanced.ignoreFrameWidth == 0 &&
+            m_pOptions->compare.shiftedImage == FALSE && q < 1.0)
+        {
+            const double bound = sqrt(q * (2.0 * 255.0 * 255.0 + C1));
+            m_meanSearchRadius = (std::min)(255, int(ceil(bound)) + 2);
+        }
+        m_sets.resize(256);
     }
 
     void TImageComparer_SSIM::Add(TImageDataPtr pImageData)
     {
-        AddToSet(m_sets[0], pImageData);
+        AddToSet(m_sets[GetFastMeanIndex(pImageData)], pImageData);
     }
 
     void TImageComparer_SSIM::Compare(TImageDataPtr pOriginal, TImageDataPtr pTransformed, adTransformType transform)
     {
-        CompareWithSet(m_sets[0], pOriginal, pTransformed, transform);
+        CompareWithFastMeanBuckets(m_sets, GetFastMeanIndex(pTransformed), m_meanSearchRadius,
+            pOriginal, pTransformed, transform);
     }
 
-    // Сравнение двух картинок SSIM методом
     bool TImageComparer_SSIM::IsDuplPair(TImageDataPtr pFirst, TImageDataPtr pSecond, double *pDifference)
     {
-        if(m_pOptions->compare.typeControl == TRUE &&
-            pFirst->type != pSecond->type)
+        if(m_pOptions->compare.typeControl == TRUE && pFirst->type != pSecond->type)
             return false;
-
         if(m_pOptions->compare.sizeControl == TRUE &&
-            (pFirst->height != pSecond->height ||
-            pFirst->width != pSecond->width))
+            (pFirst->height != pSecond->height || pFirst->width != pSecond->width))
             return false;
-
-        if(m_pOptions->compare.ratioControl == TRUE)
-        {
-            if(Simd::Square(pFirst->ratio - pSecond->ratio) > Simd::Square(RATIO_THRESHOLD_DIFFERENCE))
-                return false;
-        }
-
+        if(m_pOptions->compare.ratioControl == TRUE &&
+            Simd::Square(pFirst->ratio - pSecond->ratio) > Simd::Square(RATIO_THRESHOLD_DIFFERENCE))
+            return false;
         if(m_pOptions->compare.compareInsideOneFolder == FALSE && TPath::EqualByDirectory(pFirst->path, pSecond->path))
             return false;
-
         if(m_pOptions->compare.compareInsideOneSearchPath == FALSE && pFirst->index == pSecond->index)
             return false;
 
@@ -546,9 +580,6 @@ namespace ad
         SimdCorrelationSum(pFirst->data->main, side, pSecond->data->main, side, side, side, &correlationSum);
 
         double difference;
-        // Sum(a*b) == Sum(a*a) == Sum(b*b) only for equal planes, since then
-        // Sum((a-b)^2) is 0. The integer test makes equal planes exactly 0,
-        // which floating point rounding (and /fp:fast) cannot promise.
         if(correlationSum == pFirst->data->sumSquare && correlationSum == pSecond->data->sumSquare)
             difference = 0;
         else
@@ -566,8 +597,6 @@ namespace ad
                 difference = 0;
         }
         difference = PixelDifference(pFirst, pSecond, difference);
-
-        // если различие больше заданного, то не дубликаты
         if(difference > m_pOptions->compare.thresholdDifference)
             return false;
 
@@ -577,7 +606,6 @@ namespace ad
         return true;
     }
 
-    // Comparison of two images by the SSIM method with shift compensation on the overlap area.
     bool TImageComparer_SSIM::ShiftedDifference(TImageDataPtr pFirst, TImageDataPtr pSecond, double *pDifference)
     {
         int dx, dy;
@@ -586,7 +614,6 @@ namespace ad
 
         const size_t side = m_pOptions->advanced.reducedImageSize;
         int frame = m_pOptions->GetIgnoreWidthFrame();
-
         int x0 = std::max(frame, frame - dx);
         int y0 = std::max(frame, frame - dy);
         int x1 = std::min(int(side) - frame, int(side) - frame - dx);
@@ -622,7 +649,13 @@ namespace ad
         double difference = 100 - double(res) * 100;
         if(difference < 0)
             difference = 0;
-        difference = PixelDifference(pFirst, pSecond, difference);
+        const int alphaDx = int(dx >= 0 ?
+            std::floor(double(dx) * COLOR_IMAGE_SIZE / side + 0.5) :
+            std::ceil(double(dx) * COLOR_IMAGE_SIZE / side - 0.5));
+        const int alphaDy = int(dy >= 0 ?
+            std::floor(double(dy) * COLOR_IMAGE_SIZE / side + 0.5) :
+            std::ceil(double(dy) * COLOR_IMAGE_SIZE / side - 0.5));
+        difference = PixelDifference(pFirst, pSecond, difference, alphaDx, alphaDy);
         if(difference > m_pOptions->compare.thresholdDifference)
             return false;
 
@@ -630,60 +663,50 @@ namespace ad
         return true;
     }
 
-    //-------------------------------------------------------------------------
     TImageComparer_LocalColor::TImageComparer_LocalColor(TEngine *pEngine)
         :TImageComparer(pEngine)
     {
-        m_sets.resize(1);
         const double threshold = m_pOptions->compare.thresholdDifference * double(PIXEL_MAX_DIFFERENCE) / DENOMINATOR;
         m_blockThreshold = uint64_t(floor(COLOR_BLOCK_SIZE * COLOR_BLOCK_SIZE * 3 * threshold * threshold));
-
-        // A fast-data cell is the mean grey of a sixteenth of the image, a
-        // whole number of blocks. Grey weighs B, G and R with weights whose
-        // squares sum to 0.447, so a cell's grey difference is at most
-        // sqrt(3*0.447) = 1.158 times the RMS colour difference of its worst
-        // block; 3 levels cover the rounding in both thumbnails. Not used with
-        // a frame, whose edge need not fall on a block edge.
         m_fastCellThreshold = m_pOptions->advanced.ignoreFrameWidth > 0 ? INT_MAX : int(ceil(1.158 * threshold)) + 3;
         const size_t framePixels = (size_t)ceil(COLOR_IMAGE_SIZE * m_pOptions->advanced.ignoreFrameWidth / double(DENOMINATOR));
         m_frameBlocks = (framePixels + COLOR_BLOCK_SIZE - 1) / COLOR_BLOCK_SIZE;
+
+        m_meanSearchRadius = 255;
+        if (m_pOptions->advanced.reducedImageSize % FAST_IMAGE_SIZE == 0 &&
+            m_pOptions->advanced.ignoreFrameWidth == 0 && m_fastCellThreshold < 253)
+            m_meanSearchRadius = std::min(255, m_fastCellThreshold + 2);
+        m_sets.resize(256);
     }
 
     void TImageComparer_LocalColor::Add(TImageDataPtr pImageData)
     {
-        AddToSet(m_sets[0], pImageData);
+        AddToSet(m_sets[GetFastMeanIndex(pImageData)], pImageData);
     }
 
     void TImageComparer_LocalColor::Compare(TImageDataPtr pOriginal, TImageDataPtr pTransformed, adTransformType transform)
     {
-        CompareWithSet(m_sets[0], pOriginal, pTransformed, transform);
+        CompareWithFastMeanBuckets(m_sets, GetFastMeanIndex(pTransformed), m_meanSearchRadius,
+            pOriginal, pTransformed, transform);
     }
 
-    bool TImageComparer_LocalColor::ShiftedDifference(TImageDataPtr pFirst, TImageDataPtr pSecond, double *pDifference)
+    bool TImageComparer_LocalColor::ShiftedDifference(TImageDataPtr, TImageDataPtr, double *)
     {
         return false;
     }
 
     bool TImageComparer_LocalColor::IsDuplPair(TImageDataPtr pFirst, TImageDataPtr pSecond, double *pDifference)
     {
-        if(m_pOptions->compare.typeControl == TRUE &&
-            pFirst->type != pSecond->type)
+        if(m_pOptions->compare.typeControl == TRUE && pFirst->type != pSecond->type)
             return false;
-
         if(m_pOptions->compare.sizeControl == TRUE &&
-            (pFirst->height != pSecond->height ||
-            pFirst->width != pSecond->width))
+            (pFirst->height != pSecond->height || pFirst->width != pSecond->width))
             return false;
-
-        if(m_pOptions->compare.ratioControl == TRUE)
-        {
-            if(Simd::Square(pFirst->ratio - pSecond->ratio) > Simd::Square(RATIO_THRESHOLD_DIFFERENCE))
-                return false;
-        }
-
+        if(m_pOptions->compare.ratioControl == TRUE &&
+            Simd::Square(pFirst->ratio - pSecond->ratio) > Simd::Square(RATIO_THRESHOLD_DIFFERENCE))
+            return false;
         if(m_pOptions->compare.compareInsideOneFolder == FALSE && TPath::EqualByDirectory(pFirst->path, pSecond->path))
             return false;
-
         if(m_pOptions->compare.compareInsideOneSearchPath == FALSE && pFirst->index == pSecond->index)
             return false;
 
@@ -729,9 +752,6 @@ namespace ad
         return true;
     }
 
-    //-------------------------------------------------------------------------
-    // SSIM for a rectangular region of the existing reduced grayscale image.
-    // No image decoding, allocation, or persistent per-image cache is required.
     static double CalculateSsimRegionDifference(TImageDataPtr pFirst, TImageDataPtr pSecond,
         int x0, int y0, int width, int height, int secondOffsetX = 0, int secondOffsetY = 0)
     {
@@ -752,7 +772,6 @@ namespace ad
             SimdCorrelationSum(pRow1, stride, pRow2, stride, width, 1, &row); correlationSum += row;
         }
 
-        // Preserve exact zero for identical reduced regions despite floating-point rounding.
         if(correlationSum == squareSum1 && correlationSum == squareSum2)
             return 0.0;
 
@@ -772,7 +791,6 @@ namespace ad
         return std::max(0.0, 100.0 * (1.0 - ssim));
     }
 
-    // 4 × 4 grid: 80% area-weighted average plus 20% worst-region difference.
     static double CalculateBlockSsimDifference(TImageDataPtr pFirst, TImageDataPtr pSecond,
         int x0, int y0, int width, int height, int secondOffsetX = 0, int secondOffsetY = 0)
     {
@@ -807,7 +825,12 @@ namespace ad
     class TImageComparer_BlockSSIM : public TImageComparer_SSIM
     {
     public:
-        TImageComparer_BlockSSIM(TEngine *pEngine) : TImageComparer_SSIM(pEngine) {}
+        TImageComparer_BlockSSIM(TEngine *pEngine) : TImageComparer_SSIM(pEngine)
+        {
+            // Block SSIM permits a large luminance change inside one small
+            // region; a global-mean bucket is not a necessary condition.
+            m_meanSearchRadius = 255;
+        }
 
     protected:
         virtual bool IsDuplPair(TImageDataPtr pFirst, TImageDataPtr pSecond, double *pDifference)
@@ -841,7 +864,13 @@ namespace ad
             if(width <= 0 || height <= 0)
                 return false;
             double difference = CalculateBlockSsimDifference(pFirst, pSecond, x0, y0, width, height, dx, dy);
-            difference = PixelDifference(pFirst, pSecond, difference);
+            const int alphaDx = int(dx >= 0 ?
+                std::floor(double(dx) * COLOR_IMAGE_SIZE / side + 0.5) :
+                std::ceil(double(dx) * COLOR_IMAGE_SIZE / side - 0.5));
+            const int alphaDy = int(dy >= 0 ?
+                std::floor(double(dy) * COLOR_IMAGE_SIZE / side + 0.5) :
+                std::ceil(double(dy) * COLOR_IMAGE_SIZE / side - 0.5));
+            difference = PixelDifference(pFirst, pSecond, difference, alphaDx, alphaDy);
             if(difference > m_pOptions->compare.thresholdDifference)
                 return false;
             *pDifference = difference;
@@ -862,6 +891,14 @@ namespace ad
             const size_t framePixels = (size_t)ceil(COLOR_IMAGE_SIZE *
                 m_pOptions->advanced.ignoreFrameWidth / double(DENOMINATOR));
             m_frameBlocks = (framePixels + COLOR_BLOCK_SIZE - 1) / COLOR_BLOCK_SIZE;
+
+            // Hybrid also requires every fast cell to pass this conservative
+            // bound. Its global mean is therefore within the same bound.
+            if (m_pOptions->advanced.ignoreFrameWidth == 0 &&
+                m_pOptions->advanced.reducedImageSize % FAST_IMAGE_SIZE == 0)
+                m_meanSearchRadius = (std::min)(m_meanSearchRadius, m_fastCellThreshold + 2);
+            else
+                m_meanSearchRadius = 255;
         }
 
     protected:
@@ -876,7 +913,6 @@ namespace ad
             if(grayDifference > m_pOptions->compare.thresholdDifference)
                 return false;
 
-            // Match Local Color's conservative 4 × 4 grayscale prefilter.
             for(size_t i = 0; i < FAST_DATA_SIZE; ++i)
             {
                 if(abs(int(pFirst->data->fast[i]) - int(pSecond->data->fast[i])) > m_fastCellThreshold)
@@ -920,7 +956,6 @@ namespace ad
             return true;
         }
 
-        // The colour thumbnail is spatially anchored; grey-only shift compensation is invalid.
         virtual bool ShiftedDifference(TImageDataPtr, TImageDataPtr, double *)
         {
             return false;
@@ -932,8 +967,6 @@ namespace ad
         int m_fastCellThreshold;
     };
 
-    //-------------------------------------------------------------------------
-    // Фабрика возврашает движок
     TImageComparer* CreateImageComparer(TEngine *pEngine)
     {
         if(pEngine->Options()->compare.algorithmComparing == AD_COMPARING_SQUARED_SUM)
@@ -941,18 +974,12 @@ namespace ad
             adStatistic statistic;
             pEngine->Status()->Export(&statistic);
             if(statistic.searchedImageNumber < D0_SEARCHED_FILE_NUMBER_MAX)
-            {
                 return new TImageComparer_0D(pEngine);
-            }
             else if(statistic.searchedImageNumber < D1_SEARCHED_FILE_NUMBER_MAX ||
                 pEngine->Options()->compare.thresholdDifference > D3_THRESHOLD_DIFFERENCE_MAX)
-            {
                 return new TImageComparer_1D(pEngine);
-            }
             else
-            {
                 return new TImageComparer_3D(pEngine);
-            }
         }
         else if(pEngine->Options()->compare.algorithmComparing == AD_COMPARING_LOCAL_COLOR)
             return new TImageComparer_LocalColor(pEngine);
@@ -963,6 +990,4 @@ namespace ad
         else
             return new TImageComparer_SSIM(pEngine);
     }
-
-    //-------------------------------------------------------------------------
 }

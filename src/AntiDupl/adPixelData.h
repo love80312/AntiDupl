@@ -30,28 +30,20 @@ namespace ad
 {
     struct TPixelData
     {
-        //初始化顺序存在依赖关系，必须按照这个顺序排列
-        const size_t side; //сторона квадрата
-        const size_t size; //width * height
-        const size_t full; //width * height + FAST_DATA_SIZE
-        TUInt8* const fast; //уменьшенное изображение (4x4) для быстрого сравнения
+        // Initialization order is significant.
+        const size_t side;
+        const size_t size;
+        const size_t full;
+        TUInt8* const fast;
         TUInt8* const main;
-        // COLOR_IMAGE_SIZE square colour thumbnail, B, G, R bytes per pixel,
-        // area-averaged from the full image; filled with main.
-        TUInt8* const color;
-        bool filled; //true, если создано уменьшенное изображение в main
-		float average; //average of image - среднее
-		float varianceSquare; //variance of image - Дисперсия случайной величины
-		// Exact sums over main, for the SSIM comparer. average and
-		// varianceSquare are derived from them and only kept for the image
-		// database file, which stores them.
-		uint64_t sum;
-		uint64_t sumSquare;
-		// Hash of the full decoded image, filled with main: equal hashes and
-		// dimensions mean the same pixels whatever the file. 0 = unknown,
-		// also after Turn or Mirror, so a transformed copy never counts as
-		// pixel-identical.
-		uint64_t pixelHash;
+        TUInt8* const color; // 64x64 BGR thumbnail.
+        TUInt8* const alpha; // 64x64 area-averaged alpha thumbnail.
+        bool filled;
+        float average;
+        float varianceSquare;
+        uint64_t sum;
+        uint64_t sumSquare;
+        uint64_t pixelHash;
 
         TPixelData(size_t side_);
         TPixelData(const TPixelData& pixelData);

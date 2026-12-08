@@ -1,4 +1,4 @@
-﻿/*
+/*
 * AntiDupl.NET Program (http://ermig1979.github.io/AntiDupl).
 *
 * Copyright (c) 2002-2018 Yermalayeu Ihar.
@@ -30,18 +30,21 @@ namespace ad
 {
     TPixelData::TPixelData(size_t side_)
         :side(side_),
-		size(Simd::Square(side_)),
+        size(Simd::Square(side_)),
         full(Simd::Square(side_) + FAST_DATA_SIZE),
         fast(static_cast<TUInt8*>(SimdAllocate(full, SimdAlignment()))),
         main(fast + FAST_DATA_SIZE),
         color(static_cast<TUInt8*>(SimdAllocate(COLOR_DATA_SIZE, SimdAlignment()))),
+        alpha(static_cast<TUInt8*>(SimdAllocate(COLOR_ALPHA_DATA_SIZE, SimdAlignment()))),
         filled(false),
-		average(0),
-		varianceSquare(0),
-		sum(0),
-		sumSquare(0),
-		pixelHash(0)
+        average(0),
+        varianceSquare(0),
+        sum(0),
+        sumSquare(0),
+        pixelHash(0)
     {
+        if (alpha != NULL)
+            memset(alpha, 0xFF, COLOR_ALPHA_DATA_SIZE);
     }
 
     TPixelData::TPixelData(const TPixelData& pixelData)
@@ -51,17 +54,21 @@ namespace ad
         fast(static_cast<TUInt8*>(SimdAllocate(full, SimdAlignment()))),
         main(fast + FAST_DATA_SIZE),
         color(static_cast<TUInt8*>(SimdAllocate(COLOR_DATA_SIZE, SimdAlignment()))),
+        alpha(static_cast<TUInt8*>(SimdAllocate(COLOR_ALPHA_DATA_SIZE, SimdAlignment()))),
         filled(false),
-		average(pixelData.average),
-		varianceSquare(pixelData.varianceSquare),
-		sum(pixelData.sum),
-		sumSquare(pixelData.sumSquare),
-		pixelHash(pixelData.pixelHash)
+        average(pixelData.average),
+        varianceSquare(pixelData.varianceSquare),
+        sum(pixelData.sum),
+        sumSquare(pixelData.sumSquare),
+        pixelHash(pixelData.pixelHash)
     {
+        if (alpha != NULL)
+            memset(alpha, 0xFF, COLOR_ALPHA_DATA_SIZE);
         if(pixelData.filled)
         {
             memcpy(fast, pixelData.fast, full);
             memcpy(color, pixelData.color, COLOR_DATA_SIZE);
+            memcpy(alpha, pixelData.alpha, COLOR_ALPHA_DATA_SIZE);
             filled = true;
         }
     }
@@ -70,10 +77,9 @@ namespace ad
     {
         SimdFree((void*)fast);
         SimdFree((void*)color);
+        SimdFree((void*)alpha);
     }
 
-    // The colour thumbnail turned or mirrored the way Turn and Mirror move
-    // main: pixel (x, y) goes to to(x, y), 3 bytes each.
     template<class To> static void TransformColor(TUInt8 *color, To to)
     {
         const size_t n = COLOR_IMAGE_SIZE;
@@ -88,8 +94,20 @@ namespace ad
         }
     }
 
-    // Before each search, while one thread owns the image: the compare
-    // threads then only read the sums.
+    template<class To> static void TransformAlpha(TUInt8 *alpha, To to)
+    {
+        const size_t n = COLOR_IMAGE_SIZE;
+        std::vector<TUInt8> old(alpha, alpha + COLOR_ALPHA_DATA_SIZE);
+        for(size_t y = 0; y < n; ++y)
+        {
+            for(size_t x = 0; x < n; ++x)
+            {
+                const size_t target = to(x, y);
+                alpha[target] = old[y*n + x];
+            }
+        }
+    }
+
     void TPixelData::FillMoments()
     {
         sum = 0;
@@ -101,7 +119,6 @@ namespace ad
         varianceSquare = float(double(sumSquare) / size - mean * mean);
     }
 
-	// Делаем очень уменьшенное изображение (4x4) для быстрого сравнения.
     void TPixelData::FillFast(int ignoreFrameWidth)
     {
         size_t step = (side - 2*ignoreFrameWidth)/FAST_IMAGE_SIZE;
@@ -157,6 +174,7 @@ namespace ad
         memcpy(fast, buffer, full);
         const size_t n = COLOR_IMAGE_SIZE;
         TransformColor(color, [n](size_t x, size_t y) { return n*(n - 1 - x) + y; });
+        TransformAlpha(alpha, [n](size_t x, size_t y) { return n*(n - 1 - x) + y; });
         pixelHash = 0;
 
         if(inner)
@@ -195,10 +213,10 @@ namespace ad
         memcpy(fast, buffer, full);
         const size_t n = COLOR_IMAGE_SIZE;
         TransformColor(color, [n](size_t x, size_t y) { return n*y + (n - 1 - x); });
+        TransformAlpha(alpha, [n](size_t x, size_t y) { return n*y + (n - 1 - x); });
         pixelHash = 0;
 
         if(inner)
             SimdFree(buffer);
     }
 }
-
