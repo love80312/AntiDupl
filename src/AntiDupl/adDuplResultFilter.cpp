@@ -52,55 +52,71 @@ namespace ad
         TMap::iterator it = m_map.find(TKey(pResult));
         if(it == m_map.end())
         {
+            const TTransformType initialTransform = pResult->transform;
             TEntry entry(pResult);
-            if(!pResult->IsTransformGeometricallyPlausible(entry.bestTransform))
+            if(!pResult->IsTransformGeometricallyPlausible(initialTransform))
                 pResult->transform = AD_TRANSFORM_UNCERTAIN;
             m_map.insert(std::make_pair(TKey(pResult), entry));
             return false;
         }
 
         TEntry& entry = it->second;
-        const double bestDifference = entry.result->difference;
-        if(pResult->difference < bestDifference)
+        const int candidateTransform = static_cast<int>(pResult->transform);
+        if(candidateTransform >= AD_TRANSFORM_TURN_0 &&
+            candidateTransform < AD_TRANSFORM_SIZE &&
+            pResult->difference < entry.transformDifferences[candidateTransform])
         {
-            // Similarity remains the primary ranking rule: the lowest
-            // difference wins, even when its direction later proves
-            // geometrically implausible. In that case we report uncertainty
-            // instead of silently substituting a worse-scoring angle.
-            entry.bestTransform = pResult->transform;
-            entry.ambiguous = false;
-            entry.result->difference = pResult->difference;
-        }
-        else if(pResult->difference == bestDifference &&
-            pResult->transform != entry.bestTransform)
-        {
-            const bool candidatePlausible =
-                pResult->IsTransformGeometricallyPlausible(pResult->transform);
-            const bool bestPlausible =
-                entry.result->IsTransformGeometricallyPlausible(entry.bestTransform);
-
-            // Exact score ties can be resolved only when the source geometry
-            // supports one candidate and rejects the other. If both remain
-            // geometrically possible, the angle is genuinely ambiguous.
-            if(candidatePlausible && !bestPlausible)
-            {
-                entry.bestTransform = pResult->transform;
-                entry.ambiguous = false;
-            }
-            else if(candidatePlausible == bestPlausible && candidatePlausible)
-            {
-                entry.ambiguous = true;
-            }
+            entry.transformDifferences[candidateTransform] = pResult->difference;
         }
 
-        if(entry.ambiguous ||
-            !entry.result->IsTransformGeometricallyPlausible(entry.bestTransform))
+        // Keep the true minimum score for the pair, independently of which
+        // direction can ultimately be reported with confidence.
+        double bestDifference = (std::numeric_limits<double>::max)();
+        for(int transform = AD_TRANSFORM_TURN_0;
+            transform < AD_TRANSFORM_SIZE; ++transform)
+        {
+            if(entry.transformDifferences[transform] < bestDifference)
+            {
+                bestDifference = entry.transformDifferences[transform];
+            }
+        }
+        if(bestDifference == (std::numeric_limits<double>::max)())
+        {
+            entry.result->transform = AD_TRANSFORM_UNCERTAIN;
+            return true;
+        }
+        entry.result->difference = bestDifference;
+
+        // PixelDifference can return zero for source-pixel-hash equality but
+        // the minimum non-identical-pixel floor for a rotated copy whose source
+        // hash is intentionally invalidated. Treat that known floor as score
+        // resolution, not evidence that one orientation is better. Inspect all
+        // near-best transforms together so the decision is independent of the
+        // order in which the eight variants are tested.
+        int plausibleCandidateCount = 0;
+        TTransformType resolvedTransform = AD_TRANSFORM_UNCERTAIN;
+        for(int transform = AD_TRANSFORM_TURN_0;
+            transform < AD_TRANSFORM_SIZE; ++transform)
+        {
+            if(entry.transformDifferences[transform] <=
+                bestDifference + TRANSFORM_DIFFERENCE_TIE_TOLERANCE)
+            {
+                const TTransformType candidate = static_cast<TTransformType>(transform);
+                if(entry.result->IsTransformGeometricallyPlausible(candidate))
+                {
+                    ++plausibleCandidateCount;
+                    resolvedTransform = candidate;
+                }
+            }
+        }
+
+        if(plausibleCandidateCount != 1)
         {
             entry.result->transform = AD_TRANSFORM_UNCERTAIN;
         }
         else
         {
-            entry.result->transform = entry.bestTransform;
+            entry.result->transform = resolvedTransform;
         }
         return true;
     }

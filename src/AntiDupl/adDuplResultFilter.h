@@ -27,6 +27,7 @@
 #include "adResult.h"
 
 #include <map>
+#include <limits>
 
 namespace ad
 {
@@ -43,12 +44,24 @@ namespace ad
         struct TEntry
         {
             TResultPtr result;
-            TTransformType bestTransform;
-            bool ambiguous;
+            double transformDifferences[AD_TRANSFORM_SIZE];
 
             explicit TEntry(TResultPtr pResult)
-                :result(pResult), bestTransform(pResult->transform), ambiguous(false)
+                :result(pResult)
             {
+                for (int transform = AD_TRANSFORM_TURN_0;
+                    transform < AD_TRANSFORM_SIZE; ++transform)
+                {
+                    transformDifferences[transform] =
+                        (std::numeric_limits<double>::max)();
+                }
+
+                const int initialTransform = static_cast<int>(pResult->transform);
+                if (initialTransform >= AD_TRANSFORM_TURN_0 &&
+                    initialTransform < AD_TRANSFORM_SIZE)
+                {
+                    transformDifferences[initialTransform] = pResult->difference;
+                }
             }
         };
 

@@ -91,6 +91,10 @@ namespace ad
     const TUInt32 AUTO_DELETE_DIFFERENCE_MAX = TUInt32(DENOMINATOR*0.050);
     const double ADDITIONAL_DIFFERENCE_FOR_DIFFERENT_CRC32 = 0.000001;
     const double MIN_DIFFERENCE_OF_DIFFERENT_PIXELS = 0.0001;
+    // Scores inside the non-identical-pixel floor cannot reliably distinguish
+    // two transform directions; this is a score-resolution limit, not a new
+    // similarity threshold.
+    const double TRANSFORM_DIFFERENCE_TIE_TOLERANCE = MIN_DIFFERENCE_OF_DIFFERENT_PIXELS;
     const double HARD_LINK_DIFFERENCE = -1;
     const TUInt32 D0_SEARCHED_FILE_NUMBER_MAX = 1000;
     const TUInt32 D1_SEARCHED_FILE_NUMBER_MAX = 10000;

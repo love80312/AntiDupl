@@ -668,7 +668,7 @@ namespace
         std::cout << "PASS BlockSSIM rejects the two distinct author-information pages at threshold 20\n";
     }
 
-    void RunSymmetricImageExactTieTest(Api& api,
+    void RunSymmetricImageMinimumDifferenceFloorTieTest(Api& api,
         const std::filesystem::path& fixtureRoot,
         const std::filesystem::path& userRoot)
     {
@@ -684,14 +684,14 @@ namespace
         WriteBitmap(firstPath, side, solidPixel);
         WriteBitmap(secondPath, side, solidPixel);
 
-        const std::string label = "BlockSSIM symmetric exact-score tie";
+        const std::string label = "BlockSSIM symmetric minimum-difference-floor tie";
         const adTransformType actual = RunPair(api,
             userRoot / L"symmetric-image-exact-transform-tie", caseRoot,
             AD_COMPARING_BLOCK_SSIM, 1.0, false, label);
         const adTransformType uncertain = AD_TRANSFORM_UNCERTAIN;
         Require(actual == uncertain,
-            "Symmetric images with multiple exactly tied valid transforms must report an uncertain direction.");
-        std::cout << "PASS symmetric exact-score transform ties are marked uncertain\n";
+            "Symmetric images whose orientation scores differ only by the minimum-difference floor must report an uncertain direction.");
+        std::cout << "PASS symmetric minimum-difference-floor orientation ties are marked uncertain\n";
     }
 
     void RunSameAspectSampleOrientationGuardTest(Api& api,
@@ -752,7 +752,7 @@ int wmain(int argc, wchar_t* argv[])
             fixtureRoot / L"user-data", pngEncoder);
         RunDifferentSampleNegativeTest(api, repositoryRoot, fixtureRoot,
             fixtureRoot / L"user-data");
-        RunSymmetricImageExactTieTest(api, fixtureRoot,
+        RunSymmetricImageMinimumDifferenceFloorTieTest(api, fixtureRoot,
             fixtureRoot / L"user-data");
         RunSameAspectSampleOrientationGuardTest(api, repositoryRoot, fixtureRoot,
             fixtureRoot / L"user-data");
