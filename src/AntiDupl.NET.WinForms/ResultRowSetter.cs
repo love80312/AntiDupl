@@ -174,6 +174,79 @@ namespace AntiDupl.NET.WinForms
             m_pixelIdenticalToolTipText = s.ResultRowSetter_Difference_PixelIdentical_ToolTip_Text;
         }
 
+        /// <summary>
+        /// Returns a compact directory label while preserving the drive or UNC share
+        /// and the two nearest parent-directory names.
+        /// </summary>
+        private static string GetShortDirectoryString(CoreImageInfo imageInfo)
+        {
+            if (imageInfo == null || string.IsNullOrEmpty(imageInfo.path))
+                return string.Empty;
+
+            string directory = imageInfo.GetDirectoryString();
+            if (string.IsNullOrEmpty(directory))
+                return directory;
+
+            string normalized = directory.Replace('/', '\\').TrimEnd('\\');
+            string root = Path.GetPathRoot(normalized) ?? string.Empty;
+            string remainder = normalized.Substring(root.Length).Trim('\\');
+            string[] parts = remainder.Split(new[] { '\\' }, StringSplitOptions.RemoveEmptyEntries);
+            if (parts.Length <= 2)
+                return directory;
+
+            string tail = parts[parts.Length - 2] + "\\" + parts[parts.Length - 1];
+            return root.Length == 0 ? "...\\" + tail : root + "...\\" + tail;
+        }
+
+        /// <summary>
+        /// Adds the pair-direction explanation to transform tooltips in the
+        /// Traditional Chinese interface. Other languages retain their existing
+        /// localized tooltip text until matching translations are available.
+        /// </summary>
+        private static string GetTransformToolTip(CoreDll.TransformType transform, string localizedText)
+        {
+            Strings currentStrings = Resources.Strings.Current;
+            if (currentStrings == null ||
+                !string.Equals(currentStrings.Name, "Traditional Chinese", StringComparison.Ordinal))
+                return localizedText;
+
+            string explanation;
+            switch (transform)
+            {
+                case CoreDll.TransformType.Turn_0:
+                    explanation = "第 1 張圖片維持原始方向，即可與第 2 張對齊；不需要旋轉。這是比對用的方向資訊，不會修改原始圖片。";
+                    break;
+                case CoreDll.TransformType.Turn_90:
+                    explanation = "將第 1 張圖片旋轉 90°，即可與第 2 張對齊。這是比對用的轉換，不會修改原始圖片。";
+                    break;
+                case CoreDll.TransformType.Turn_180:
+                    explanation = "將第 1 張圖片旋轉 180°，即可與第 2 張對齊。這是比對用的轉換，不會修改原始圖片。";
+                    break;
+                case CoreDll.TransformType.Turn_270:
+                    explanation = "將第 1 張圖片旋轉 270°，即可與第 2 張對齊。這是比對用的轉換，不會修改原始圖片。";
+                    break;
+                case CoreDll.TransformType.MirrorTurn_0:
+                    explanation = "將第 1 張圖片水平翻轉，即可與第 2 張對齊。這是比對用的轉換，不會修改原始圖片。";
+                    break;
+                case CoreDll.TransformType.MirrorTurn_90:
+                    explanation = "將第 1 張圖片水平翻轉並旋轉 90°，即可與第 2 張對齊。這是比對用的轉換，不會修改原始圖片。";
+                    break;
+                case CoreDll.TransformType.MirrorTurn_180:
+                    explanation = "將第 1 張圖片水平翻轉並旋轉 180°，即可與第 2 張對齊。這是比對用的轉換，不會修改原始圖片。";
+                    break;
+                case CoreDll.TransformType.MirrorTurn_270:
+                    explanation = "將第 1 張圖片水平翻轉並旋轉 270°，即可與第 2 張對齊。這是比對用的轉換，不會修改原始圖片。";
+                    break;
+                default:
+                    explanation = "此轉換只用於圖片比對，不會修改原始圖片。";
+                    break;
+            }
+
+            return string.IsNullOrEmpty(localizedText)
+                ? explanation
+                : localizedText + Environment.NewLine + explanation;
+        }
+
         public void Set(CoreResult result, DataGridViewCustomRow row) 
         {
             switch (result.type)
@@ -276,7 +349,8 @@ namespace AntiDupl.NET.WinForms
             for (int col = (int)ResultsListView.ColumnsTypeVertical.FileName; col < (int)ResultsListView.ColumnsTypeVertical.Size; col++)
                 cells[col] = new DataGridViewTextBoxCell();
             cells[(int)ResultsListView.ColumnsTypeVertical.FileName].Value = Path.GetFileName(result.first.path);
-            cells[(int)ResultsListView.ColumnsTypeVertical.FileDirectory].Value = result.first.GetDirectoryString();
+            cells[(int)ResultsListView.ColumnsTypeVertical.FileDirectory].Value = GetShortDirectoryString(result.first);
+            cells[(int)ResultsListView.ColumnsTypeVertical.FileDirectory].ToolTipText = result.first.path;
             cells[(int)ResultsListView.ColumnsTypeVertical.ImageSize].Value = result.first.GetImageSizeString();
             cells[(int)ResultsListView.ColumnsTypeVertical.ImageType].Value = result.first.GetImageTypeString();
 
@@ -301,7 +375,8 @@ namespace AntiDupl.NET.WinForms
             for (int col = (int)ResultsListView.ColumnsTypeHorizontal.FirstFileName; col < (int)ResultsListView.ColumnsTypeHorizontal.Size; col++)
                 cells[col] = new DataGridViewTextBoxCell();
             cells[(int)ResultsListView.ColumnsTypeHorizontal.FirstFileName].Value = Path.GetFileName(result.first.path);
-            cells[(int)ResultsListView.ColumnsTypeHorizontal.FirstFileDirectory].Value = result.first.GetDirectoryString();
+            cells[(int)ResultsListView.ColumnsTypeHorizontal.FirstFileDirectory].Value = GetShortDirectoryString(result.first);
+            cells[(int)ResultsListView.ColumnsTypeHorizontal.FirstFileDirectory].ToolTipText = result.first.path;
             cells[(int)ResultsListView.ColumnsTypeHorizontal.FirstImageSize].Value = result.first.GetImageSizeString();
             cells[(int)ResultsListView.ColumnsTypeHorizontal.FirstImageType].Value = result.first.GetImageTypeString();
             cells[(int)ResultsListView.ColumnsTypeHorizontal.FirstBlockiness].Value = result.first.GetBlockinessString();
@@ -359,35 +434,35 @@ namespace AntiDupl.NET.WinForms
             {
                 case CoreDll.TransformType.Turn_0:
                     cells[(int)ResultsListView.ColumnsTypeHorizontal.Transform].Value = m_turn_0_Icon;
-                    cells[(int)ResultsListView.ColumnsTypeHorizontal.Transform].ToolTipText = m_turn_0_IconToolTipText;
+                    cells[(int)ResultsListView.ColumnsTypeHorizontal.Transform].ToolTipText = GetTransformToolTip(result.transform, m_turn_0_IconToolTipText);
                     break;
                 case CoreDll.TransformType.Turn_90:
                     cells[(int)ResultsListView.ColumnsTypeHorizontal.Transform].Value = m_turn_90_Icon;
-                    cells[(int)ResultsListView.ColumnsTypeHorizontal.Transform].ToolTipText = m_turn_90_IconToolTipText;
+                    cells[(int)ResultsListView.ColumnsTypeHorizontal.Transform].ToolTipText = GetTransformToolTip(result.transform, m_turn_90_IconToolTipText);
                     break;
                 case CoreDll.TransformType.Turn_180:
                     cells[(int)ResultsListView.ColumnsTypeHorizontal.Transform].Value = m_turn_180_Icon;
-                    cells[(int)ResultsListView.ColumnsTypeHorizontal.Transform].ToolTipText = m_turn_180_IconToolTipText;
+                    cells[(int)ResultsListView.ColumnsTypeHorizontal.Transform].ToolTipText = GetTransformToolTip(result.transform, m_turn_180_IconToolTipText);
                     break;
                 case CoreDll.TransformType.Turn_270:
                     cells[(int)ResultsListView.ColumnsTypeHorizontal.Transform].Value = m_turn_270_Icon;
-                    cells[(int)ResultsListView.ColumnsTypeHorizontal.Transform].ToolTipText = m_turn_270_IconToolTipText;
+                    cells[(int)ResultsListView.ColumnsTypeHorizontal.Transform].ToolTipText = GetTransformToolTip(result.transform, m_turn_270_IconToolTipText);
                     break;
                 case CoreDll.TransformType.MirrorTurn_0:
                     cells[(int)ResultsListView.ColumnsTypeHorizontal.Transform].Value = m_mirrorTurn_0_Icon;
-                    cells[(int)ResultsListView.ColumnsTypeHorizontal.Transform].ToolTipText = m_mirrorTurn_0_IconToolTipText;
+                    cells[(int)ResultsListView.ColumnsTypeHorizontal.Transform].ToolTipText = GetTransformToolTip(result.transform, m_mirrorTurn_0_IconToolTipText);
                     break;
                 case CoreDll.TransformType.MirrorTurn_90:
                     cells[(int)ResultsListView.ColumnsTypeHorizontal.Transform].Value = m_mirrorTurn_90_Icon;
-                    cells[(int)ResultsListView.ColumnsTypeHorizontal.Transform].ToolTipText = m_mirrorTurn_90_IconToolTipText;
+                    cells[(int)ResultsListView.ColumnsTypeHorizontal.Transform].ToolTipText = GetTransformToolTip(result.transform, m_mirrorTurn_90_IconToolTipText);
                     break;
                 case CoreDll.TransformType.MirrorTurn_180:
                     cells[(int)ResultsListView.ColumnsTypeHorizontal.Transform].Value = m_mirrorTurn_180_Icon;
-                    cells[(int)ResultsListView.ColumnsTypeHorizontal.Transform].ToolTipText = m_mirrorTurn_180_IconToolTipText;
+                    cells[(int)ResultsListView.ColumnsTypeHorizontal.Transform].ToolTipText = GetTransformToolTip(result.transform, m_mirrorTurn_180_IconToolTipText);
                     break;
                 case CoreDll.TransformType.MirrorTurn_270:
                     cells[(int)ResultsListView.ColumnsTypeHorizontal.Transform].Value = m_mirrorTurn_270_Icon;
-                    cells[(int)ResultsListView.ColumnsTypeHorizontal.Transform].ToolTipText = m_mirrorTurn_270_IconToolTipText;
+                    cells[(int)ResultsListView.ColumnsTypeHorizontal.Transform].ToolTipText = GetTransformToolTip(result.transform, m_mirrorTurn_270_IconToolTipText);
                     break;
             }
 
@@ -458,7 +533,8 @@ namespace AntiDupl.NET.WinForms
             cells[(int)ResultsListView.ColumnsTypeVertical.FileName] = doubleCell;
             
             cells[(int)ResultsListView.ColumnsTypeVertical.FileDirectory] = new DataGridViewDoubleTextBoxCell(
-              result.first.GetDirectoryString(), result.second.GetDirectoryString());
+                GetShortDirectoryString(result.first), GetShortDirectoryString(result.second),
+                result.first.path + Environment.NewLine + result.second.path);
 
             doubleCell = new DataGridViewDoubleTextBoxCell(result.first.GetImageSizeString(), result.second.GetImageSizeString());
             if (result.first.height * result.first.width > result.second.height * result.second.width)
@@ -522,7 +598,8 @@ namespace AntiDupl.NET.WinForms
             for (int col = (int)ResultsListView.ColumnsTypeHorizontal.FirstFileName; col < (int)ResultsListView.ColumnsTypeHorizontal.Size; col++)
                 cells[col] = new DataGridViewTextBoxCell();
             cells[(int)ResultsListView.ColumnsTypeHorizontal.FirstFileName].Value = Path.GetFileName(result.first.path);
-            cells[(int)ResultsListView.ColumnsTypeHorizontal.FirstFileDirectory].Value = result.first.GetDirectoryString();
+            cells[(int)ResultsListView.ColumnsTypeHorizontal.FirstFileDirectory].Value = GetShortDirectoryString(result.first);
+            cells[(int)ResultsListView.ColumnsTypeHorizontal.FirstFileDirectory].ToolTipText = result.first.path;
             cells[(int)ResultsListView.ColumnsTypeHorizontal.FirstImageSize].Value = result.first.GetImageSizeString();
             cells[(int)ResultsListView.ColumnsTypeHorizontal.FirstImageType].Value = result.first.GetImageTypeString();
             cells[(int)ResultsListView.ColumnsTypeHorizontal.FirstBlockiness].Value = result.first.GetBlockinessString();
@@ -534,7 +611,8 @@ namespace AntiDupl.NET.WinForms
             cells[(int)ResultsListView.ColumnsTypeHorizontal.FirstFileTime].Value = result.first.GetFileTimeString();
 
             cells[(int)ResultsListView.ColumnsTypeHorizontal.SecondFileName].Value = Path.GetFileName(result.second.path);
-            cells[(int)ResultsListView.ColumnsTypeHorizontal.SecondFileDirectory].Value = result.second.GetDirectoryString();
+            cells[(int)ResultsListView.ColumnsTypeHorizontal.SecondFileDirectory].Value = GetShortDirectoryString(result.second);
+            cells[(int)ResultsListView.ColumnsTypeHorizontal.SecondFileDirectory].ToolTipText = result.second.path;
             cells[(int)ResultsListView.ColumnsTypeHorizontal.SecondImageSize].Value = result.second.GetImageSizeString();
             cells[(int)ResultsListView.ColumnsTypeHorizontal.SecondImageType].Value = result.second.GetImageTypeString();
             cells[(int)ResultsListView.ColumnsTypeHorizontal.SecondBlockiness].Value = result.second.GetBlockinessString();

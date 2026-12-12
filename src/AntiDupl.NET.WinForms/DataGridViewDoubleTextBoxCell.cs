@@ -55,14 +55,31 @@ namespace AntiDupl.NET.WinForms
         private MarkType m_markType = MarkType.None;
         public MarkType markType { get { return m_markType; } set { m_markType = value; } }
 
-
         private Object m_first;
         private Object m_second;
+        private readonly string m_toolTipTextOverride;
 
+        /// <summary>
+        /// Creates a cell that displays two values.
+        /// </summary>
+        /// <param name="first">The value displayed in the upper half.</param>
+        /// <param name="second">The value displayed in the lower half.</param>
         public DataGridViewDoubleTextBoxCell(Object first, Object second)
+            : this(first, second, null)
+        {
+        }
+
+        /// <summary>
+        /// Creates a cell that displays two values and can show a fixed tooltip.
+        /// </summary>
+        /// <param name="first">The value displayed in the upper half.</param>
+        /// <param name="second">The value displayed in the lower half.</param>
+        /// <param name="toolTipText">Tooltip text shown even when the displayed values fit in the cell.</param>
+        public DataGridViewDoubleTextBoxCell(Object first, Object second, string toolTipText)
         {
             m_first = first;
             m_second = second;
+            m_toolTipTextOverride = toolTipText;
         }
 
         override protected void Paint(Graphics graphics, Rectangle clipBounds, Rectangle cellBounds,
@@ -186,7 +203,11 @@ namespace AntiDupl.NET.WinForms
 
             graphics.DrawLine(separatorPen, cellBounds.Left, separatorX, cellBounds.Right - 2, separatorX);
 
-            if (GetPreferredSize(graphics, cellStyle, rowIndex, new Size(0, 0)).Width > cellBounds.Width)
+            if (!string.IsNullOrEmpty(m_toolTipTextOverride))
+            {
+                ToolTipText = m_toolTipTextOverride;
+            }
+            else if (GetPreferredSize(graphics, cellStyle, rowIndex, new Size(0, 0)).Width > cellBounds.Width)
             {
                 StringBuilder builder = new StringBuilder();
                 builder.AppendLine(m_first.ToString());

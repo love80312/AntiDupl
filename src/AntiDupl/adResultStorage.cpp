@@ -104,13 +104,28 @@ namespace ad
         pResult->second = m_pImageInfoStorage->Add(second);
         pResult->difference = difference;
         pResult->transform = transform;
-        if((m_pOptions->advanced.mistakeDataBase == TRUE && m_pMistakeStorage->IsHas(pResult->first, pResult->second)) ||
-           (m_pOptions->compare.transformedImage == TRUE && m_pDuplResultFilter->AlreadyHas(pResult)))
+
+        if(m_pOptions->advanced.mistakeDataBase == TRUE &&
+           m_pMistakeStorage->IsHas(pResult->first, pResult->second))
         {
             delete pResult;
             return false;
         }
+
+        // The transform is directional: it describes how the first result
+        // image is aligned with the second. Canonicalize the displayed pair
+        // before de-duplication so a later candidate discovered in reverse
+        // search order cannot overwrite a 90-degree transform with its
+        // inverse (or vice versa).
         pResult->OrientByPath();
+
+        if(m_pOptions->compare.transformedImage == TRUE &&
+           m_pDuplResultFilter->AlreadyHas(pResult))
+        {
+            delete pResult;
+            return false;
+        }
+
         m_pUndoRedoEngine->Current()->results.push_back(pResult);
         pResult->id = m_nextId++;
         pResult->first->links++;
