@@ -2,6 +2,7 @@
 #define NOMINMAX
 
 #include <Windows.h>
+#include <gdiplus.h>
 
 #include <algorithm>
 #include <cstdint>
@@ -17,6 +18,8 @@
 #include <vector>
 
 #include "AntiDupl.h"
+
+#pragma comment(lib, "Gdiplus.lib")
 
 namespace
 {
@@ -165,6 +168,105 @@ namespace
     {
         if (!condition)
             throw std::runtime_error(message);
+    }
+
+    class GdiplusSession
+    {
+    public:
+        GdiplusSession()
+        {
+            Gdiplus::GdiplusStartupInput startupInput;
+            const Gdiplus::Status status = Gdiplus::GdiplusStartup(
+                &m_token, &startupInput, nullptr);
+            Require(status == Gdiplus::Ok,
+                "GdiplusStartup failed; status=" + std::to_string(static_cast<int>(status)));
+        }
+
+        GdiplusSession(const GdiplusSession&) = delete;
+        GdiplusSession& operator=(const GdiplusSession&) = delete;
+
+        ~GdiplusSession()
+        {
+            if (m_token != 0)
+                Gdiplus::GdiplusShutdown(m_token);
+        }
+
+    private:
+        ULONG_PTR m_token = 0;
+    };
+
+    CLSID GetPngEncoderClsid()
+    {
+        UINT encoderCount = 0;
+        UINT bufferSize = 0;
+        const Gdiplus::Status sizeStatus = Gdiplus::GetImageEncodersSize(
+            &encoderCount, &bufferSize);
+        Require(sizeStatus == Gdiplus::Ok && encoderCount > 0 && bufferSize > 0,
+            "Could not query the GDI+ image encoders.");
+
+        std::vector<std::uint8_t> buffer(static_cast<std::size_t>(bufferSize));
+        auto* encoders = reinterpret_cast<Gdiplus::ImageCodecInfo*>(buffer.data());
+        const Gdiplus::Status encoderStatus = Gdiplus::GetImageEncoders(
+            encoderCount, bufferSize, encoders);
+        Require(encoderStatus == Gdiplus::Ok,
+            "Could not enumerate the GDI+ image encoders.");
+
+        for (UINT index = 0; index < encoderCount; ++index)
+        {
+            if (encoders[index].MimeType != nullptr &&
+                std::wcscmp(encoders[index].MimeType, L"image/png") == 0)
+                return encoders[index].Clsid;
+        }
+        throw std::runtime_error("The GDI+ PNG encoder is unavailable.");
+    }
+
+    void WriteRotatedPng(const std::filesystem::path& sourcePath,
+        const std::filesystem::path& targetPath, unsigned int clockwiseDegrees,
+        const CLSID& pngEncoder)
+    {
+        Gdiplus::Bitmap image(sourcePath.c_str(), FALSE);
+        Require(image.GetLastStatus() == Gdiplus::Ok &&
+            image.GetWidth() > 0 && image.GetHeight() > 0,
+            "GDI+ could not decode the real-image rotation fixture: " + sourcePath.string());
+        const unsigned long long pixelCount =
+            static_cast<unsigned long long>(image.GetWidth()) * image.GetHeight();
+        Require(image.GetWidth() <= 32768u && image.GetHeight() <= 32768u &&
+            pixelCount <= 64ULL * 1024ULL * 1024ULL,
+            "Real-image rotation fixture exceeds AntiDupl's supported image-size limits: " +
+            sourcePath.string());
+
+        Gdiplus::RotateFlipType rotateType = Gdiplus::RotateNoneFlipNone;
+        switch (clockwiseDegrees)
+        {
+        case 0u:
+            rotateType = Gdiplus::RotateNoneFlipNone;
+            break;
+        case 90u:
+            rotateType = Gdiplus::Rotate90FlipNone;
+            break;
+        case 180u:
+            rotateType = Gdiplus::Rotate180FlipNone;
+            break;
+        case 270u:
+            rotateType = Gdiplus::Rotate270FlipNone;
+            break;
+        default:
+            throw std::runtime_error("Unsupported real-image fixture rotation.");
+        }
+
+        const Gdiplus::Status rotateStatus = image.RotateFlip(rotateType);
+        Require(rotateStatus == Gdiplus::Ok,
+            "GDI+ could not rotate the real-image fixture: " + sourcePath.string());
+
+        std::error_code error;
+        std::filesystem::create_directories(targetPath.parent_path(), error);
+        Require(!error, "Could not create rotated real-image fixture directory: " + error.message());
+
+        // PNG is lossless. A JPEG sample is decoded once by GDI+ and then
+        // written as PNG so the test does not add another lossy JPEG encode.
+        const Gdiplus::Status saveStatus = image.Save(targetPath.c_str(), &pngEncoder, nullptr);
+        Require(saveStatus == Gdiplus::Ok,
+            "GDI+ could not save the lossless rotated fixture: " + targetPath.string());
     }
 
     Pixel PatternPixel(std::uint32_t x, std::uint32_t y)
@@ -399,15 +501,15 @@ namespace
             double threshold;
             const char* name;
         };
-        // Use the documented default thresholds for each algorithm so the
-        // orientation tests exercise normal settings rather than a shared,
-        // artificially strict or permissive threshold.
+        // Match the strict exact-duplicate thresholds already exercised by
+        // native_algorithm_accuracy.cpp. Rotated copies are lossless, so the
+        // orientation test must not depend on permissive thresholds.
         const AlgorithmCase algorithms[] = {
-            { AD_COMPARING_SQUARED_SUM, 5.0, "SquaredSum" },
-            { AD_COMPARING_SSIM, 20.0, "SSIM" },
+            { AD_COMPARING_SQUARED_SUM, 1.0, "SquaredSum" },
+            { AD_COMPARING_SSIM, 1.0, "SSIM" },
             { AD_COMPARING_LOCAL_COLOR, 4.0, "LocalColor" },
-            { AD_COMPARING_BLOCK_SSIM, 20.0, "BlockSSIM" },
-            { AD_COMPARING_HYBRID, 5.0, "Hybrid" }
+            { AD_COMPARING_BLOCK_SSIM, 1.0, "BlockSSIM" },
+            { AD_COMPARING_HYBRID, 4.0, "Hybrid" }
         };
         const unsigned int rotations[] = { 0u, 90u, 180u, 270u };
         constexpr std::uint32_t side = 128u;
@@ -451,49 +553,121 @@ namespace
     }
 
     void RunSampleOrientationTest(Api& api, const std::filesystem::path& repositoryRoot,
-        const std::filesystem::path& fixtureRoot, const std::filesystem::path& userRoot)
+        const std::filesystem::path& fixtureRoot, const std::filesystem::path& userRoot,
+        const CLSID& pngEncoder)
     {
-        const std::filesystem::path sampleDirectory = repositoryRoot / L"SAMPLE";
-        const std::filesystem::path pngSource = sampleDirectory / L"186_194.png";
-        const std::filesystem::path jpegSource = sampleDirectory / L"k568agotp14087_0179.jpg";
-        Require(std::filesystem::is_regular_file(pngSource),
-            "SAMPLE/186_194.png is missing from the checked-out repository.");
-        Require(std::filesystem::is_regular_file(jpegSource),
-            "SAMPLE/k568agotp14087_0179.jpg is missing from the checked-out repository.");
-
-        // Run both path orders. The images are the same upright pages, but
-        // which file sorts first must not change the reported orientation.
-        for (const bool pngIsFirst : { true, false })
+        struct SampleCase
         {
-            const std::wstring caseName = pngIsFirst ? L"sample-author-pages-png-first" :
-                L"sample-author-pages-jpeg-first";
-            const std::filesystem::path caseRoot = fixtureRoot / caseName;
-            const std::filesystem::path firstSource = pngIsFirst ? pngSource : jpegSource;
-            const std::filesystem::path secondSource = pngIsFirst ? jpegSource : pngSource;
-            const std::filesystem::path firstTarget = caseRoot / L"folder-a" / firstSource.filename();
-            const std::filesystem::path secondTarget = caseRoot / L"folder-b" / secondSource.filename();
-            std::error_code error;
-            std::filesystem::create_directories(firstTarget.parent_path(), error);
-            Require(!error, "Could not create first SAMPLE fixture directory: " + error.message());
-            std::filesystem::create_directories(secondTarget.parent_path(), error);
-            Require(!error, "Could not create second SAMPLE fixture directory: " + error.message());
-            std::filesystem::copy_file(firstSource, firstTarget,
-                std::filesystem::copy_options::overwrite_existing, error);
-            Require(!error, "Could not copy first SAMPLE image: " + error.message());
-            std::filesystem::copy_file(secondSource, secondTarget,
-                std::filesystem::copy_options::overwrite_existing, error);
-            Require(!error, "Could not copy second SAMPLE image: " + error.message());
+            const wchar_t* relativePath;
+            const char* name;
+        };
+        const SampleCase samples[] = {
+            { L"SAMPLE/186_194.png", "sample-png" },
+            { L"SAMPLE/k568agotp14087_0179.jpg", "sample-jpeg" }
+        };
+        const unsigned int rotations[] = { 0u, 90u, 180u, 270u };
 
-            const std::string orderName = pngIsFirst ? "PNG-first" : "JPEG-first";
-            const adTransformType actual = RunPair(api,
-                userRoot / caseName, caseRoot,
-                AD_COMPARING_BLOCK_SSIM, 20.0, true,
-                "BlockSSIM uploaded author-page sample remains upright (" + orderName + ")");
-            Require(actual == AD_TRANSFORM_TURN_0,
-                "The uploaded upright author-page pair was reported with a non-zero rotation (" +
-                orderName + "): " + std::to_string(static_cast<int>(actual)));
+        // The two uploaded pages are different documents, not a known duplicate
+        // pair. Test each real image against its own losslessly rotated copies.
+        // This verifies orientation without forcing unlike pages to match.
+        for (const SampleCase& sample : samples)
+        {
+            const std::filesystem::path sourcePath = repositoryRoot / sample.relativePath;
+            Require(std::filesystem::is_regular_file(sourcePath),
+                std::string("Missing real-image orientation fixture: ") + sample.name);
+
+            // Normalize each source once to a lossless PNG before generating
+            // rotations. This keeps the original and all rotated variants on
+            // the same decoded pixel grid, avoiding JPEG-vs-PNG decoder
+            // rounding from being mistaken for an orientation failure.
+            const std::filesystem::path canonicalSource = fixtureRoot / L"generated-real-samples" /
+                (std::string(sample.name) + "-canonical.png");
+            WriteRotatedPng(sourcePath, canonicalSource, 0u, pngEncoder);
+
+            for (const unsigned int degrees : rotations)
+            {
+                const std::string rotationName = std::to_string(degrees) + "deg";
+                const std::filesystem::path rotatedMaster = fixtureRoot / L"generated-real-samples" /
+                    (std::string(sample.name) + "-" + rotationName + ".png");
+                WriteRotatedPng(canonicalSource, rotatedMaster, degrees, pngEncoder);
+
+                for (const bool originalIsFirst : { true, false })
+                {
+                    const std::string orderName = originalIsFirst ? "original-first" : "rotated-first";
+                    const std::string label = std::string(sample.name) + " " + rotationName + " " + orderName;
+                    const std::filesystem::path caseRoot = fixtureRoot / label;
+                    const std::filesystem::path originalDirectory = originalIsFirst ?
+                        caseRoot / L"folder-a" : caseRoot / L"folder-b";
+                    const std::filesystem::path rotatedDirectory = originalIsFirst ?
+                        caseRoot / L"folder-b" : caseRoot / L"folder-a";
+                    const std::filesystem::path originalTarget = originalDirectory / L"original.png";
+                    const std::filesystem::path rotatedTarget = rotatedDirectory / L"rotated.png";
+
+                    std::error_code error;
+                    std::filesystem::create_directories(originalDirectory, error);
+                    Require(!error, "Could not create original real-image fixture directory: " + error.message());
+                    std::filesystem::create_directories(rotatedDirectory, error);
+                    Require(!error, "Could not create rotated real-image fixture directory: " + error.message());
+                    std::filesystem::copy_file(canonicalSource, originalTarget,
+                        std::filesystem::copy_options::overwrite_existing, error);
+                    Require(!error, "Could not copy canonical real-image fixture: " + error.message());
+                    std::filesystem::copy_file(rotatedMaster, rotatedTarget,
+                        std::filesystem::copy_options::overwrite_existing, error);
+                    Require(!error, "Could not copy rotated real-image fixture: " + error.message());
+
+                    const adTransformType expected = ExpectedTransform(degrees, originalIsFirst);
+                    const adTransformType actual = RunPair(api,
+                        userRoot / label, caseRoot,
+                        AD_COMPARING_BLOCK_SSIM, 5.0, true, label);
+                    Require(actual == expected,
+                        "Wrong real-image BlockSSIM transform for " + label + ": expected " +
+                        std::to_string(static_cast<int>(expected)) + ", got " +
+                        std::to_string(static_cast<int>(actual)));
+                }
+            }
         }
     }
+
+    void RunDifferentSampleNegativeTest(Api& api, const std::filesystem::path& repositoryRoot,
+        const std::filesystem::path& fixtureRoot, const std::filesystem::path& userRoot)
+    {
+        const std::filesystem::path firstSource = repositoryRoot / L"SAMPLE/186_194.png";
+        const std::filesystem::path secondSource = repositoryRoot / L"SAMPLE/k568agotp14087_0179.jpg";
+        Require(std::filesystem::is_regular_file(firstSource) &&
+            std::filesystem::is_regular_file(secondSource),
+            "The two distinct-page negative-test fixtures are missing.");
+
+        const std::filesystem::path caseRoot = fixtureRoot / L"different-author-pages-negative";
+        const std::filesystem::path firstTarget = caseRoot / L"folder-a" / firstSource.filename();
+        const std::filesystem::path secondTarget = caseRoot / L"folder-b" / secondSource.filename();
+        std::error_code error;
+        std::filesystem::create_directories(firstTarget.parent_path(), error);
+        Require(!error, "Could not create first negative-test directory: " + error.message());
+        std::filesystem::create_directories(secondTarget.parent_path(), error);
+        Require(!error, "Could not create second negative-test directory: " + error.message());
+        std::filesystem::copy_file(firstSource, firstTarget,
+            std::filesystem::copy_options::overwrite_existing, error);
+        Require(!error, "Could not copy first negative-test image: " + error.message());
+        std::filesystem::copy_file(secondSource, secondTarget,
+            std::filesystem::copy_options::overwrite_existing, error);
+        Require(!error, "Could not copy second negative-test image: " + error.message());
+
+        EngineGuard engine(api, userRoot / L"different-author-pages-negative");
+        ConfigureEngine(api, engine.handle, caseRoot,
+            AD_COMPARING_BLOCK_SSIM, 20.0, true);
+        Require(api.search(engine.handle) == AD_OK,
+            "adSearch failed for the distinct author-page negative test.");
+
+        adStatistic statistics{};
+        Require(api.statisticGet(engine.handle, &statistics) == AD_OK,
+            "adStatisticGet failed for the distinct author-page negative test.");
+        Require(statistics.searchedImageNumber == 2,
+            "The distinct author-page negative test did not load exactly two images.");
+        Require(statistics.duplImagePairNumber == 0,
+            "BlockSSIM falsely grouped the two distinct author-information pages at threshold 20.");
+        std::cout << "PASS BlockSSIM rejects the two distinct author-information pages at threshold 20\n";
+    }
+
 }
 
 int wmain(int argc, wchar_t* argv[])
@@ -512,9 +686,14 @@ int wmain(int argc, wchar_t* argv[])
         std::filesystem::create_directories(fixtureRoot, error);
         Require(!error, "Could not create transform fixture directory: " + error.message());
 
+        GdiplusSession gdiplus;
+        const CLSID pngEncoder = GetPngEncoderClsid();
         Api api(dllDirectory);
         RunSyntheticRotationTests(api, fixtureRoot, fixtureRoot / L"user-data");
-        RunSampleOrientationTest(api, repositoryRoot, fixtureRoot, fixtureRoot / L"user-data");
+        RunSampleOrientationTest(api, repositoryRoot, fixtureRoot,
+            fixtureRoot / L"user-data", pngEncoder);
+        RunDifferentSampleNegativeTest(api, repositoryRoot, fixtureRoot,
+            fixtureRoot / L"user-data");
         std::cout << "ALL TRANSFORM ORIENTATION REGRESSION TESTS PASSED\n";
         return 0;
     }
