@@ -225,6 +225,33 @@ jobs:
             throw "Algorithm accuracy fixture directory could not be removed after the test process exited: $fixtureRoot"
           }
 
+      - name: Compile and execute native transform orientation tests
+        if: ${{ always() && !cancelled() && steps.package.outputs.ready == 'true' && steps.compiler.outputs.ready == 'true' }}
+        shell: pwsh
+        run: |
+          $logDirectory = Join-Path $env:RUNNER_TEMP "antidupl-native-test-logs"
+          $logFile = Join-Path $logDirectory "transform-orientation.log"
+          $commandFile = Join-Path $env:RUNNER_TEMP "run-antidupl-transform-tests.cmd"
+          $fixtureRoot = Join-Path $env:RUNNER_TEMP "antidupl-transform-fixtures"
+
+          $commandLines = @(
+            "@echo off",
+            'call "%ANTIDUPL_VCVARS%" >nul',
+            'if errorlevel 1 exit /b 1',
+            'cl.exe /nologo /std:c++17 /EHsc /O2 /W4 /WX /DUNICODE /D_UNICODE /I "%GITHUB_WORKSPACE%\src\AntiDupl" "%GITHUB_WORKSPACE%\tests\native_transform_orientation.cpp" /link /OUT:"%RUNNER_TEMP%\AntiDuplTransformOrientation.exe"',
+            'if errorlevel 1 exit /b %errorlevel%',
+            '"%RUNNER_TEMP%\AntiDuplTransformOrientation.exe" "%ANTIDUPL_DLL_DIR%" "%GITHUB_WORKSPACE%" "%RUNNER_TEMP%\antidupl-transform-fixtures"',
+            'exit /b %errorlevel%'
+          )
+
+          Set-Content -LiteralPath $commandFile -Value $commandLines -Encoding ascii
+          $testOutput = @(& cmd.exe /d /c $commandFile 2>&1)
+          $testExitCode = $LASTEXITCODE
+          $testOutput | Tee-Object -FilePath $logFile
+          if ($testExitCode -ne 0) {
+            throw "Native transform orientation tests failed with exit code $testExitCode. See $logFile"
+          }
+
       - name: Compile and execute native runtime safety tests
         if: ${{ always() && !cancelled() && steps.package.outputs.ready == 'true' && steps.compiler.outputs.ready == 'true' }}
         shell: pwsh
@@ -324,6 +351,19 @@ jobs:
             Tee-Object -FilePath $logFile
           if (-not $?) {
             throw "WinForms UI layout contract tests failed. See $logFile"
+          }
+
+      - name: Verify transform and shortened-path display contracts
+        if: ${{ always() && !cancelled() }}
+        shell: pwsh
+        run: |
+          $logDirectory = Join-Path $env:RUNNER_TEMP "antidupl-native-test-logs"
+          $logFile = Join-Path $logDirectory "transform-display-contract.log"
+
+          & "$env:GITHUB_WORKSPACE\tests\transform_display_contract.ps1" *>&1 |
+            Tee-Object -FilePath $logFile
+          if (-not $?) {
+            throw "Transform and shortened-path display contract tests failed. See $logFile"
           }
 
       - name: Upload unified regression logs
