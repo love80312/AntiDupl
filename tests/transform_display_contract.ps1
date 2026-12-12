@@ -30,7 +30,7 @@ $managedResult = Read-Source 'src/AntiDupl.NET.Core/CoreResult.cs'
 
 Require-Source $resultRowSetter 'Path.GetPathRoot(normalized)' 'Short directory labels retain the drive or UNC root.'
 Require-Source $resultRowSetter 'parts.Length - 2' 'Short directory labels retain the final two parent folders.'
-Require-Source $resultRowSetter 'root + "...\\\\" + tail' 'Short directory labels abbreviate the middle of the path.'
+Require-Source $resultRowSetter 'root + "...\\" + tail' 'Short directory labels abbreviate the middle of the path.'
 Require-Source $resultRowSetter 'GetTransformToolTip(result.transform' 'The transform column supplies direction-aware tooltip text.'
 Require-Source $resultRowSetter '第 1 張圖片旋轉 90°' 'Traditional Chinese tooltip identifies the first image and its rotation.'
 Require-Source $resultRowSetter '不會修改原始圖片' 'Transform tooltip states that original files are not modified.'
