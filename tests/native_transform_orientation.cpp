@@ -9,6 +9,7 @@
 #include <filesystem>
 #include <fstream>
 #include <iostream>
+#include <limits>
 #include <memory>
 #include <cwchar>
 #include <initializer_list>
@@ -298,15 +299,18 @@ namespace
     }
 
     template <typename PixelFactory>
-    void WriteBitmap(const std::filesystem::path& path, std::uint32_t side,
-        PixelFactory pixelFactory)
+    void WriteBitmap(const std::filesystem::path& path, std::uint32_t width,
+        std::uint32_t height, PixelFactory pixelFactory)
     {
+        Require(width > 0u && height > 0u,
+            "Bitmap fixture dimensions must be non-zero.");
+
         std::error_code error;
         std::filesystem::create_directories(path.parent_path(), error);
         Require(!error, "Could not create bitmap directory: " + error.message());
 
-        const std::uint32_t rowBytes = (side * 3u + 3u) & ~3u;
-        const std::size_t pixelBytes = static_cast<std::size_t>(rowBytes) * side;
+        const std::uint32_t rowBytes = (width * 3u + 3u) & ~3u;
+        const std::size_t pixelBytes = static_cast<std::size_t>(rowBytes) * height;
 
         BitmapFileHeader fileHeader{};
         fileHeader.signature = 0x4D42u;
@@ -317,8 +321,8 @@ namespace
 
         BitmapInfoHeader infoHeader{};
         infoHeader.headerSize = static_cast<std::uint32_t>(sizeof(BitmapInfoHeader));
-        infoHeader.width = static_cast<std::int32_t>(side);
-        infoHeader.height = static_cast<std::int32_t>(side);
+        infoHeader.width = static_cast<std::int32_t>(width);
+        infoHeader.height = static_cast<std::int32_t>(height);
         infoHeader.planes = 1u;
         infoHeader.bitsPerPixel = 24u;
         infoHeader.compression = 0u;
@@ -327,10 +331,10 @@ namespace
         infoHeader.verticalResolution = 2835;
 
         std::vector<std::uint8_t> pixels(pixelBytes, 0u);
-        for (std::uint32_t fileY = 0; fileY < side; ++fileY)
+        for (std::uint32_t fileY = 0; fileY < height; ++fileY)
         {
-            const std::uint32_t logicalY = side - 1u - fileY;
-            for (std::uint32_t x = 0; x < side; ++x)
+            const std::uint32_t logicalY = height - 1u - fileY;
+            for (std::uint32_t x = 0; x < width; ++x)
             {
                 const Pixel pixel = pixelFactory(x, logicalY);
                 const std::size_t offset = static_cast<std::size_t>(fileY) * rowBytes +
@@ -350,6 +354,13 @@ namespace
         output.write(reinterpret_cast<const char*>(pixels.data()),
             static_cast<std::streamsize>(pixels.size()));
         Require(output.good(), "Could not finish writing bitmap: " + path.string());
+    }
+
+    template <typename PixelFactory>
+    void WriteBitmap(const std::filesystem::path& path, std::uint32_t side,
+        PixelFactory pixelFactory)
+    {
+        WriteBitmap(path, side, side, pixelFactory);
     }
 
     void ConfigureEngine(Api& api, adEngineHandle engine,
@@ -437,7 +448,7 @@ namespace
         const std::filesystem::path& userDirectory,
         const std::filesystem::path& searchDirectory,
         adAlgorithmComparing algorithm, double threshold, bool allowDifferentDimensions,
-        const std::string& label)
+        const std::string& label, double* resultDifference = nullptr)
     {
         EngineGuard engine(api, userDirectory);
         ConfigureEngine(api, engine.handle, searchDirectory, algorithm, threshold,
@@ -466,6 +477,9 @@ namespace
         const std::wstring secondPath(result->second.path);
         Require(firstPath < secondPath,
             "Result pair orientation is not path-canonical for " + label);
+
+        if (resultDifference != nullptr)
+            *resultDifference = result->difference;
 
         const adTransformType transform = result->transform;
         std::cout << "PASS " << label << ": transform=" << static_cast<int>(transform)
@@ -567,7 +581,7 @@ namespace
         const unsigned int rotations[] = { 0u, 90u, 180u, 270u };
 
         // Each real sample is tested against its own losslessly rotated copies.
-        // The actual original pair is covered separately by the aspect-guard test.
+        // The original distinct-page pair remains a separate threshold-20 negative test.
         for (const SampleCase& sample : samples)
         {
             const std::filesystem::path sourcePath = repositoryRoot / sample.relativePath;
@@ -694,36 +708,55 @@ namespace
         std::cout << "PASS symmetric minimum-difference-floor orientation ties are marked uncertain\n";
     }
 
-    void RunSameAspectSampleOrientationGuardTest(Api& api,
-        const std::filesystem::path& repositoryRoot,
+    void RunSameAspectQuarterTurnGuardTest(Api& api,
         const std::filesystem::path& fixtureRoot,
         const std::filesystem::path& userRoot)
     {
-        const std::filesystem::path firstSource = repositoryRoot / L"SAMPLE/186_194.png";
-        const std::filesystem::path secondSource = repositoryRoot / L"SAMPLE/k568agotp14087_0179.jpg";
-        Require(std::filesystem::is_regular_file(firstSource) &&
-            std::filesystem::is_regular_file(secondSource),
-            "The real sample orientation-guard fixtures are missing.");
+        // Both files have identical portrait dimensions. Their content is
+        // deliberately quarter-turned relative to each other after AntiDupl's
+        // square normalization, so the transformed candidate is a real,
+        // near-exact match while the original rectangles still have the same
+        // orientation. The geometry filter must therefore suppress the
+        // quarter-turn direction instead of reporting a false rotation.
+        constexpr std::uint32_t width = 256u;
+        constexpr std::uint32_t squareSide = 256u;
+        constexpr std::uint32_t height = squareSide * 2u;
 
-        const std::filesystem::path caseRoot = fixtureRoot / L"same-aspect-pages-orientation-guard";
-        CopySamplePair(firstSource, secondSource, caseRoot);
+        const std::filesystem::path caseRoot =
+            fixtureRoot / L"same-aspect-portrait-quarter-turn-guard";
+        const std::filesystem::path firstPath =
+            caseRoot / L"folder-a" / L"portrait-original.bmp";
+        const std::filesystem::path secondPath =
+            caseRoot / L"folder-b" / L"portrait-quarter-turned-content.bmp";
 
-        // Threshold 100 is diagnostic only: it deliberately allows this pair
-        // of visually similar but distinct portrait pages to reach transform
-        // de-duplication so the exported direction can be checked. The normal
-        // threshold-20 negative test above remains unchanged and independent.
+        // AreaResize converts both 256x512 images to the same 256x256 square
+        // before the reduced-image pyramid is built. Repeating each source row
+        // twice makes this reduction exact and deterministic.
+        WriteBitmap(firstPath, width, height,
+            [](std::uint32_t x, std::uint32_t y)
+            {
+                return PatternPixel(x, y / 2u);
+            });
+        WriteBitmap(secondPath, width, height,
+            [squareSide](std::uint32_t x, std::uint32_t y)
+            {
+                return RotatedPixel(x, y / 2u, squareSide, 90u);
+            });
+
         const std::string label =
-            "BlockSSIM same-aspect source pages orientation guard (diagnostic threshold 100)";
+            "BlockSSIM same-aspect portrait quarter-turn geometry guard";
+        double bestDifference = (std::numeric_limits<double>::max)();
         const adTransformType actual = RunPair(api,
-            userRoot / L"same-aspect-pages-orientation-guard", caseRoot,
-            AD_COMPARING_BLOCK_SSIM, 100.0, true, label);
+            userRoot / L"same-aspect-portrait-quarter-turn-guard", caseRoot,
+            AD_COMPARING_BLOCK_SSIM, 1.0, true, label, &bestDifference);
 
-        const bool reportsQuarterTurn =
-            actual == AD_TRANSFORM_TURN_90 || actual == AD_TRANSFORM_TURN_270 ||
-            actual == AD_TRANSFORM_MIRROR_TURN_90 || actual == AD_TRANSFORM_MIRROR_TURN_270;
-        Require(!reportsQuarterTurn,
-            "BlockSSIM must not report a quarter-turn when both real sample pages are portrait.");
-        std::cout << "PASS same-aspect real sample pair does not report a quarter-turn\n";
+        Require(bestDifference <= 0.01,
+            "The same-aspect portrait fixture did not produce the expected near-exact quarter-turn match; difference=" +
+            std::to_string(bestDifference));
+        Require(actual == AD_TRANSFORM_UNCERTAIN,
+            "BlockSSIM must suppress a quarter-turn candidate when both matched source rectangles are portrait; expected uncertain direction, got " +
+            std::to_string(static_cast<int>(actual)));
+        std::cout << "PASS same-aspect portrait quarter-turn candidate is retained as a duplicate but its direction is uncertain\n";
     }
 
 }
@@ -754,7 +787,7 @@ int wmain(int argc, wchar_t* argv[])
             fixtureRoot / L"user-data");
         RunSymmetricImageMinimumDifferenceFloorTieTest(api, fixtureRoot,
             fixtureRoot / L"user-data");
-        RunSameAspectSampleOrientationGuardTest(api, repositoryRoot, fixtureRoot,
+        RunSameAspectQuarterTurnGuardTest(api, fixtureRoot,
             fixtureRoot / L"user-data");
         std::cout << "ALL TRANSFORM ORIENTATION REGRESSION TESTS PASSED\n";
         return 0;
