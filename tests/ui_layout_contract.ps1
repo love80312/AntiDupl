@@ -138,6 +138,32 @@ Assert-Contains $verticalColumns 'columnsTableLayoutPanel\.AutoScroll\s*=\s*true
     'Vertical column selector must scroll when content exceeds the monitor working area.'
 Write-Output 'PASS hotkey and column-selection dialogs keep overflow content reachable.'
 
+# About and search dialogs must retain their content when the display is scaled.
+$aboutForm = Read-RepositoryText 'src/AntiDupl.NET.WinForms/Form/AboutProgramForm.cs'
+Assert-Contains $aboutForm 'AutoScaleMode\s*=\s*AutoScaleMode\.Dpi' `
+    'About dialog must scale its controls with the display DPI.'
+Assert-Contains $aboutForm 'm_aboutProgramPanel\.AutoScroll\s*=\s*true' `
+    'About dialog must keep all component/version rows reachable.'
+Assert-Contains $aboutForm 'RowStyle\(SizeType\.Percent,\s*100F\)' `
+    'About dialog content must use a viewport rather than an AutoSize row that pushes the button offscreen.'
+Assert-Contains $aboutForm 'UpdateAboutProgramScrollExtent' `
+    'About dialog must calculate the full scrollable content extent.'
+$searchForm = Read-RepositoryText 'src/AntiDupl.NET.WinForms/Form/SearchExecuterForm.cs'
+Assert-Contains $searchForm 'AutoScaleMode\s*=\s*AutoScaleMode\.Dpi' `
+    'Search progress dialog must scale its controls with the display DPI.'
+Assert-Contains $searchForm 'FitToWorkingArea\(' `
+    'Search progress dialog must fit inside the active monitor working area.'
+Assert-Contains $searchForm 'RowStyle\(SizeType\.AutoSize\)' `
+    'Search progress buttons must use an AutoSize row so their lower edges are not clipped.'
+$previewBase = Read-RepositoryText 'src/AntiDupl.NET.WinForms/GUIControl/ResultsPreviewBase.cs'
+Assert-NotContains $previewBase 'm_toolStripPanel\.BackColor\s*=\s*SystemColors\.Control' `
+    'Dynamically created result preview toolbars must not retain the default Windows grey background.'
+Assert-Contains $previewBase 'm_toolStripPanel\.BackColor\s*=\s*ThemeColors\.ToolStripBackground' `
+    'Result preview toolbar panel must use the selected application theme.'
+Assert-Contains $previewBase 'm_buttonLayout\.BackColor\s*=\s*panelBackground' `
+    'Empty preview button-layout space must use the selected application theme.'
+Write-Output 'PASS about/search dialogs scale and retain content; dynamically created preview buttons use the active theme.'
+
 # Difference-marker source contracts protect the grouping and drawing behaviour.
 $pairPreview = Read-RepositoryText 'src/AntiDupl.NET.WinForms/GUIControl/ResultsPreviewDuplPair.cs'
 $picturePanel = Read-RepositoryText 'src/AntiDupl.NET.WinForms/GUIControl/PictureBoxPanel.cs'

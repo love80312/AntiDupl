@@ -44,16 +44,16 @@ namespace AntiDupl.NET.WinForms
             InitializeComponent();
             ThemeColors.Apply(this);
             UpdateStrings();
-
-            // The localized OK caption is assigned after initialization and
-            // may be wider than the default caption used during first layout.
-            InitFactory.Layout.GrowToFit(this, (TableLayoutPanel)Controls[0]);
             FitToWorkingArea();
+            UpdateAboutProgramScrollExtent();
         }
 
         private void InitializeComponent()
         {
-            ClientSize = new System.Drawing.Size(380, 470);
+            // The content area is a scrolling viewport. Keeping the action
+            // button in its own AutoSize row prevents it from being pushed out
+            // of view when localized text or DPI scaling increases the content.
+            ClientSize = new System.Drawing.Size(560, 620);
             FormBorderStyle = FormBorderStyle.FixedDialog;
             StartPosition = FormStartPosition.CenterScreen;
             ShowInTaskbar = false;
@@ -62,19 +62,24 @@ namespace AntiDupl.NET.WinForms
             AutoScaleMode = AutoScaleMode.Dpi;
 
             TableLayoutPanel mainTableLayoutPanel = InitFactory.Layout.Create(1, 2, 5);
-            mainTableLayoutPanel.RowStyles.Add(new RowStyle(SizeType.AutoSize));
+            mainTableLayoutPanel.Dock = DockStyle.Fill;
+            mainTableLayoutPanel.RowStyles.Add(new RowStyle(SizeType.Percent, 100F));
             mainTableLayoutPanel.RowStyles.Add(new RowStyle(SizeType.AutoSize));
             Controls.Add(mainTableLayoutPanel);
 
             m_aboutProgramPanel = new AboutProgramPanel(m_core);
+            m_aboutProgramPanel.AutoSize = false;
+            m_aboutProgramPanel.AutoScroll = true;
             m_aboutProgramPanel.Location = new System.Drawing.Point(0, 0);
             m_aboutProgramPanel.Dock = DockStyle.Fill;
+            m_aboutProgramPanel.Margin = new Padding(0);
             mainTableLayoutPanel.Controls.Add(m_aboutProgramPanel, 0, 0);
 
             TableLayoutPanel okButtonTableLayoutPanel = InitFactory.Layout.Create(3, 1);
             okButtonTableLayoutPanel.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 50F));
             okButtonTableLayoutPanel.ColumnStyles.Add(new ColumnStyle(SizeType.AutoSize));
             okButtonTableLayoutPanel.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 50F));
+            okButtonTableLayoutPanel.RowStyles.Add(new RowStyle(SizeType.AutoSize));
             mainTableLayoutPanel.Controls.Add(okButtonTableLayoutPanel, 0, 1);
 
             m_okButton = new Button();
@@ -85,9 +90,7 @@ namespace AntiDupl.NET.WinForms
             okButtonTableLayoutPanel.Controls.Add(m_okButton, 1, 0);
             CancelButton = m_okButton; // the only button, so Esc closes the window
 
-            // Measure the complete localized content before showing the dialog.
-            InitFactory.Layout.GrowToFit(this, mainTableLayoutPanel);
-            FitToWorkingArea();
+            PerformLayout();
         }
 
         private void FitToWorkingArea()
@@ -101,6 +104,37 @@ namespace AntiDupl.NET.WinForms
             ClientSize = new System.Drawing.Size(
                 Math.Min(ClientSize.Width, maxClientWidth),
                 Math.Min(ClientSize.Height, maxClientHeight));
+
+            PerformLayout();
+        }
+
+        private void UpdateAboutProgramScrollExtent()
+        {
+            if (m_aboutProgramPanel == null || m_aboutProgramPanel.IsDisposed)
+                return;
+
+            m_aboutProgramPanel.PerformLayout();
+            int contentRight = 0;
+            int contentBottom = 0;
+            foreach (Control child in m_aboutProgramPanel.Controls)
+            {
+                child.PerformLayout();
+                contentRight = Math.Max(contentRight, child.Right);
+                contentBottom = Math.Max(contentBottom, child.Bottom);
+            }
+
+            // A zero width would make the scroll area collapse on the first
+            // layout pass. Keep at least the viewport width and calculate the
+            // full virtual height from the AutoSize content table.
+            m_aboutProgramPanel.AutoScrollMinSize = new System.Drawing.Size(
+                Math.Max(m_aboutProgramPanel.ClientSize.Width, contentRight + m_aboutProgramPanel.Padding.Horizontal),
+                Math.Max(m_aboutProgramPanel.ClientSize.Height, contentBottom + m_aboutProgramPanel.Padding.Vertical + 8));
+        }
+
+        protected override void OnShown(EventArgs e)
+        {
+            base.OnShown(e);
+            UpdateAboutProgramScrollExtent();
         }
 
         private void UpdateStrings()

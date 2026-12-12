@@ -80,20 +80,33 @@ namespace AntiDupl.NET.WinForms
             InitializeComponent();
             ThemeColors.Apply(this);
             UpdateStrings();
+
+            // Re-measure after localized captions have been assigned, then
+            // constrain the result to the monitor that owns this dialog.
+            InitFactory.Layout.GrowToFit(this, (TableLayoutPanel)Controls[0]);
+            FitToWorkingArea();
+
             Owner = m_mainForm;
             m_mainForm.Resize += new EventHandler(OnMainFormResize);
         }
 
         private void InitializeComponent()
         {
+            AutoScaleMode = AutoScaleMode.Dpi;
+
             TableLayoutPanel mainTableLayoutPanel = InitFactory.Layout.Create(1, 2);
             mainTableLayoutPanel.Padding = new Padding(1, 5, 1, 0);
+            mainTableLayoutPanel.Dock = DockStyle.Fill;
+            mainTableLayoutPanel.RowStyles.Add(new RowStyle(SizeType.Percent, 100F));
+            mainTableLayoutPanel.RowStyles.Add(new RowStyle(SizeType.AutoSize));
             Controls.Add(mainTableLayoutPanel);
 
             m_progressPanel = new ProgressPanel();
+            m_progressPanel.Dock = DockStyle.Fill;
             mainTableLayoutPanel.Controls.Add(m_progressPanel, 0, 0);
 
             TableLayoutPanel buttonsTableLayoutPanel = InitFactory.Layout.Create(5, 1);
+            buttonsTableLayoutPanel.RowStyles.Add(new RowStyle(SizeType.AutoSize));
             buttonsTableLayoutPanel.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 50F));
             buttonsTableLayoutPanel.ColumnStyles.Add(new ColumnStyle(SizeType.AutoSize));
             buttonsTableLayoutPanel.ColumnStyles.Add(new ColumnStyle(SizeType.AutoSize));
@@ -104,16 +117,19 @@ namespace AntiDupl.NET.WinForms
             m_stopButton = new Button();
             m_stopButton.Click += new EventHandler(OnStopButtonClick);
             m_stopButton.AutoSize = true;
+            m_stopButton.AutoSizeMode = AutoSizeMode.GrowAndShrink;
             buttonsTableLayoutPanel.Controls.Add(m_stopButton, 1, 0);
 
             m_minimizeToTaskbarButton = new Button();
             m_minimizeToTaskbarButton.Click += new EventHandler(OnMinimizeToTaskbarButtonClick);
             m_minimizeToTaskbarButton.AutoSize = true;
+            m_minimizeToTaskbarButton.AutoSizeMode = AutoSizeMode.GrowAndShrink;
             buttonsTableLayoutPanel.Controls.Add(m_minimizeToTaskbarButton, 2, 0);
 
             m_minimizeToSystrayButton = new Button();
             m_minimizeToSystrayButton.Click += new EventHandler(OnMinimizeToSystrayButtonClick);
             m_minimizeToSystrayButton.AutoSize = true;
+            m_minimizeToSystrayButton.AutoSizeMode = AutoSizeMode.GrowAndShrink;
             buttonsTableLayoutPanel.Controls.Add(m_minimizeToSystrayButton, 3, 0);
 
             m_notifyIcon = new NotifyIcon();
@@ -128,20 +144,33 @@ namespace AntiDupl.NET.WinForms
             MaximizeBox = false;
             MinimizeBox = false;
             KeyPreview = true;
-            {
-                int width = 800;
-                int height = (m_progressPanel.Height + mainTableLayoutPanel.Margin.Vertical) +
-                  m_stopButton.Height + m_stopButton.Padding.Vertical + mainTableLayoutPanel.Margin.Vertical +
-                  mainTableLayoutPanel.Padding.Vertical;
-                ClientSize = new Size(width, height);
-            }
+
+            int buttonHeight = Math.Max(
+                m_stopButton.PreferredSize.Height,
+                Math.Max(m_minimizeToTaskbarButton.PreferredSize.Height, m_minimizeToSystrayButton.PreferredSize.Height));
+            int height = m_progressPanel.Height + buttonHeight + mainTableLayoutPanel.Padding.Vertical + 20;
+            ClientSize = new Size(860, Math.Max(100, height));
 
             m_timer = new System.Windows.Forms.Timer();
             m_timer.Interval = 100;
             m_timer.Tick += new EventHandler(TimerCallback);
             m_timer.Start();
 
-            KeyDown += new KeyEventHandler(OnKeyDown); 
+            KeyDown += new KeyEventHandler(OnKeyDown);
+        }
+
+        private void FitToWorkingArea()
+        {
+            Rectangle workingArea = Screen.FromControl(this).WorkingArea;
+            int nonClientWidth = Math.Max(0, Width - ClientSize.Width);
+            int nonClientHeight = Math.Max(0, Height - ClientSize.Height);
+            int maxClientWidth = Math.Max(1, workingArea.Width - nonClientWidth - 24);
+            int maxClientHeight = Math.Max(1, workingArea.Height - nonClientHeight - 24);
+
+            ClientSize = new Size(
+                Math.Min(ClientSize.Width, maxClientWidth),
+                Math.Min(ClientSize.Height, maxClientHeight));
+            PerformLayout();
         }
 
         private void CoreThreadTask()
@@ -188,7 +217,7 @@ namespace AntiDupl.NET.WinForms
         {
             if (m_state == State.Finish)
             {
-                if(m_notifyIcon.Visible)
+                if (m_notifyIcon.Visible)
                     OnNotifyIconDoubleClick(null, null);
                 m_timer.Stop();
                 Close();
@@ -221,7 +250,7 @@ namespace AntiDupl.NET.WinForms
                         break;
                     case State.LoadImages:
                         {
-                            m_stopButton.Enabled = false; 
+                            m_stopButton.Enabled = false;
                             builder.Append(s.StartFinishForm_LoadImages_Text);
                             builder.Append("...");
                             EstimateOtherProgress();
@@ -263,7 +292,7 @@ namespace AntiDupl.NET.WinForms
                 {
                     m_notifyIcon.Text = builder.ToString();
                 }
-                else if(WindowState == FormWindowState.Minimized)
+                else if (WindowState == FormWindowState.Minimized)
                 {
                     m_mainForm.Text = builder.ToString();
                 }
@@ -277,7 +306,7 @@ namespace AntiDupl.NET.WinForms
 
         private void OnStopButtonClick(Object obj, EventArgs eventArgs)
         {
-            if(m_state == State.Search)
+            if (m_state == State.Search)
             {
                 m_core.Stop();
                 m_state = State.Stopped;
@@ -344,16 +373,16 @@ namespace AntiDupl.NET.WinForms
             if (mainThreadStatus != null)
             {
                 total = mainThreadStatus.total;
-                if(mainThreadStatus.current > 0)
+                if (mainThreadStatus.current > 0)
                 {
-                    if(m_coreOptions.compareOptions.checkOnEquality)
+                    if (m_coreOptions.compareOptions.checkOnEquality)
                     {
-                        for(int i = 0; ; i++)
+                        for (int i = 0; ; i++)
                         {
                             CoreStatus compareThreadStatus = m_core.StatusGet(CoreDll.ThreadType.Compare, i);
                             if (compareThreadStatus == null)
                                 break;
-                            if(i == 0)
+                            if (i == 0)
                             {
                                 path = compareThreadStatus.path;
                             }
@@ -367,7 +396,7 @@ namespace AntiDupl.NET.WinForms
                         for (int i = 0; ; i++)
                         {
                             CoreStatus collectThreadStatus = m_core.StatusGet(CoreDll.ThreadType.Collect, i);
-                            if(collectThreadStatus == null)
+                            if (collectThreadStatus == null)
                                 break;
                             if (i == 0)
                             {
@@ -386,9 +415,9 @@ namespace AntiDupl.NET.WinForms
 
             m_progressPanel.UpdateStatus(total, currentFirst, currentSecond, path);
 
-            if(total > 0)
+            if (total > 0)
             {
-                progress = (double)currentFirst/(double)total;
+                progress = (double)currentFirst / (double)total;
             }
 
             return progress;
@@ -448,7 +477,7 @@ namespace AntiDupl.NET.WinForms
                 return string.Format("{0:F1} MB", (double)(size) / MB);
             else if (size > KB * 0.977)
                 return string.Format("{0:F1} KB", (double)(size) / KB);
-            else 
+            else
                 return string.Format("{0} B", size);
         }
     }

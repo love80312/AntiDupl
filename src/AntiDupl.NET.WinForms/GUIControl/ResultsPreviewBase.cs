@@ -58,20 +58,26 @@ namespace AntiDupl.NET.WinForms
 
             InitializeComponents();
             UpdateStrings();
-            Resources.Strings.OnCurrentChange += new Resources.Strings.CurrentChangeHandler(UpdateStrings); 
+            Resources.Strings.OnCurrentChange += new Resources.Strings.CurrentChangeHandler(UpdateStrings);
         }
 
         private void InitializeComponents()
         {
+            // Preview controls are created after the main form's initial theme
+            // pass. Give their root and ToolStripPanel the current palette now,
+            // rather than retaining the default Windows grey background.
+            BackColor = ThemeColors.ToolStripBackground;
+
             m_toolStrip = new ToolStrip();
             m_toolStrip.GripStyle = ToolStripGripStyle.Hidden;
             m_toolStrip.RenderMode = ToolStripRenderMode.System;
             m_toolStrip.Renderer = new CustomToolStripSystemRenderer();
             m_toolStrip.AutoSize = true;
+            m_toolStrip.BackColor = ThemeColors.ToolStripBackground;
             m_toolStrip.AllowClickThrough = true; // one click on an inactive window, as in MainToolStrip
 
             m_toolStripPanel = new ToolStripPanel();
-            m_toolStripPanel.BackColor = SystemColors.Control;
+            m_toolStripPanel.BackColor = ThemeColors.ToolStripBackground;
 
             m_nextButton = InitFactory.ToolButton.Create("NextButton", null, OnNextButtonClicked);
             m_previousButton = InitFactory.ToolButton.Create("PreviousButton", null, OnPreviousButtonClicked);
@@ -92,7 +98,7 @@ namespace AntiDupl.NET.WinForms
                 m_imageLayout = InitFactory.Layout.Create(1, 2, 0, 0);
                 m_imageLayout.RowStyles.Add(new RowStyle(SizeType.Percent, 50F));
                 m_imageLayout.RowStyles.Add(new RowStyle(SizeType.Percent, 50F));
-                
+
                 m_mainLayout = InitFactory.Layout.Create(2, 1, 0, 0);
                 m_mainLayout.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 100F));
                 m_mainLayout.ColumnStyles.Add(new ColumnStyle(SizeType.AutoSize));
@@ -116,6 +122,18 @@ namespace AntiDupl.NET.WinForms
                 m_mainLayout.Controls.Add(m_imageLayout, 0, 0);
                 m_mainLayout.Controls.Add(m_buttonLayout, 0, 1);
             }
+
+            // These layout containers are added dynamically, after the main
+            // Form has already been themed. Explicitly theme their empty areas
+            // as well as the ToolStrip itself to avoid grey patches around the
+            // preview buttons in eye-care and dark modes.
+            Color panelBackground = ThemeColors.ToolStripBackground;
+            m_mainLayout.BackColor = panelBackground;
+            m_imageLayout.BackColor = panelBackground;
+            m_buttonLayout.BackColor = panelBackground;
+            m_toolStripPanel.BackColor = panelBackground;
+            m_toolStrip.BackColor = panelBackground;
+
             m_imageLayout.CellBorderStyle = TableLayoutPanelCellBorderStyle.Inset;
             m_buttonLayout.AutoSize = true;
             AddItems(viewMode);
@@ -143,7 +161,7 @@ namespace AntiDupl.NET.WinForms
             m_nextButton.ToolTipText = GetToolTip(s.ResultsPreviewBase_NextButton_ToolTip_Text, Keys.Down);
             m_previousButton.ToolTipText = GetToolTip(s.ResultsPreviewBase_PreviousButton_ToolTip_Text, Keys.Up);
         }
-        
+
         protected string GetToolTip(string toolTip, Keys hotKey)
         {
             return string.Concat(toolTip, string.Format(" ({0})", HotKeyOptions.Text(hotKey)));
@@ -154,10 +172,9 @@ namespace AntiDupl.NET.WinForms
             return GetToolTip(toolTip, m_options.hotKeyOptions.Get(action));
         }
 
-        
         protected void UpdateNextAndPreviousButtonEnabling()
         {
-            if(m_resultsListView.GetTotalResultCount() != 0)
+            if (m_resultsListView.GetTotalResultCount() != 0)
             {
                 m_previousButton.Enabled = m_resultsListView.GetCurrentRowIndex() != 0;
                 m_nextButton.Enabled = m_resultsListView.GetCurrentRowIndex() != m_resultsListView.GetTotalResultCount() - 1;
