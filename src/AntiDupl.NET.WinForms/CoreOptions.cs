@@ -3,20 +3,20 @@
 *
 * Copyright (c) 2002-2018 Yermalayeu Ihar, 2013-2018 Borisov Dmitry.
 *
-* Permission is hereby granted, free of charge, to any person obtaining a copy 
+* Permission is hereby granted, free of charge, to any person obtaining a copy
 * of this software and associated documentation files (the "Software"), to deal
 * in the Software without restriction, including without limitation the rights
-* to use, copy, modify, merge, publish, distribute, sublicense, and/or sell 
-* copies of the Software, and to permit persons to whom the Software is 
+* to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
+* copies of the Software, and to permit persons to whom the Software is
 * furnished to do so, subject to the following conditions:
 *
-* The above copyright notice and this permission notice shall be included in 
+* The above copyright notice and this permission notice shall be included in
 * all copies or substantial portions of the Software.
 *
-* THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR 
-* IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY, 
-* FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE 
-* AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER 
+* THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
+* IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
+* FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
+* AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
 * LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
 * OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 * SOFTWARE.
@@ -90,7 +90,7 @@ namespace AntiDupl.NET.WinForms
         }
 
         public CoreOptions(CoreLib core, bool onePath)
-            :this()
+            : this()
         {
             SetDefault(core, onePath);
         }
@@ -127,6 +127,10 @@ namespace AntiDupl.NET.WinForms
             ignorePath[0].path = Resources.DataPath;
         }
 
+        /// <summary>
+        /// Copies the current core values into this options object. Path entries
+        /// are cloned because CorePathWithSubFolder is a mutable reference type.
+        /// </summary>
         public void Get(CoreLib core, bool onePath)
         {
             searchOptions = core.searchOptions.Clone();
@@ -135,23 +139,27 @@ namespace AntiDupl.NET.WinForms
             advancedOptions = core.advancedOptions.Clone();
             if (onePath)
             {
-                searchPath[0] = core.searchPath[0];
+                if (searchPath == null || searchPath.Length == 0)
+                    searchPath = new CorePathWithSubFolder[1];
+
+                searchPath[0] = core.searchPath != null && core.searchPath.Length > 0
+                    ? ClonePath(core.searchPath[0])
+                    : null;
             }
             else
             {
-                searchPath = core.searchPath;
-                ignorePath = core.ignorePath;
-                validPath = core.validPath;
-                deletePath = core.deletePath;
+                searchPath = PathClone(core.searchPath);
+                ignorePath = PathClone(core.ignorePath);
+                validPath = PathClone(core.validPath);
+                deletePath = PathClone(core.deletePath);
             }
             ignoreFilenameFilter = core.ignoreFilenameFilter ?? "";
         }
 
         /// <summary>
-        /// Устанавливает опции в ядре из текущих, для передачи в dll.
+        /// Sets the core options. Arrays and path entries are copied so the
+        /// native/core session cannot mutate the profile's managed path objects.
         /// </summary>
-        /// <param name="core"></param>
-        /// <param name="onePath"></param>
         public void Set(CoreLib core, bool onePath)
         {
             core.searchOptions = searchOptions.Clone();
@@ -162,10 +170,15 @@ namespace AntiDupl.NET.WinForms
             {
                 CorePathWithSubFolder[] tmpSearch = new CorePathWithSubFolder[1];
                 CorePathWithSubFolder[] tmpOther = new CorePathWithSubFolder[0];
-                if (searchPath.Length > 0 && Directory.Exists(searchPath[0].path))
-                    tmpSearch[0] = searchPath[0];
+                CorePathWithSubFolder firstPath = searchPath != null && searchPath.Length > 0
+                    ? searchPath[0]
+                    : null;
+
+                if (firstPath != null && !string.IsNullOrWhiteSpace(firstPath.path) && Directory.Exists(firstPath.path))
+                    tmpSearch[0] = firstPath.Clone();
                 else
-                    tmpSearch[0].path = Application.StartupPath;
+                    tmpSearch[0] = new CorePathWithSubFolder { path = Application.StartupPath };
+
                 core.searchPath = tmpSearch;
                 core.ignorePath = tmpOther;
                 core.validPath = tmpOther;
@@ -173,10 +186,10 @@ namespace AntiDupl.NET.WinForms
             }
             else
             {
-                core.searchPath = searchPath;
-                core.ignorePath = ignorePath;
-                core.validPath = validPath;
-                core.deletePath = deletePath;
+                core.searchPath = PathClone(searchPath);
+                core.ignorePath = PathClone(ignorePath);
+                core.validPath = PathClone(validPath);
+                core.deletePath = PathClone(deletePath);
                 core.ignoreFilenameFilter = ignoreFilenameFilter ?? "";
             }
         }
@@ -208,23 +221,30 @@ namespace AntiDupl.NET.WinForms
 
         public static void PathCopy(string[] source, ref string[] destination)
         {
-            destination = new string[source.GetLength(0)];
-            for (int i = 0; i < source.GetLength(0); ++i)
-                destination[i] = (string)source[i].Clone();
+            destination = Options.PathClone(source);
         }
 
+        /// <summary>
+        /// Deep-copies path entries. CorePathWithSubFolder is a class, so an
+        /// array-only clone would leave the source and destination sharing the
+        /// same mutable path objects.
+        /// </summary>
         public static void PathCopy(CorePathWithSubFolder[] source, ref CorePathWithSubFolder[] destination)
         {
-            destination = new CorePathWithSubFolder[source.GetLength(0)];
-            for (int i = 0; i < source.GetLength(0); ++i)
-                destination[i] = source[i];
+            if (source == null)
+            {
+                destination = new CorePathWithSubFolder[0];
+                return;
+            }
+
+            destination = new CorePathWithSubFolder[source.Length];
+            for (int i = 0; i < source.Length; ++i)
+                destination[i] = ClonePath(source[i]);
         }
 
         public static string[] PathClone(string[] path)
         {
-            string[] clone = new string[0];
-            PathCopy(path, ref clone);
-            return clone;
+            return Options.PathClone(path);
         }
 
         public static CorePathWithSubFolder[] PathClone(CorePathWithSubFolder[] path)
@@ -234,18 +254,43 @@ namespace AntiDupl.NET.WinForms
             return clone;
         }
 
+        private static CorePathWithSubFolder ClonePath(CorePathWithSubFolder path)
+        {
+            return path == null ? null : path.Clone();
+        }
+
         public static bool Equals(string[] path1, string[] path2)
         {
-            if (path1.Length != path2.Length)
+            return Options.Equals(path1, path2);
+        }
+
+        /// <summary>Compares path arrays by their values rather than array identity.</summary>
+        public static bool Equals(CorePathWithSubFolder[] path1, CorePathWithSubFolder[] path2)
+        {
+            if (ReferenceEquals(path1, path2))
+                return true;
+            if (path1 == null || path2 == null || path1.Length != path2.Length)
                 return false;
+
             for (int i = 0; i < path1.Length; ++i)
-                if (path1[i].CompareTo(path2[i]) != 0)
+            {
+                if (path1[i] == null || path2[i] == null)
+                {
+                    if (path1[i] != path2[i])
+                        return false;
+                }
+                else if (!path1[i].Equals(path2[i]))
+                {
                     return false;
+                }
+            }
             return true;
         }
 
         public bool Equals(CoreOptions options)
         {
+            if (options == null)
+                return false;
             if (!searchOptions.Equals(options.searchOptions))
                 return false;
             if (!compareOptions.Equals(options.compareOptions))
@@ -285,7 +330,7 @@ namespace AntiDupl.NET.WinForms
                 }
                 catch (Exception exception)
                 {
-                    if(fileStream != null)
+                    if (fileStream != null)
                         fileStream.Close();
                     CoreOptions coreOptions = new CoreOptions(core);
                     coreOptions.LoadProblem = new UnreadableSettingsFile(fileName, exception);
@@ -296,36 +341,31 @@ namespace AntiDupl.NET.WinForms
                 return new CoreOptions(core);
         }
 
+        /// <summary>
+        /// Saves a profile atomically. During a command-line one-off run, the
+        /// original profile folders are written to disk without temporarily
+        /// mutating this live CoreOptions instance.
+        /// </summary>
         public void Save(string fileName)
         {
-            CorePathWithSubFolder[] oneOffSearchPath = null;
-            CorePathWithSubFolder[] oneOffIgnorePath = null;
-            if (profileSearchPath != null)
-            {
-                oneOffSearchPath = searchPath;
-                searchPath = profileSearchPath;
-            }
-            if (profileIgnorePath != null)
-            {
-                oneOffIgnorePath = ignorePath;
-                ignorePath = profileIgnorePath;
-            }
-            TextWriter writer = null;
             try
             {
-                writer = new StreamWriter(fileName);
-                XmlSerializer xmlSerializer = new XmlSerializer(typeof(CoreOptions));
-                xmlSerializer.Serialize(writer, this);
+                CoreOptions optionsToSave = new CoreOptions(this);
+                if (profileSearchPath != null)
+                    optionsToSave.searchPath = PathClone(profileSearchPath);
+                if (profileIgnorePath != null)
+                    optionsToSave.ignorePath = PathClone(profileIgnorePath);
+
+                XmlSettingsPersistence.Save(fileName, optionsToSave);
             }
-            catch
+            catch (Exception exception)
             {
+                MessageBox.Show(
+                    string.Format("無法儲存設定檔。\r\n\r\n檔案：{0}\r\n錯誤：{1}", fileName, exception.Message),
+                    Resources.ProductName,
+                    MessageBoxButtons.OK,
+                    MessageBoxIcon.Error);
             }
-            if (writer != null)
-                writer.Close();
-            if (oneOffSearchPath != null)
-                searchPath = oneOffSearchPath;
-            if (oneOffIgnorePath != null)
-                ignorePath = oneOffIgnorePath;
         }
 
         public string GetImageDataBasePath()

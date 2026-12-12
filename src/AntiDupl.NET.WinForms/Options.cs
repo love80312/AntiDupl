@@ -157,20 +157,26 @@ namespace AntiDupl.NET.WinForms
             coreOptionsFormSize = options.coreOptionsFormSize;
         }
 
+        /// <summary>
+        /// Saves application settings to a temporary file and atomically replaces
+        /// the previous settings file. If the write cannot be completed, the
+        /// existing file is left untouched and the failure is reported to the user.
+        /// </summary>
         public void Save()
         {
-            TextWriter writer = null;
+            string fileName = Options.GetOptionsFileName();
             try
             {
-                writer = new StreamWriter(Options.GetOptionsFileName());
-                XmlSerializer xmlSerializer = new XmlSerializer(typeof(Options));
-                xmlSerializer.Serialize(writer, this);
+                XmlSettingsPersistence.Save(fileName, this);
             }
-            catch
+            catch (Exception exception)
             {
+                MessageBox.Show(
+                    string.Format("無法儲存程式設定。\r\n\r\n檔案：{0}\r\n錯誤：{1}", fileName, exception.Message),
+                    Resources.ProductName,
+                    MessageBoxButtons.OK,
+                    MessageBoxIcon.Error);
             }
-            if (writer != null)
-                writer.Close();
         }
 
         public Options Clone()
@@ -204,9 +210,15 @@ namespace AntiDupl.NET.WinForms
 
         public static void PathCopy(string[] source, ref string[] destination)
         {
+            if (source == null)
+            {
+                destination = new string[0];
+                return;
+            }
+
             destination = new string[source.GetLength(0)];
             for (int i = 0; i < source.GetLength(0); ++i)
-                destination[i] = (string)source[i].Clone();
+                destination[i] = source[i] == null ? null : (string)source[i].Clone();
         }
 
         public static string[] PathClone(string[] path)
@@ -218,11 +230,15 @@ namespace AntiDupl.NET.WinForms
 
         public static bool Equals(string[] path1, string[] path2)
         {
-            if (path1.Length != path2.Length)
+            if (ReferenceEquals(path1, path2))
+                return true;
+            if (path1 == null || path2 == null || path1.Length != path2.Length)
                 return false;
             for (int i = 0; i < path1.Length; ++i)
-                if (path1[i].CompareTo(path2[i]) != 0)
+            {
+                if (!string.Equals(path1[i], path2[i], StringComparison.Ordinal))
                     return false;
+            }
             return true;
         }
 
@@ -249,6 +265,8 @@ namespace AntiDupl.NET.WinForms
 
         public bool Equals(Options options)
         {
+            if (options == null)
+                return false;
             if (checkingForUpdates != options.checkingForUpdates)
                 return false;
             if (onePath != options.onePath)
@@ -283,11 +301,81 @@ namespace AntiDupl.NET.WinForms
                 return false;
             if (!hotKeyOptions.Equals(options.hotKeyOptions))
                 return false;
-            if (!coreOptionsFileName.Equals(options.coreOptionsFileName))
+            if (!string.Equals(coreOptionsFileName, options.coreOptionsFileName, StringComparison.Ordinal))
                 return false;
             if (coreOptionsFormSize != options.coreOptionsFormSize)
                 return false;
             return true;
+        }
+
+    }
+
+    /// <summary>
+    /// Writes XML settings beside the destination and atomically replaces the
+    /// previous file only after serialization and disk flushing have succeeded.
+    /// </summary>
+    internal static class XmlSettingsPersistence
+    {
+        public static void Save<T>(string fileName, T value)
+        {
+            if (string.IsNullOrWhiteSpace(fileName))
+                throw new ArgumentException("設定檔路徑不可為空。", nameof(fileName));
+
+            string fullPath = Path.GetFullPath(fileName);
+            string directory = Path.GetDirectoryName(fullPath);
+            if (string.IsNullOrEmpty(directory))
+                directory = Environment.CurrentDirectory;
+
+            Directory.CreateDirectory(directory);
+
+            string temporaryFileName = Path.Combine(
+                directory,
+                string.Format(".{0}.{1}.tmp", Path.GetFileName(fullPath), Guid.NewGuid().ToString("N")));
+
+            try
+            {
+                XmlSerializer serializer = new XmlSerializer(typeof(T));
+                using (FileStream stream = new FileStream(
+                    temporaryFileName,
+                    FileMode.CreateNew,
+                    FileAccess.Write,
+                    FileShare.None))
+                {
+                    XmlWriterSettings settings = new XmlWriterSettings
+                    {
+                        Encoding = new UTF8Encoding(false),
+                        Indent = true,
+                        CloseOutput = false
+                    };
+
+                    using (XmlWriter writer = XmlWriter.Create(stream, settings))
+                    {
+                        serializer.Serialize(writer, value);
+                        writer.Flush();
+                    }
+
+                    stream.Flush(true);
+                }
+
+                if (File.Exists(fullPath))
+                    File.Replace(temporaryFileName, fullPath, null);
+                else
+                    File.Move(temporaryFileName, fullPath);
+            }
+            finally
+            {
+                if (File.Exists(temporaryFileName))
+                {
+                    try
+                    {
+                        File.Delete(temporaryFileName);
+                    }
+                    catch
+                    {
+                        // Cleanup must not hide the original serialization or replace error.
+                    }
+                }
+            }
         }
     }
 }
