@@ -433,7 +433,7 @@ namespace
                     {
                         return PatternPixel(x, y);
                     });
-                    WriteBitmap(rotatedPath, side, [degrees](std::uint32_t x, std::uint32_t y)
+                    WriteBitmap(rotatedPath, side, [degrees, side](std::uint32_t x, std::uint32_t y)
                     {
                         return RotatedPixel(x, y, side, degrees);
                     });
