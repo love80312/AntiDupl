@@ -67,21 +67,27 @@ Assert-Contains $statusStrip 'ShowItemToolTips\s*=\s*true' `
     'MainStatusStrip must expose full text through tooltips when space is limited.'
 Write-Output 'PASS status labels auto-size and retain full text through ToolTips/overflow.'
 
+# The main window restores its saved normal bounds, limiting only to the real
+# monitor work area rather than imposing an arbitrary percentage cap.
 $mainForm = Read-RepositoryText 'src/AntiDupl.NET.WinForms/Form/MainForm.cs'
 Assert-Contains $mainForm 'DEFAULT_WIDTH\s*=\s*1180' `
-    'Main form default width must be the revised 1180 logical-pixel target.'
+    'Main form default width must remain 1180 logical pixels.'
 Assert-Contains $mainForm 'DEFAULT_HEIGHT\s*=\s*720' `
-    'Main form default height must be the revised 720 logical-pixel target.'
-Assert-Contains $mainForm 'workingArea\.Width\s*\*\s*0\.78' `
-    'Main form width must be capped to 78 percent of the monitor working area.'
-Assert-Contains $mainForm 'workingArea\.Height\s*\*\s*0\.80' `
-    'Main form height must be capped to 80 percent of the monitor working area.'
-Assert-Contains $mainForm 'FitWindowSize\(m_options\.mainFormOptions\.size,\s*workingArea\)' `
-    'Saved main form sizes must also be constrained for the current display.'
+    'Main form default height must remain 720 logical pixels.'
+Assert-Contains $mainForm 'Screen\.FromRectangle\(requestedBounds\)\.WorkingArea' `
+    'Saved bounds must be restored against the monitor that contains them.'
+Assert-Contains $mainForm 'FitWindowBounds\(requestedBounds,\s*workingArea\)' `
+    'Saved bounds must be clamped only when they exceed the current work area.'
+Assert-Contains $mainForm 'RestoreBounds\.Width\s*>\s*0' `
+    'Closing while maximized or minimized must preserve the last normal bounds.'
+Assert-Contains $mainForm 'm_lastNormalBounds' `
+    'The main form must retain its last normal bounds through window-state changes.'
+Assert-NotContains $mainForm 'workingArea\.Width\s*\*\s*0\.78|workingArea\.Height\s*\*\s*0\.80' `
+    'Main form saved bounds must not be reduced by arbitrary percentage limits.'
 $mainFormOptions = Read-RepositoryText 'src/AntiDupl.NET.WinForms/MainFormOptions.cs'
 Assert-Contains $mainFormOptions 'return\s+MainForm\.DefaultWindowSize\(\)' `
     'MainFormOptions must use the same display-aware default-size calculation.'
-Write-Output 'PASS main form defaults and restored dimensions are constrained to the current work area.'
+Write-Output 'PASS main form restores normal bounds and only clamps to the actual work area.'
 
 $settingsForm = Read-RepositoryText 'src/AntiDupl.NET.WinForms/Form/CoreOptionsForm.cs'
 foreach ($algorithm in $expectedAlgorithms) {
@@ -138,7 +144,8 @@ Assert-Contains $verticalColumns 'columnsTableLayoutPanel\.AutoScroll\s*=\s*true
     'Vertical column selector must scroll when content exceeds the monitor working area.'
 Write-Output 'PASS hotkey and column-selection dialogs keep overflow content reachable.'
 
-# About and search dialogs must retain their content when the display is scaled.
+# Both progress forms share an adaptive ProgressPanel. Their action buttons use
+# content-sized rows and the simple operation dialog uses the common layout helper.
 $aboutForm = Read-RepositoryText 'src/AntiDupl.NET.WinForms/Form/AboutProgramForm.cs'
 Assert-Contains $aboutForm 'AutoScaleMode\s*=\s*AutoScaleMode\.Dpi' `
     'About dialog must scale its controls with the display DPI.'
@@ -155,6 +162,31 @@ Assert-Contains $searchForm 'FitToWorkingArea\(' `
     'Search progress dialog must fit inside the active monitor working area.'
 Assert-Contains $searchForm 'RowStyle\(SizeType\.AutoSize\)' `
     'Search progress buttons must use an AutoSize row so their lower edges are not clipped.'
+$progressForm = Read-RepositoryText 'src/AntiDupl.NET.WinForms/Form/ProgressForm.cs'
+Assert-Contains $progressForm 'AutoScaleMode\s*=\s*AutoScaleMode\.Dpi' `
+    'Operation progress dialog must scale its controls with the display DPI.'
+Assert-Contains $progressForm 'ProgressDialogLayout\.Create\(m_progressPanel,\s*m_cancelButton\)' `
+    'Operation progress dialog must use the shared responsive layout.'
+Assert-Contains $progressForm 'ProgressDialogLayout\.FitToWorkingArea' `
+    'Operation progress dialog must fit the active monitor work area.'
+$progressLayout = Read-RepositoryText 'src/AntiDupl.NET.WinForms/GUIControl/ProgressDialogLayout.cs'
+Assert-Contains $progressLayout 'RowStyle\(SizeType\.Percent,\s*100F\)' `
+    'Shared progress layout must allocate remaining height to the progress row.'
+Assert-Contains $progressLayout 'RowStyle\(SizeType\.AutoSize\)' `
+    'Shared progress layout must size the button row to its content.'
+$progressPanel = Read-RepositoryText 'src/AntiDupl.NET.WinForms/GUIControl/ProgressPanel.cs'
+Assert-Contains $progressPanel 'ColumnStyle\(SizeType\.AutoSize\)' `
+    'Progress counters must size to their measured text.'
+Assert-Contains $progressPanel 'ColumnStyle\(SizeType\.Percent,\s*40F\)' `
+    'Progress bar must use responsive proportional width.'
+Assert-Contains $progressPanel 'ColumnStyle\(SizeType\.Percent,\s*60F\)' `
+    'Path display must use responsive proportional width.'
+Assert-Contains $progressPanel 'OnDpiChangedAfterParent' `
+    'Progress panel minimum dimensions must be recalculated after DPI changes.'
+Assert-NotContains $progressPanel 'SizeType\.Absolute,\s*180' `
+    'Progress panel must not reserve a fixed 180-pixel bar width.'
+Write-Output 'PASS progress dialogs share DPI-aware content sizing and responsive counter/bar/path layout.'
+
 $previewBase = Read-RepositoryText 'src/AntiDupl.NET.WinForms/GUIControl/ResultsPreviewBase.cs'
 Assert-NotContains $previewBase 'm_toolStripPanel\.BackColor\s*=\s*SystemColors\.Control' `
     'Dynamically created result preview toolbars must not retain the default Windows grey background.'
@@ -162,7 +194,24 @@ Assert-Contains $previewBase 'm_toolStripPanel\.BackColor\s*=\s*ThemeColors\.Too
     'Result preview toolbar panel must use the selected application theme.'
 Assert-Contains $previewBase 'm_buttonLayout\.BackColor\s*=\s*panelBackground' `
     'Empty preview button-layout space must use the selected application theme.'
-Write-Output 'PASS about/search dialogs scale and retain content; dynamically created preview buttons use the active theme.'
+Write-Output 'PASS about/search dialogs scale and dynamically created preview buttons use the active theme.'
+
+# Column width contracts: auto-fit is the minimum, never a hard lower limit;
+# switching to manual sizing preserves every current column width.
+$columnWidths = Read-RepositoryText 'src/AntiDupl.NET.WinForms/GUIControl/ResultColumnWidthPersistence.cs'
+Assert-Contains $columnWidths 'column\.MinimumWidth\s*=\s*minimumWidth' `
+    'Every result column must enforce the width required by its current header.'
+Assert-Contains $columnWidths 'if\s*\(autoFit\)\s*column\.Width\s*=\s*minimumWidth' `
+    'Automatic mode must use the measured header width as its baseline.'
+Assert-Contains $columnWidths 'column\.Width\s*=\s*minimumWidth' `
+    'Manual widths must be clamped to the current header minimum.'
+Assert-Contains $columnWidths 'PersistCurrentWidths\(\)' `
+    'Switching to manual sizing must persist the active table widths.'
+Assert-Contains $columnWidths 'AutoFitColumnHeaders\s*=\s*false' `
+    'A real manual column resize must disable automatic sizing.'
+Assert-Contains $columnWidths 'Resources\.Strings\.OnCurrentChange' `
+    'Localized header changes must refresh the minimum column widths.'
+Write-Output 'PASS automatic header widths form a minimum baseline and manual widths persist independently.'
 
 # Difference-marker source contracts protect the grouping and drawing behaviour.
 $pairPreview = Read-RepositoryText 'src/AntiDupl.NET.WinForms/GUIControl/ResultsPreviewDuplPair.cs'

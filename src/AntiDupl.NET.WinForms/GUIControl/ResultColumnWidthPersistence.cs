@@ -5,8 +5,9 @@ using System.Windows.Forms;
 namespace AntiDupl.NET.WinForms
 {
     /// <summary>
-    /// Turns off automatic header sizing only after a real user-initiated
-    /// column resize. Programmatic width changes must keep the selected mode.
+    /// Persists column widths only after an actual user resize. When the user
+    /// leaves header auto-fit mode, the current widths of every column are saved
+    /// so unrelated columns do not collapse to legacy defaults.
     /// </summary>
     internal sealed class ResultColumnWidthPersistence
     {
@@ -15,6 +16,10 @@ namespace AntiDupl.NET.WinForms
         private int m_resizingColumnIndex = -1;
         private int m_initialColumnWidth;
         private bool m_resizingColumn;
+        private bool m_applyingMinimumWidths;
+        private string[] m_lastHeaderNames = new string[0];
+        private Font m_lastHeaderFont;
+        private int m_lastDeviceDpi;
 
         public ResultColumnWidthPersistence(ResultsListView resultsListView, ResultsOptions resultsOptions)
         {
@@ -29,6 +34,12 @@ namespace AntiDupl.NET.WinForms
             m_resultsListView.MouseDown += OnMouseDown;
             m_resultsListView.ColumnWidthChanged += OnColumnWidthChanged;
             m_resultsListView.MouseUp += OnMouseUp;
+            m_resultsListView.FontChanged += OnLayoutMetricsChanged;
+            m_resultsListView.SizeChanged += OnLayoutMetricsChanged;
+            m_resultsListView.Disposed += OnResultsListViewDisposed;
+            m_resultsOptions.OnViewModeChange += OnViewModeChanged;
+            Resources.Strings.OnCurrentChange += OnStringsChanged;
+            ApplyMinimumWidths(true);
         }
 
         private void OnMouseDown(object sender, MouseEventArgs e)
@@ -38,10 +49,6 @@ namespace AntiDupl.NET.WinForms
                 e.Y < 0 || e.Y >= m_resultsListView.ColumnHeadersHeight)
                 return;
 
-            // DataGridViewHitTestType has no ColumnResize member. A resize
-            // begins on the right edge of a visible column-header rectangle.
-            // Find the nearest boundary directly so this also works when the
-            // hit-test reports the neighbouring header at a shared boundary.
             int tolerance = Math.Max(4,
                 (int)Math.Ceiling(4.0 * m_resultsListView.DeviceDpi / 96.0));
             int nearestColumnIndex = -1;
@@ -75,12 +82,106 @@ namespace AntiDupl.NET.WinForms
 
         private void OnColumnWidthChanged(object sender, DataGridViewColumnEventArgs e)
         {
-            if (!m_resizingColumn || e.Column == null ||
-                e.Column.Index != m_resizingColumnIndex)
+            if (m_applyingMinimumWidths || !m_resizingColumn || e.Column == null ||
+                e.Column.Index != m_resizingColumnIndex ||
+                e.Column.Width == m_initialColumnWidth)
                 return;
 
-            if (e.Column.Width != m_initialColumnWidth)
-                m_resultsOptions.AutoFitColumnHeaders = false;
+            SwitchToManualWidths();
+        }
+
+        private void OnLayoutMetricsChanged(object sender, EventArgs e)
+        {
+            ApplyMinimumWidths(false);
+        }
+
+        private void OnStringsChanged()
+        {
+            ApplyMinimumWidths(true);
+        }
+
+        private void OnViewModeChanged(ResultsOptions.ViewMode viewMode)
+        {
+            // MainSplitContainer handles this same event and rebuilds the grid.
+            // Queue the measurement so it runs after the new columns are in place.
+            if (m_resultsListView.IsHandleCreated && !m_resultsListView.IsDisposed)
+            {
+                m_resultsListView.BeginInvoke(new Action(() => ApplyMinimumWidths(true)));
+            }
+        }
+
+        private void OnResultsListViewDisposed(object sender, EventArgs e)
+        {
+            Resources.Strings.OnCurrentChange -= OnStringsChanged;
+            m_resultsOptions.OnViewModeChange -= OnViewModeChanged;
+        }
+
+        /// <summary>
+        /// Keeps each column at least as wide as its current localized header.
+        /// Rechecks only when column names, font or DPI change, avoiding repeated
+        /// text measurement during normal table repainting.
+        /// </summary>
+        private void ApplyMinimumWidths(bool force)
+        {
+            if (m_applyingMinimumWidths || m_resultsListView.IsDisposed ||
+                m_resultsListView.Columns.Count == 0)
+                return;
+
+            Font headerFont = m_resultsListView.ColumnHeadersDefaultCellStyle.Font ??
+                m_resultsListView.Font;
+            int deviceDpi = m_resultsListView.DeviceDpi;
+            bool metricsChanged = force || m_lastHeaderFont != headerFont ||
+                m_lastDeviceDpi != deviceDpi ||
+                m_lastHeaderNames.Length != m_resultsListView.Columns.Count;
+
+            if (!metricsChanged)
+            {
+                for (int i = 0; i < m_resultsListView.Columns.Count; ++i)
+                {
+                    if (!string.Equals(m_lastHeaderNames[i],
+                        m_resultsListView.Columns[i].Name, StringComparison.Ordinal))
+                    {
+                        metricsChanged = true;
+                        break;
+                    }
+                }
+            }
+
+            if (!metricsChanged)
+                return;
+
+            m_applyingMinimumWidths = true;
+            try
+            {
+                string[] headerNames = new string[m_resultsListView.Columns.Count];
+                bool autoFit = m_resultsOptions.AutoFitColumnHeaders;
+                for (int i = 0; i < m_resultsListView.Columns.Count; ++i)
+                {
+                    DataGridViewColumn column = m_resultsListView.Columns[i];
+                    string header = column.Name ?? string.Empty;
+                    headerNames[i] = header;
+                    Size textSize = TextRenderer.MeasureText(
+                        header,
+                        headerFont,
+                        Size.Empty,
+                        TextFormatFlags.SingleLine | TextFormatFlags.NoPadding);
+                    int minimumWidth = Math.Max(32, textSize.Width + 28);
+
+                    column.MinimumWidth = minimumWidth;
+                    if (autoFit)
+                        column.Width = minimumWidth;
+                    else if (column.Width < minimumWidth)
+                        column.Width = minimumWidth;
+                }
+
+                m_lastHeaderNames = headerNames;
+                m_lastHeaderFont = headerFont;
+                m_lastDeviceDpi = deviceDpi;
+            }
+            finally
+            {
+                m_applyingMinimumWidths = false;
+            }
         }
 
         private void OnMouseUp(object sender, MouseEventArgs e)
@@ -92,12 +193,45 @@ namespace AntiDupl.NET.WinForms
                 m_resizingColumnIndex < m_resultsListView.Columns.Count &&
                 m_resultsListView.Columns[m_resizingColumnIndex].Width != m_initialColumnWidth)
             {
-                // ResultsListView.OnColumnWidthChanged has already recorded the
-                // new width in the active vertical or horizontal column array.
-                m_resultsOptions.AutoFitColumnHeaders = false;
+                SwitchToManualWidths();
             }
 
             ResetResizeTracking();
+        }
+
+        private void SwitchToManualWidths()
+        {
+            if (!m_resultsOptions.AutoFitColumnHeaders)
+                return;
+
+            PersistCurrentWidths();
+            m_resultsOptions.AutoFitColumnHeaders = false;
+        }
+
+        private void PersistCurrentWidths()
+        {
+            if (m_resultsOptions.viewMode == ResultsOptions.ViewMode.VerticalPairTable)
+            {
+                int count = Math.Min(m_resultsListView.Columns.Count,
+                    m_resultsOptions.columnOptionsVertical.Length);
+                for (int i = 0; i < count; ++i)
+                {
+                    ResultsOptions.ColumnOptions option = m_resultsOptions.columnOptionsVertical[i];
+                    option.width = m_resultsListView.Columns[i].Width;
+                    m_resultsOptions.columnOptionsVertical[i] = option;
+                }
+            }
+            else if (m_resultsOptions.viewMode == ResultsOptions.ViewMode.HorizontalPairTable)
+            {
+                int count = Math.Min(m_resultsListView.Columns.Count,
+                    m_resultsOptions.columnOptionsHorizontal.Length);
+                for (int i = 0; i < count; ++i)
+                {
+                    ResultsOptions.ColumnOptions option = m_resultsOptions.columnOptionsHorizontal[i];
+                    option.width = m_resultsListView.Columns[i].Width;
+                    m_resultsOptions.columnOptionsHorizontal[i] = option;
+                }
+            }
         }
 
         private void ResetResizeTracking()

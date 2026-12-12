@@ -6,24 +6,24 @@
 * Permission is hereby granted, free of charge, to any person obtaining a copy 
 * of this software and associated documentation files (the "Software"), to deal
 * in the Software without restriction, including without limitation the rights
-* to use, copy, modify, merge, publish, distribute, sublicense, and/or sell 
-* copies of the Software, and to permit persons to whom the Software is 
+* to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
+* copies of the Software, and to permit persons to whom the Software is
 * furnished to do so, subject to the following conditions:
 *
-* The above copyright notice and this permission notice shall be included in 
+* The above copyright notice and this permission notice shall be included in
 * all copies or substantial portions of the Software.
 *
-* THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR 
-* IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY, 
-* FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE 
-* AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER 
+* THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
+* IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
+* FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
+* AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
 * LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
 * OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 * SOFTWARE.
 */
 using System;
-using System.Collections.Generic;
 using System.Text;
+using System.Drawing;
 using System.Windows.Forms;
 using System.Threading;
 
@@ -33,7 +33,7 @@ using AntiDupl.NET.Core.Original;
 namespace AntiDupl.NET.WinForms
 {
     /// <summary>
-    /// Форма отображает прогресс длительных операций.
+    /// Displays progress for long-running operations.
     /// </summary>
     public class ProgressForm : Form
     {
@@ -59,7 +59,7 @@ namespace AntiDupl.NET.WinForms
             SaveImages,
         }
         private Type m_type;
-        
+
         private CoreDll.LocalActionType m_action;
         private CoreDll.TargetType m_target;
 
@@ -82,13 +82,12 @@ namespace AntiDupl.NET.WinForms
         private MainSplitContainer m_mainSplitContainer;
         private System.Windows.Forms.Timer m_timer;
         private DateTime m_startDateTime;
-        /// <summary>
-        /// Надо ли обновлять результаты.
-        /// </summary>
+        /// <summary>Indicates whether the result table must be refreshed.</summary>
         private bool m_updateResults = true;
 
         private Button m_cancelButton;
         private ProgressPanel m_progressPanel;
+        private TableLayoutPanel m_mainTableLayoutPanel;
 
         public ProgressForm(Type type, CoreLib core, Options options, CoreOptions coreOptions, MainSplitContainer mainSplitContainer)
         {
@@ -108,7 +107,7 @@ namespace AntiDupl.NET.WinForms
 
         public ProgressForm(CoreDll.RenameCurrentType renameCurrentType, string newFileName, CoreLib core, Options options, CoreOptions coreOptions, MainSplitContainer mainSplitContainer)
         {
-            m_type = Type.RenameCurrent; 
+            m_type = Type.RenameCurrent;
             m_renameCurrentType = renameCurrentType;
             m_newFileName = newFileName;
             Initialize(core, options, coreOptions, mainSplitContainer);
@@ -126,13 +125,7 @@ namespace AntiDupl.NET.WinForms
             Initialize(core, options, coreOptions, mainSplitContainer);
         }
 
-        /// <summary>
-        /// Инициализируем форму.
-        /// </summary>
-        /// <param name="core"></param>
-        /// <param name="options"></param>
-        /// <param name="coreOptions"></param>
-        /// <param name="mainSplitContainer"></param>
+        /// <summary>Initializes the form and its progress controls.</summary>
         private void Initialize(CoreLib core, Options options, CoreOptions coreOptions, MainSplitContainer mainSplitContainer)
         {
             m_core = core;
@@ -142,84 +135,60 @@ namespace AntiDupl.NET.WinForms
             InitializeComponent();
             ThemeColors.Apply(this);
             UpdateStrings();
+            Form owner = m_mainSplitContainer.FindForm();
+            if (owner != null)
+                Owner = owner;
+            ProgressDialogLayout.FitToWorkingArea(this, m_mainTableLayoutPanel, owner);
         }
 
         private void InitializeComponent()
         {
-            TableLayoutPanel mainTableLayoutPanel = InitFactory.Layout.Create(1, 2);
-            mainTableLayoutPanel.Padding = new Padding(1, 5, 1, 0);
-            Controls.Add(mainTableLayoutPanel);
+            AutoScaleMode = AutoScaleMode.Dpi;
 
             m_progressPanel = new ProgressPanel();
-            mainTableLayoutPanel.Controls.Add(m_progressPanel, 0, 0);
-
-            TableLayoutPanel buttonsTableLayoutPanel = InitFactory.Layout.Create(3, 1);
-            buttonsTableLayoutPanel.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 50F));
-            buttonsTableLayoutPanel.ColumnStyles.Add(new ColumnStyle(SizeType.AutoSize));
-            buttonsTableLayoutPanel.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 50F));
-            mainTableLayoutPanel.Controls.Add(buttonsTableLayoutPanel, 0, 1);
-
             m_cancelButton = new Button();
-            m_cancelButton.Click += new EventHandler(OnCancelButtonClick);
-            m_cancelButton.AutoSize = true;
-            buttonsTableLayoutPanel.Controls.Add(m_cancelButton, 1, 0);
+            m_cancelButton.Click += OnCancelButtonClick;
+            m_mainTableLayoutPanel = ProgressDialogLayout.Create(m_progressPanel, m_cancelButton);
+            Controls.Add(m_mainTableLayoutPanel);
 
-            FormBorderStyle = System.Windows.Forms.FormBorderStyle.FixedDialog;
+            FormBorderStyle = FormBorderStyle.FixedDialog;
             StartPosition = FormStartPosition.CenterScreen;
             ShowInTaskbar = false;
             ControlBox = false;
             MaximizeBox = false;
             MinimizeBox = false;
             KeyPreview = true;
-            {
-                int width = 800;
-                int height = (m_progressPanel.Height + mainTableLayoutPanel.Margin.Vertical) +
-                  m_cancelButton.Height + m_cancelButton.Padding.Vertical + mainTableLayoutPanel.Margin.Vertical +
-                  mainTableLayoutPanel.Padding.Vertical;
-                ClientSize = new System.Drawing.Size(width, height);
-            }
+            ClientSize = new Size(820, 88);
 
             m_timer = new System.Windows.Forms.Timer();
             m_timer.Interval = 100;
-            m_timer.Tick += new EventHandler(TimerCallback);
+            m_timer.Tick += TimerCallback;
             m_timer.Start();
 
-            FormClosed += new FormClosedEventHandler(OnFormClosed);
-            KeyDown += new KeyEventHandler(OnKeyDown);
+            FormClosed += OnFormClosed;
+            KeyDown += OnKeyDown;
         }
 
-        /// <summary>
-        /// Выполняем действие.
-        /// </summary>
+        /// <summary>Executes the selected operation.</summary>
         public void Execute()
         {
             m_state = State.Start;
             Thread coreThread = new Thread(CoreThreadTask);
             coreThread.Start();
             if (m_type >= Type.ApplyAction && m_type <= Type.RefreshResults)
-            {
-                m_cancelButton.Enabled = true;  //можем отменить
-            }
+                m_cancelButton.Enabled = true;
             else
-            {
                 m_cancelButton.Enabled = false;
-            }
 
             Thread.Sleep(200);
 
             if (m_state != State.Finish)
-            {
                 ShowDialog();
-            }
             else
-            {
                 OnFormClosed(this, null);
-            }
         }
 
-        /// <summary>
-        /// Функция которая будет выполнять основные действия.
-        /// </summary>
+        /// <summary>Executes the operation on its worker thread.</summary>
         private void CoreThreadTask()
         {
             m_startDateTime = DateTime.Now;
@@ -262,17 +231,17 @@ namespace AntiDupl.NET.WinForms
                         m_core.Clear(CoreDll.FileType.Temporary);
                         break;
                     }
-               case Type.Undo:
+                case Type.Undo:
                     {
                         m_updateResults = m_core.ApplyToResult(CoreDll.GlobalActionType.Undo);
                         break;
                     }
-               case Type.Redo:
+                case Type.Redo:
                     {
                         m_updateResults = m_core.ApplyToResult(CoreDll.GlobalActionType.Redo);
                         break;
                     }
-               case Type.LoadResults:
+                case Type.LoadResults:
                     {
                         m_type = Type.ClearResults;
                         m_core.Clear(CoreDll.FileType.Result);
@@ -283,20 +252,20 @@ namespace AntiDupl.NET.WinForms
                         m_updateResults = true;
                         break;
                     }
-               case Type.SaveResults:
+                case Type.SaveResults:
                     {
                         m_core.Save(CoreDll.FileType.Result, m_options.GetResultsFileName());
                         m_updateResults = false;
                         break;
                     }
-               case Type.ClearDatabase:
+                case Type.ClearDatabase:
                     {
                         m_type = Type.LoadImages;
                         m_core.Load(CoreDll.FileType.ImageDataBase, m_coreOptions.GetImageDataBasePath(), true);
                         m_updateResults = false;
                         break;
                     }
-               default:
+                default:
                     throw new Exception("Unknown Action!!!");
             }
             m_state = State.Finish;
@@ -306,9 +275,7 @@ namespace AntiDupl.NET.WinForms
         {
             m_timer.Stop();
             if (m_updateResults)
-            {
                 m_mainSplitContainer.UpdateResults();
-            }
         }
 
         private void OnCancelButtonClick(Object obj, EventArgs eventArgs)
@@ -324,11 +291,10 @@ namespace AntiDupl.NET.WinForms
         private void UpdateStrings()
         {
             Strings s = Resources.Strings.Current;
-
             m_cancelButton.Text = s.CancelButton_Text;
         }
 
-        void TimerCallback(Object obj, EventArgs eventArgs)
+        private void TimerCallback(Object obj, EventArgs eventArgs)
         {
             if (m_state == State.Finish)
             {
@@ -373,11 +339,11 @@ namespace AntiDupl.NET.WinForms
                                     }
                                     m_cancelButton.Enabled = true;
                                     break;
-                               case Type.RenameCurrent:
+                                case Type.RenameCurrent:
                                     builder.Append(s.ProgressForm_RenameCurrent);
                                     m_cancelButton.Enabled = false;
                                     break;
-                               case Type.RefreshResults:
+                                case Type.RefreshResults:
                                     builder.Append(s.ProgressForm_RefreshResults);
                                     m_cancelButton.Enabled = true;
                                     break;

@@ -3,35 +3,29 @@
 *
 * Copyright (c) 2002-2018 Yermalayeu Ihar.
 *
-* Permission is hereby granted, free of charge, to any person obtaining a copy 
+* Permission is hereby granted, free of charge, to any person obtaining a copy
 * of this software and associated documentation files (the "Software"), to deal
 * in the Software without restriction, including without limitation the rights
-* to use, copy, modify, merge, publish, distribute, sublicense, and/or sell 
-* copies of the Software, and to permit persons to whom the Software is 
+* to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
+* copies of the Software, and to permit persons to whom the Software is
 * furnished to do so, subject to the following conditions:
 *
-* The above copyright notice and this permission notice shall be included in 
+* The above copyright notice and this permission notice shall be included in
 * all copies or substantial portions of the Software.
 *
-* THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR 
-* IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY, 
-* FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE 
-* AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER 
+* THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
+* IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
+* FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
+* AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
 * LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
 * OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 * SOFTWARE.
 */
 using System;
 using System.Collections.Generic;
-using System.ComponentModel;
-using System.Data;
 using System.Drawing;
-using System.Text;
-using System.Windows.Forms;
-using System.Threading;
-using System.Xml;
-using System.Xml.Serialization;
 using System.IO;
+using System.Windows.Forms;
 
 using AntiDupl.NET.Core;
 
@@ -41,9 +35,6 @@ namespace AntiDupl.NET.WinForms
     {
         public const int MIN_HEIGHT = 520;
         public const int MIN_WIDTH = 790;
-        // A first-run size that leaves room around the window at 150% DPI on
-        // a 1920x1080 display. The working-area cap also applies to old saved
-        // dimensions so a profile created at 100% cannot fill the screen later.
         public const int DEFAULT_HEIGHT = 720;
         public const int DEFAULT_WIDTH = 1180;
 
@@ -57,6 +48,8 @@ namespace AntiDupl.NET.WinForms
         private MainStatusStrip m_mainStatusStrip;
 
         private CommandLine m_commandLine;
+        private Rectangle m_lastNormalBounds = Rectangle.Empty;
+        private FormWindowState m_lastNonMinimizedWindowState = FormWindowState.Normal;
 
         public MainForm(Options options, CommandLine commandLine)
         {
@@ -136,7 +129,7 @@ namespace AntiDupl.NET.WinForms
         {
             m_mainSplitContainer = new MainSplitContainer(m_core, m_options, m_coreOptions, this);
             m_mainSplitContainer.Dock = DockStyle.Fill;
-            m_mainSplitContainer.Location = new System.Drawing.Point(0, 0);
+            m_mainSplitContainer.Location = new Point(0, 0);
 
             m_mainMenu = new MainMenu(m_core, m_options, m_coreOptions, this, m_mainSplitContainer);
             // MenuStrip uses SystemFonts.MenuFont unless its font is set
@@ -144,11 +137,13 @@ namespace AntiDupl.NET.WinForms
             m_mainMenu.Font = InitFactory.Font.Create(12F);
 
             m_mainToolStrip = new MainToolStrip(m_core, m_options, m_coreOptions, m_mainMenu, this, m_mainSplitContainer);
-
             m_mainStatusStrip = new MainStatusStrip(m_mainSplitContainer, m_options);
 
             Size = DefaultWindowSize();
-            MinimumSize = new Size(MIN_WIDTH, MIN_HEIGHT);
+            Rectangle primaryWorkArea = Screen.PrimaryScreen.WorkingArea;
+            MinimumSize = new Size(
+                Math.Min(MIN_WIDTH, primaryWorkArea.Width),
+                Math.Min(MIN_HEIGHT, primaryWorkArea.Height));
             Icon = Resources.Icons.Get(Icon.Size);
 
             Controls.Add(m_mainSplitContainer);
@@ -156,10 +151,22 @@ namespace AntiDupl.NET.WinForms
             Controls.Add(m_mainStatusStrip);
             Controls.Add(m_mainMenu);
 
-            FormClosed += new FormClosedEventHandler(OnFormClosed);
-            Shown += new EventHandler(OnFormShown);
+            FormClosed += OnFormClosed;
+            Shown += OnFormShown;
+            Resize += OnWindowBoundsChanged;
+            LocationChanged += OnWindowBoundsChanged;
 
             UpdateCaption();
+        }
+
+        private void OnWindowBoundsChanged(object sender, EventArgs e)
+        {
+            if (WindowState == FormWindowState.Minimized)
+                return;
+
+            m_lastNonMinimizedWindowState = WindowState;
+            if (WindowState == FormWindowState.Normal && Width > 0 && Height > 0)
+                m_lastNormalBounds = Bounds;
         }
 
         private void OnFormClosed(object sender, FormClosedEventArgs e)
@@ -178,8 +185,7 @@ namespace AntiDupl.NET.WinForms
         }
 
         /// <summary>
-        /// Returns a practical first-run size and keeps both new and restored
-        /// dimensions within a percentage of the current monitor work area.
+        /// Returns the first-run size, bounded only by the actual monitor work area.
         /// </summary>
         internal static Size DefaultWindowSize()
         {
@@ -188,31 +194,48 @@ namespace AntiDupl.NET.WinForms
 
         private static Size FitWindowSize(Size requested, Rectangle workingArea)
         {
-            // Percentage limits leave visible desktop space at high DPI instead
-            // of expanding a saved 1280x800 window to the entire 150% work area.
-            int maxWidth = Math.Max(MIN_WIDTH, (int)Math.Floor(workingArea.Width * 0.78));
-            int maxHeight = Math.Max(MIN_HEIGHT, (int)Math.Floor(workingArea.Height * 0.80));
+            int maxWidth = Math.Max(1, workingArea.Width);
+            int maxHeight = Math.Max(1, workingArea.Height);
+            int minWidth = Math.Min(MIN_WIDTH, maxWidth);
+            int minHeight = Math.Min(MIN_HEIGHT, maxHeight);
 
             return new Size(
-                Restrict(requested.Width, MIN_WIDTH, maxWidth),
-                Restrict(requested.Height, MIN_HEIGHT, maxHeight));
+                Restrict(requested.Width, minWidth, maxWidth),
+                Restrict(requested.Height, minHeight, maxHeight));
+        }
+
+        private static Rectangle FitWindowBounds(Rectangle requestedBounds, Rectangle workingArea)
+        {
+            Size fittedSize = FitWindowSize(requestedBounds.Size, workingArea);
+            int maxX = Math.Max(workingArea.Left, workingArea.Right - fittedSize.Width);
+            int maxY = Math.Max(workingArea.Top, workingArea.Bottom - fittedSize.Height);
+            Point fittedLocation = new Point(
+                Restrict(requestedBounds.X, workingArea.Left, maxX),
+                Restrict(requestedBounds.Y, workingArea.Top, maxY));
+            return new Rectangle(fittedLocation, fittedSize);
         }
 
         private void SetLoadedViewOptions()
         {
-            Rectangle workingArea = Screen.PrimaryScreen.WorkingArea;
-            Point loc = m_options.mainFormOptions.location;
-            Size size = FitWindowSize(m_options.mainFormOptions.size, workingArea);
+            Point location = m_options.mainFormOptions.location;
+            Size size = m_options.mainFormOptions.size;
+            if (size.Width <= 0 || size.Height <= 0)
+                size = new Size(DEFAULT_WIDTH, DEFAULT_HEIGHT);
 
-            int maxX = Math.Max(workingArea.Left, workingArea.Right - size.Width);
-            int maxY = Math.Max(workingArea.Top, workingArea.Bottom - size.Height);
-            loc = new Point(
-                Restrict(loc.X, workingArea.Left, maxX),
-                Restrict(loc.Y, workingArea.Top, maxY));
+            Rectangle requestedBounds = new Rectangle(location, size);
+            Rectangle workingArea = Screen.FromRectangle(requestedBounds).WorkingArea;
+            MinimumSize = new Size(
+                Math.Min(MIN_WIDTH, workingArea.Width),
+                Math.Min(MIN_HEIGHT, workingArea.Height));
 
-            Location = loc;
-            Size = size;
-            WindowState = (m_options.mainFormOptions.maximized ? FormWindowState.Maximized : FormWindowState.Normal);
+            Bounds = FitWindowBounds(requestedBounds, workingArea);
+            m_lastNormalBounds = Bounds;
+            m_lastNonMinimizedWindowState = m_options.mainFormOptions.maximized
+                ? FormWindowState.Maximized
+                : FormWindowState.Normal;
+            WindowState = m_options.mainFormOptions.maximized
+                ? FormWindowState.Maximized
+                : FormWindowState.Normal;
         }
 
         private static int Restrict(int value, int min, int max)
@@ -222,18 +245,36 @@ namespace AntiDupl.NET.WinForms
 
         private void GetSavedViewOptions()
         {
-            m_options.mainFormOptions.maximized = (WindowState == FormWindowState.Maximized);
+            Rectangle normalBounds = Rectangle.Empty;
             if (WindowState == FormWindowState.Normal)
+                normalBounds = Bounds;
+            else if (RestoreBounds.Width > 0 && RestoreBounds.Height > 0)
+                normalBounds = RestoreBounds;
+
+            if (normalBounds.IsEmpty && !m_lastNormalBounds.IsEmpty)
+                normalBounds = m_lastNormalBounds;
+
+            if (normalBounds.Width > 0 && normalBounds.Height > 0)
             {
-                m_options.mainFormOptions.size = Size;
-                m_options.mainFormOptions.location = Location;
+                m_options.mainFormOptions.size = normalBounds.Size;
+                m_options.mainFormOptions.location = normalBounds.Location;
+                m_lastNormalBounds = normalBounds;
             }
+
+            m_options.mainFormOptions.maximized = WindowState == FormWindowState.Maximized ||
+                (WindowState == FormWindowState.Minimized &&
+                 m_lastNonMinimizedWindowState == FormWindowState.Maximized);
         }
 
         private void OnFormShown(object sender, EventArgs e)
         {
             SetLoadedViewOptions();
             m_mainSplitContainer.SetViewMode(m_options.resultsOptions.viewMode);
+            if (WindowState == FormWindowState.Normal)
+                m_lastNormalBounds = Bounds;
+            else if (RestoreBounds.Width > 0 && RestoreBounds.Height > 0)
+                m_lastNormalBounds = RestoreBounds;
+
             // After the window has been drawn, so the search dialog opens over it.
             if (m_commandLine.StartSearch)
                 BeginInvoke(new Action(() => m_mainMenu.StartSearchAction(this, EventArgs.Empty)));

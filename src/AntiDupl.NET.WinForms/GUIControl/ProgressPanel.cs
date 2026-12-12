@@ -28,17 +28,25 @@ using System.Drawing;
 
 namespace AntiDupl.NET.WinForms
 {
+    /// <summary>
+    /// Displays counters, progress and the current path in a DPI-aware row.
+    /// </summary>
     public class ProgressPanel : Panel
     {
+        private const int MINIMUM_PROGRESS_WIDTH = 120;
+        private const int MINIMUM_PATH_WIDTH = 160;
+
         private Label m_totalLabel;
         private Label m_currentLabel;
         private ComplexProgressBar m_complexProgressBar;
         private Label m_pathLabel;
         private ToolTip m_pathToolTip;
+        private TableLayoutPanel m_tableLayoutPanel;
 
         public ProgressPanel()
         {
             InitializeComponent();
+            UpdateLayoutMetrics();
         }
 
         private void InitializeComponent()
@@ -46,65 +54,107 @@ namespace AntiDupl.NET.WinForms
             ThemeColors.SetBorder(this);
             Location = new Point(0, 0);
             Dock = DockStyle.Fill;
-            Margin = new Padding(1);
+            Margin = new Padding(0);
             Padding = new Padding(0);
 
-            int textHeight = TextRenderer.MeasureText("國Ag", Font).Height;
-            Height = Math.Max(26, textHeight + Padding.Vertical + 8);
+            m_tableLayoutPanel = InitFactory.Layout.Create(4, 1);
+            m_tableLayoutPanel.Dock = DockStyle.Fill;
+            m_tableLayoutPanel.Margin = new Padding(0);
+            m_tableLayoutPanel.Padding = new Padding(0);
+            m_tableLayoutPanel.RowStyles.Add(new RowStyle(SizeType.AutoSize));
+            m_tableLayoutPanel.ColumnStyles.Add(new ColumnStyle(SizeType.AutoSize));
+            m_tableLayoutPanel.ColumnStyles.Add(new ColumnStyle(SizeType.AutoSize));
+            m_tableLayoutPanel.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 40F));
+            m_tableLayoutPanel.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 60F));
+            Controls.Add(m_tableLayoutPanel);
 
-            TableLayoutPanel tableLayoutPanel = InitFactory.Layout.Create(4, 1);
-            tableLayoutPanel.Dock = DockStyle.Fill;
-            tableLayoutPanel.Margin = new Padding(0);
-            tableLayoutPanel.Padding = new Padding(0);
-
-            // Ten digits cover the complete positive Int32 range without
-            // cutting larger progress counters at the default 60px width.
-            int countWidth = TextRenderer.MeasureText("2147483647", Font).Width + 12;
-            tableLayoutPanel.ColumnStyles.Add(new ColumnStyle(SizeType.Absolute, countWidth));
-            tableLayoutPanel.ColumnStyles.Add(new ColumnStyle(SizeType.Absolute, countWidth));
-            tableLayoutPanel.ColumnStyles.Add(new ColumnStyle(SizeType.Absolute, 180));
-            tableLayoutPanel.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 100F));
-            Controls.Add(tableLayoutPanel);
-
-            m_totalLabel = new Label();
-            m_totalLabel.Location = new Point(0, 0);
-            m_totalLabel.Dock = DockStyle.Fill;
-            ThemeColors.SetBorder(m_totalLabel);
-            m_totalLabel.TextAlign = ContentAlignment.MiddleCenter;
+            m_totalLabel = CreateCounterLabel();
             m_totalLabel.Margin = new Padding(0, 0, 1, 0);
-            tableLayoutPanel.Controls.Add(m_totalLabel, 0, 0);
+            m_tableLayoutPanel.Controls.Add(m_totalLabel, 0, 0);
 
-            m_currentLabel = new Label();
-            m_currentLabel.Location = new Point(0, 0);
-            m_currentLabel.Dock = DockStyle.Fill;
-            ThemeColors.SetBorder(m_currentLabel);
-            m_currentLabel.TextAlign = ContentAlignment.MiddleCenter;
+            m_currentLabel = CreateCounterLabel();
             m_currentLabel.Margin = new Padding(0, 0, 1, 0);
-            tableLayoutPanel.Controls.Add(m_currentLabel, 1, 0);
+            m_tableLayoutPanel.Controls.Add(m_currentLabel, 1, 0);
 
             m_complexProgressBar = new ComplexProgressBar();
             m_complexProgressBar.Location = new Point(0, 0);
             m_complexProgressBar.Dock = DockStyle.Fill;
-            m_complexProgressBar.Margin = new Padding(0);
-            tableLayoutPanel.Controls.Add(m_complexProgressBar, 2, 0);
+            m_complexProgressBar.Margin = new Padding(2, 1, 4, 1);
+            m_tableLayoutPanel.Controls.Add(m_complexProgressBar, 2, 0);
 
             m_pathLabel = new Label();
             m_pathLabel.Location = new Point(0, 0);
             m_pathLabel.Dock = DockStyle.Fill;
             m_pathLabel.AutoEllipsis = true;
-            ThemeColors.SetBorder(m_pathLabel);
             m_pathLabel.TextAlign = ContentAlignment.MiddleLeft;
-            m_pathLabel.Margin = new Padding(1, 0, 0, 0);
-            tableLayoutPanel.Controls.Add(m_pathLabel, 3, 0);
+            m_pathLabel.Margin = new Padding(4, 0, 0, 0);
+            ThemeColors.SetBorder(m_pathLabel);
+            m_tableLayoutPanel.Controls.Add(m_pathLabel, 3, 0);
 
             m_pathToolTip = new ToolTip();
             m_pathToolTip.ShowAlways = true;
         }
 
+        private static Label CreateCounterLabel()
+        {
+            Label label = new Label();
+            label.AutoSize = true;
+            label.Dock = DockStyle.Fill;
+            label.TextAlign = ContentAlignment.MiddleCenter;
+            ThemeColors.SetBorder(label);
+            return label;
+        }
+
         /// <summary>
-        /// Shortens a long file path without allowing it to resize the progress
-        /// dialog. The drive or UNC share and the two nearest parent folders
-        /// remain visible; the complete path is available through the tooltip.
+        /// Recalculates the row's minimum dimensions using the active font and DPI.
+        /// TextRenderer already returns device-pixel dimensions for the supplied font.
+        /// </summary>
+        private void UpdateLayoutMetrics()
+        {
+            if (m_totalLabel == null || m_currentLabel == null ||
+                m_complexProgressBar == null || m_pathLabel == null)
+                return;
+
+            Size countTextSize = TextRenderer.MeasureText(
+                "2147483647",
+                m_totalLabel.Font,
+                Size.Empty,
+                TextFormatFlags.SingleLine | TextFormatFlags.NoPadding);
+            Size sampleTextSize = TextRenderer.MeasureText("國Ag", m_totalLabel.Font);
+
+            int counterWidth = Math.Max(32, countTextSize.Width + 12);
+            int rowHeight = Math.Max(26, sampleTextSize.Height + 8);
+            m_totalLabel.MinimumSize = new Size(counterWidth, rowHeight);
+            m_currentLabel.MinimumSize = new Size(counterWidth, rowHeight);
+
+            // These minimums keep both elements usable when the dialog is
+            // narrowed; the remaining width is shared proportionally with path.
+            m_complexProgressBar.MinimumSize = new Size(MINIMUM_PROGRESS_WIDTH, 0);
+            m_pathLabel.MinimumSize = new Size(MINIMUM_PATH_WIDTH, 0);
+
+            int margins = m_totalLabel.Margin.Horizontal + m_currentLabel.Margin.Horizontal +
+                m_complexProgressBar.Margin.Horizontal + m_pathLabel.Margin.Horizontal;
+            int minimumWidth = counterWidth * 2 + MINIMUM_PROGRESS_WIDTH + MINIMUM_PATH_WIDTH + margins + 8;
+            MinimumSize = new Size(minimumWidth, rowHeight);
+            Height = rowHeight;
+            PerformLayout();
+        }
+
+        protected override void OnFontChanged(EventArgs e)
+        {
+            base.OnFontChanged(e);
+            UpdateLayoutMetrics();
+        }
+
+        protected override void OnDpiChangedAfterParent(EventArgs e)
+        {
+            base.OnDpiChangedAfterParent(e);
+            UpdateLayoutMetrics();
+        }
+
+        /// <summary>
+        /// Shortens a long path while retaining its root and the nearest three
+        /// path components. The complete path remains available through a tooltip.
         /// </summary>
         private static string GetDisplayPath(string fullPath)
         {
@@ -124,8 +174,6 @@ namespace AntiDupl.NET.WinForms
             string[] parts = remainder.Split(new[] { Path.DirectorySeparatorChar },
                 StringSplitOptions.RemoveEmptyEntries);
 
-            // A short path is more readable without inserting an ellipsis.
-            // Longer paths keep the final two directory names plus the file.
             if (parts.Length <= 3)
                 return fullPath;
 
@@ -134,6 +182,9 @@ namespace AntiDupl.NET.WinForms
             return root + "…" + Path.DirectorySeparatorChar + tail;
         }
 
+        /// <summary>
+        /// Updates counter values, progress segments and the displayed path.
+        /// </summary>
         public void UpdateStatus(int total, int currentFirst, int currentSecond, string path)
         {
             m_totalLabel.Text = total.ToString();
@@ -141,10 +192,12 @@ namespace AntiDupl.NET.WinForms
             if (total > 0)
             {
                 int range = m_complexProgressBar.Maximum - m_complexProgressBar.Minimum;
-                int firstValue = currentFirst * range / total;
-                int secondValue = currentSecond * range / total;
-                m_complexProgressBar.FirstValue = Math.Max(m_complexProgressBar.Minimum, Math.Min(m_complexProgressBar.Maximum, firstValue));
-                m_complexProgressBar.SecondValue = Math.Max(m_complexProgressBar.Minimum, Math.Min(m_complexProgressBar.Maximum, secondValue));
+                long firstValue = (long)currentFirst * range / total;
+                long secondValue = (long)currentSecond * range / total;
+                m_complexProgressBar.FirstValue = (int)Math.Max(m_complexProgressBar.Minimum,
+                    Math.Min(m_complexProgressBar.Maximum, firstValue));
+                m_complexProgressBar.SecondValue = (int)Math.Max(m_complexProgressBar.Minimum,
+                    Math.Min(m_complexProgressBar.Maximum, secondValue));
             }
             else
             {
