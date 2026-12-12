@@ -39,7 +39,20 @@ namespace ad
             TKey(TResult* pResult);
             bool operator < (const TKey& key) const;
         };
-        typedef std::map<TKey, TResultPtr> TMap;
+
+        struct TEntry
+        {
+            TResultPtr result;
+            TTransformType bestTransform;
+            bool ambiguous;
+
+            explicit TEntry(TResultPtr pResult)
+                :result(pResult), bestTransform(pResult->transform), ambiguous(false)
+            {
+            }
+        };
+
+        typedef std::map<TKey, TEntry> TMap;
         TMap m_map;
     public:
         TDuplResultFilter() {};

@@ -22,6 +22,7 @@
 * SOFTWARE.
 */
 using System;
+using System.IO;
 using System.Windows.Forms;
 using System.Drawing;
 
@@ -100,6 +101,39 @@ namespace AntiDupl.NET.WinForms
             m_pathToolTip.ShowAlways = true;
         }
 
+        /// <summary>
+        /// Shortens a long file path without allowing it to resize the progress
+        /// dialog. The drive or UNC share and the two nearest parent folders
+        /// remain visible; the complete path is available through the tooltip.
+        /// </summary>
+        private static string GetDisplayPath(string fullPath)
+        {
+            if (string.IsNullOrEmpty(fullPath))
+                return string.Empty;
+
+            string normalized = fullPath.Replace(Path.AltDirectorySeparatorChar,
+                Path.DirectorySeparatorChar);
+            string root = Path.GetPathRoot(normalized) ?? string.Empty;
+            string pathWithoutTrailingSeparators = normalized.TrimEnd(Path.DirectorySeparatorChar);
+            if (pathWithoutTrailingSeparators.Length < root.Length)
+                pathWithoutTrailingSeparators = normalized;
+
+            string remainder = pathWithoutTrailingSeparators.Length > root.Length
+                ? pathWithoutTrailingSeparators.Substring(root.Length)
+                : string.Empty;
+            string[] parts = remainder.Split(new[] { Path.DirectorySeparatorChar },
+                StringSplitOptions.RemoveEmptyEntries);
+
+            // A short path is more readable without inserting an ellipsis.
+            // Longer paths keep the final two directory names plus the file.
+            if (parts.Length <= 3)
+                return fullPath;
+
+            string tail = string.Join(Path.DirectorySeparatorChar.ToString(), parts,
+                parts.Length - 3, 3);
+            return root + "…" + Path.DirectorySeparatorChar + tail;
+        }
+
         public void UpdateStatus(int total, int currentFirst, int currentSecond, string path)
         {
             m_totalLabel.Text = total.ToString();
@@ -119,7 +153,7 @@ namespace AntiDupl.NET.WinForms
             }
 
             string fullPath = path ?? string.Empty;
-            m_pathLabel.Text = fullPath;
+            m_pathLabel.Text = GetDisplayPath(fullPath);
             m_pathToolTip.SetToolTip(m_pathLabel, fullPath);
         }
     }

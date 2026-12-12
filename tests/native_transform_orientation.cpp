@@ -566,19 +566,14 @@ namespace
         };
         const unsigned int rotations[] = { 0u, 90u, 180u, 270u };
 
-        // The two uploaded pages are different documents, not a known duplicate
-        // pair. Test each real image against its own losslessly rotated copies.
-        // This verifies orientation without forcing unlike pages to match.
+        // Each real sample is tested against its own losslessly rotated copies.
+        // The actual original pair is covered separately by the aspect-guard test.
         for (const SampleCase& sample : samples)
         {
             const std::filesystem::path sourcePath = repositoryRoot / sample.relativePath;
             Require(std::filesystem::is_regular_file(sourcePath),
                 std::string("Missing real-image orientation fixture: ") + sample.name);
 
-            // Normalize each source once to a lossless PNG before generating
-            // rotations. This keeps the original and all rotated variants on
-            // the same decoded pixel grid, avoiding JPEG-vs-PNG decoder
-            // rounding from being mistaken for an orientation failure.
             const std::filesystem::path canonicalSource = fixtureRoot / L"generated-real-samples" /
                 (std::string(sample.name) + "-canonical.png");
             WriteRotatedPng(sourcePath, canonicalSource, 0u, pngEncoder);
@@ -627,6 +622,24 @@ namespace
         }
     }
 
+    void CopySamplePair(const std::filesystem::path& firstSource,
+        const std::filesystem::path& secondSource, const std::filesystem::path& caseRoot)
+    {
+        const std::filesystem::path firstTarget = caseRoot / L"folder-a" / firstSource.filename();
+        const std::filesystem::path secondTarget = caseRoot / L"folder-b" / secondSource.filename();
+        std::error_code error;
+        std::filesystem::create_directories(firstTarget.parent_path(), error);
+        Require(!error, "Could not create first sample-pair fixture directory: " + error.message());
+        std::filesystem::create_directories(secondTarget.parent_path(), error);
+        Require(!error, "Could not create second sample-pair fixture directory: " + error.message());
+        std::filesystem::copy_file(firstSource, firstTarget,
+            std::filesystem::copy_options::overwrite_existing, error);
+        Require(!error, "Could not copy first sample-pair fixture: " + error.message());
+        std::filesystem::copy_file(secondSource, secondTarget,
+            std::filesystem::copy_options::overwrite_existing, error);
+        Require(!error, "Could not copy second sample-pair fixture: " + error.message());
+    }
+
     void RunDifferentSampleNegativeTest(Api& api, const std::filesystem::path& repositoryRoot,
         const std::filesystem::path& fixtureRoot, const std::filesystem::path& userRoot)
     {
@@ -637,19 +650,7 @@ namespace
             "The two distinct-page negative-test fixtures are missing.");
 
         const std::filesystem::path caseRoot = fixtureRoot / L"different-author-pages-negative";
-        const std::filesystem::path firstTarget = caseRoot / L"folder-a" / firstSource.filename();
-        const std::filesystem::path secondTarget = caseRoot / L"folder-b" / secondSource.filename();
-        std::error_code error;
-        std::filesystem::create_directories(firstTarget.parent_path(), error);
-        Require(!error, "Could not create first negative-test directory: " + error.message());
-        std::filesystem::create_directories(secondTarget.parent_path(), error);
-        Require(!error, "Could not create second negative-test directory: " + error.message());
-        std::filesystem::copy_file(firstSource, firstTarget,
-            std::filesystem::copy_options::overwrite_existing, error);
-        Require(!error, "Could not copy first negative-test image: " + error.message());
-        std::filesystem::copy_file(secondSource, secondTarget,
-            std::filesystem::copy_options::overwrite_existing, error);
-        Require(!error, "Could not copy second negative-test image: " + error.message());
+        CopySamplePair(firstSource, secondSource, caseRoot);
 
         EngineGuard engine(api, userRoot / L"different-author-pages-negative");
         ConfigureEngine(api, engine.handle, caseRoot,
@@ -665,6 +666,64 @@ namespace
         Require(statistics.duplImagePairNumber == 0,
             "BlockSSIM falsely grouped the two distinct author-information pages at threshold 20.");
         std::cout << "PASS BlockSSIM rejects the two distinct author-information pages at threshold 20\n";
+    }
+
+    void RunSymmetricImageExactTieTest(Api& api,
+        const std::filesystem::path& fixtureRoot,
+        const std::filesystem::path& userRoot)
+    {
+        const std::filesystem::path caseRoot = fixtureRoot / L"symmetric-image-exact-transform-tie";
+        const std::filesystem::path firstPath = caseRoot / L"folder-a" / L"first.bmp";
+        const std::filesystem::path secondPath = caseRoot / L"folder-b" / L"second.bmp";
+        constexpr std::uint32_t side = 128u;
+
+        const auto solidPixel = [](std::uint32_t, std::uint32_t)
+        {
+            return Pixel{ 127u, 127u, 127u };
+        };
+        WriteBitmap(firstPath, side, solidPixel);
+        WriteBitmap(secondPath, side, solidPixel);
+
+        const std::string label = "BlockSSIM symmetric exact-score tie";
+        const adTransformType actual = RunPair(api,
+            userRoot / L"symmetric-image-exact-transform-tie", caseRoot,
+            AD_COMPARING_BLOCK_SSIM, 1.0, false, label);
+        const adTransformType uncertain = AD_TRANSFORM_UNCERTAIN;
+        Require(actual == uncertain,
+            "Symmetric images with multiple exactly tied valid transforms must report an uncertain direction.");
+        std::cout << "PASS symmetric exact-score transform ties are marked uncertain\n";
+    }
+
+    void RunSameAspectSampleOrientationGuardTest(Api& api,
+        const std::filesystem::path& repositoryRoot,
+        const std::filesystem::path& fixtureRoot,
+        const std::filesystem::path& userRoot)
+    {
+        const std::filesystem::path firstSource = repositoryRoot / L"SAMPLE/186_194.png";
+        const std::filesystem::path secondSource = repositoryRoot / L"SAMPLE/k568agotp14087_0179.jpg";
+        Require(std::filesystem::is_regular_file(firstSource) &&
+            std::filesystem::is_regular_file(secondSource),
+            "The real sample orientation-guard fixtures are missing.");
+
+        const std::filesystem::path caseRoot = fixtureRoot / L"same-aspect-pages-orientation-guard";
+        CopySamplePair(firstSource, secondSource, caseRoot);
+
+        // Threshold 100 is diagnostic only: it deliberately allows this pair
+        // of visually similar but distinct portrait pages to reach transform
+        // de-duplication so the exported direction can be checked. The normal
+        // threshold-20 negative test above remains unchanged and independent.
+        const std::string label =
+            "BlockSSIM same-aspect source pages orientation guard (diagnostic threshold 100)";
+        const adTransformType actual = RunPair(api,
+            userRoot / L"same-aspect-pages-orientation-guard", caseRoot,
+            AD_COMPARING_BLOCK_SSIM, 100.0, true, label);
+
+        const bool reportsQuarterTurn =
+            actual == AD_TRANSFORM_TURN_90 || actual == AD_TRANSFORM_TURN_270 ||
+            actual == AD_TRANSFORM_MIRROR_TURN_90 || actual == AD_TRANSFORM_MIRROR_TURN_270;
+        Require(!reportsQuarterTurn,
+            "BlockSSIM must not report a quarter-turn when both real sample pages are portrait.");
+        std::cout << "PASS same-aspect real sample pair does not report a quarter-turn\n";
     }
 
 }
@@ -692,6 +751,10 @@ int wmain(int argc, wchar_t* argv[])
         RunSampleOrientationTest(api, repositoryRoot, fixtureRoot,
             fixtureRoot / L"user-data", pngEncoder);
         RunDifferentSampleNegativeTest(api, repositoryRoot, fixtureRoot,
+            fixtureRoot / L"user-data");
+        RunSymmetricImageExactTieTest(api, fixtureRoot,
+            fixtureRoot / L"user-data");
+        RunSameAspectSampleOrientationGuardTest(api, repositoryRoot, fixtureRoot,
             fixtureRoot / L"user-data");
         std::cout << "ALL TRANSFORM ORIENTATION REGRESSION TESTS PASSED\n";
         return 0;

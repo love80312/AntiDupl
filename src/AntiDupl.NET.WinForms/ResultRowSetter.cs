@@ -72,6 +72,7 @@ namespace AntiDupl.NET.WinForms
         private Image m_mirrorTurn_90_Icon;
         private Image m_mirrorTurn_180_Icon;
         private Image m_mirrorTurn_270_Icon;
+        private Image m_uncertainTransformIcon;
 
         private string m_defectIconToolTipText;
         private string m_duplPairIconToolTipText;
@@ -140,6 +141,13 @@ namespace AntiDupl.NET.WinForms
             m_mirrorTurn_90_Icon = Resources.Images.Get("MirrorTurn_90_Icon");
             m_mirrorTurn_180_Icon = Resources.Images.Get("MirrorTurn_180_Icon");
             m_mirrorTurn_270_Icon = Resources.Images.Get("MirrorTurn_270_Icon");
+            // Keep the uncertainty marker the same size as the existing turn icons.
+            m_uncertainTransformIcon = new Bitmap(m_turn_0_Icon.Width, m_turn_0_Icon.Height);
+            using (Graphics graphics = Graphics.FromImage(m_uncertainTransformIcon))
+            {
+                graphics.DrawIcon(SystemIcons.Question,
+                    new Rectangle(0, 0, m_uncertainTransformIcon.Width, m_uncertainTransformIcon.Height));
+            }
         }
 
         private void UpdateStrings()
@@ -206,6 +214,17 @@ namespace AntiDupl.NET.WinForms
         private static string GetTransformToolTip(CoreDll.TransformType transform, string localizedText)
         {
             Strings currentStrings = Resources.Strings.Current;
+            if ((int)transform < 0)
+            {
+                if (currentStrings != null &&
+                    string.Equals(currentStrings.Name, "Traditional Chinese", StringComparison.Ordinal))
+                {
+                    return "方向不確定：最佳相似度方向與原圖長寬方向不一致，或有多個方向的差異分數完全相同。仍保留相似圖片配對，但不宣稱旋轉角度。";
+                }
+
+                return "Orientation uncertain: the best-scoring transform conflicts with the source dimensions, or multiple transforms have the same score. The image pair is retained without claiming a rotation angle.";
+            }
+
             if (currentStrings == null ||
                 !string.Equals(currentStrings.Name, "Traditional Chinese", StringComparison.Ordinal))
                 return localizedText;
@@ -463,6 +482,10 @@ namespace AntiDupl.NET.WinForms
                 case CoreDll.TransformType.MirrorTurn_270:
                     cells[(int)ResultsListView.ColumnsTypeHorizontal.Transform].Value = m_mirrorTurn_270_Icon;
                     cells[(int)ResultsListView.ColumnsTypeHorizontal.Transform].ToolTipText = GetTransformToolTip(result.transform, m_mirrorTurn_270_IconToolTipText);
+                    break;
+                default:
+                    cells[(int)ResultsListView.ColumnsTypeHorizontal.Transform].Value = m_uncertainTransformIcon;
+                    cells[(int)ResultsListView.ColumnsTypeHorizontal.Transform].ToolTipText = GetTransformToolTip(result.transform, string.Empty);
                     break;
             }
 

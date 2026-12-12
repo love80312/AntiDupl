@@ -98,6 +98,36 @@ namespace ad
         return increasing ? result < 0 : result > 0;
     }
 
+    bool TResult::IsTransformGeometricallyPlausible(TTransformType candidate) const
+    {
+        const bool quarterTurn =
+            candidate == AD_TRANSFORM_TURN_90 ||
+            candidate == AD_TRANSFORM_TURN_270 ||
+            candidate == AD_TRANSFORM_MIRROR_TURN_90 ||
+            candidate == AD_TRANSFORM_MIRROR_TURN_270;
+        const bool halfOrNoTurn =
+            candidate == AD_TRANSFORM_TURN_0 ||
+            candidate == AD_TRANSFORM_TURN_180 ||
+            candidate == AD_TRANSFORM_MIRROR_TURN_0 ||
+            candidate == AD_TRANSFORM_MIRROR_TURN_180;
+
+        // Reject unknown values (including the uncertain sentinel) regardless
+        // of the source dimensions, so invalid stored values cannot leak out.
+        if(!quarterTurn && !halfOrNoTurn)
+            return false;
+
+        if(type != AD_RESULT_DUPL_IMAGE_PAIR || first == NULL || second == NULL ||
+            first->width == 0 || first->height == 0 ||
+            second->width == 0 || second->height == 0 ||
+            first->width == first->height || second->width == second->height)
+            return true;
+
+        const bool firstIsLandscape = first->width > first->height;
+        const bool secondIsLandscape = second->width > second->height;
+        return quarterTurn ? firstIsLandscape != secondIsLandscape :
+            firstIsLandscape == secondIsLandscape;
+    }
+
     void TResult::OrientByPath()
     {
         if(type == AD_RESULT_DUPL_IMAGE_PAIR && TPath::NaturalCompareByPath(second->path, first->path) < 0)
@@ -188,7 +218,8 @@ namespace ad
         result = result && second->Export(&(pResult->second));
         pResult->defect = defect;
         pResult->difference = difference;
-        pResult->transform = transform;
+        pResult->transform = IsTransformGeometricallyPlausible(transform) ?
+            transform : AD_TRANSFORM_UNCERTAIN;
 		pResult->group = group;
 		pResult->groupSize = groupSize;
         pResult->hint = hint;
@@ -208,7 +239,8 @@ namespace ad
         result = result && second->Export(&(pResult->second));
         pResult->defect = defect;
         pResult->difference = difference;
-        pResult->transform = transform;
+        pResult->transform = IsTransformGeometricallyPlausible(transform) ?
+            transform : AD_TRANSFORM_UNCERTAIN;
         pResult->group = group;
 		pResult->groupSize = groupSize;
         pResult->hint = hint;

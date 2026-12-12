@@ -52,17 +52,56 @@ namespace ad
         TMap::iterator it = m_map.find(TKey(pResult));
         if(it == m_map.end())
         {
-            m_map[TKey(pResult)] = pResult;
+            TEntry entry(pResult);
+            if(!pResult->IsTransformGeometricallyPlausible(entry.bestTransform))
+                pResult->transform = AD_TRANSFORM_UNCERTAIN;
+            m_map.insert(std::make_pair(TKey(pResult), entry));
             return false;
+        }
+
+        TEntry& entry = it->second;
+        const double bestDifference = entry.result->difference;
+        if(pResult->difference < bestDifference)
+        {
+            // Similarity remains the primary ranking rule: the lowest
+            // difference wins, even when its direction later proves
+            // geometrically implausible. In that case we report uncertainty
+            // instead of silently substituting a worse-scoring angle.
+            entry.bestTransform = pResult->transform;
+            entry.ambiguous = false;
+            entry.result->difference = pResult->difference;
+        }
+        else if(pResult->difference == bestDifference &&
+            pResult->transform != entry.bestTransform)
+        {
+            const bool candidatePlausible =
+                pResult->IsTransformGeometricallyPlausible(pResult->transform);
+            const bool bestPlausible =
+                entry.result->IsTransformGeometricallyPlausible(entry.bestTransform);
+
+            // Exact score ties can be resolved only when the source geometry
+            // supports one candidate and rejects the other. If both remain
+            // geometrically possible, the angle is genuinely ambiguous.
+            if(candidatePlausible && !bestPlausible)
+            {
+                entry.bestTransform = pResult->transform;
+                entry.ambiguous = false;
+            }
+            else if(candidatePlausible == bestPlausible && candidatePlausible)
+            {
+                entry.ambiguous = true;
+            }
+        }
+
+        if(entry.ambiguous ||
+            !entry.result->IsTransformGeometricallyPlausible(entry.bestTransform))
+        {
+            entry.result->transform = AD_TRANSFORM_UNCERTAIN;
         }
         else
         {
-            if(it->second->difference > pResult->difference)
-            {
-                it->second->difference = pResult->difference;
-                it->second->transform = pResult->transform;
-            }
-            return true;
+            entry.result->transform = entry.bestTransform;
         }
+        return true;
     }
 }

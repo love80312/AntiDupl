@@ -59,7 +59,8 @@ namespace AntiDupl.NET.Core
         [global::System.Diagnostics.CodeAnalysis.SuppressMessage("Design", "CA1051:DoNotDeclareVisibleInstanceFields", Justification = "Retained as public mutable fields for source and binary compatibility with the established managed API.")]
         public double difference;
         /// <summary>
-        /// Stores the transformation relating the compared images.
+        /// Stores the transform relating the images. The value -1 means that the pair is
+        /// retained but no single direction is reliable enough to report.
         /// </summary>
         [global::System.Diagnostics.CodeAnalysis.SuppressMessage("Design", "CA1051:DoNotDeclareVisibleInstanceFields", Justification = "Retained as public mutable fields for source and binary compatibility with the established managed API.")]
         public CoreDll.TransformType transform;

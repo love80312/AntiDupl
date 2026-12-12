@@ -61,8 +61,12 @@ namespace ad
         static int ImageInfoCompare(TImageInfoPtr pFirst, TImageInfoPtr pSecond, TSortType sortType);
         static bool ImageInfoLesser(TImageInfoPtr pFirst, TImageInfoPtr pSecond, TSortType sortType, bool increasing);
         void Swap();
-        // Puts the image with the lesser path first, so a pair's sides
-        // don't depend on the order the search found its images in.
+        // Returns false when the candidate transform contradicts the original
+        // image rectangles' portrait/landscape orientation. Square images do
+        // not provide enough geometric evidence and are accepted as unknown.
+        bool IsTransformGeometricallyPlausible(TTransformType candidate) const;
+        // Puts the image with the lesser path first, so a pair's sides don't
+        // depend on the order the search found its images in.
         void OrientByPath();
 
         // Which image of a pair a sort type looks at: 1 the first (the
@@ -99,4 +103,4 @@ namespace ad
         bool m_increasing;
     };
 }
-#endif//__adResult_h__ 
+#endif//__adResult_h__

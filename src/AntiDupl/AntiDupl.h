@@ -323,6 +323,8 @@ extern "C"
 
     enum adTransformType : adInt32
     {
+        // Result marker: the pair is retained, but its orientation is not reliable.
+        AD_TRANSFORM_UNCERTAIN = -1,
         AD_TRANSFORM_TURN_0 = 0,
         AD_TRANSFORM_TURN_90 = 1,
         AD_TRANSFORM_TURN_180 = 2,
