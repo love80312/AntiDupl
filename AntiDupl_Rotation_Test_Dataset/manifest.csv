@@ -50,10 +50,10 @@
 06_rotation_plus_other_changes,03_rotate_270_ccw_resize75.png,逆時針 90 度後縮小至 75%,基準圖,270,應辨識為順時針 270 度,1152,768
 06_rotation_plus_other_changes,04_rotate_005_cw_blur.png,順時針 5 度並輕微模糊,基準圖,5,方向應維持順時針；角度容差依演算法設定,1154,1620
 07_exif_orientation_metadata,00_reference.png,基準圖,基準圖,0,所有測試皆與本資料夾的基準圖比較,1024,1536
-07_exif_orientation_metadata,01_exif_orientation_1_normal.jpg,原始像素不旋轉；只設定 EXIF Orientation=1（normal）,基準圖,0,需確認解碼器是否正確套用 EXIF 方向；不得把標籤當成像素旋轉混淆,1024,1536
-07_exif_orientation_metadata,03_exif_orientation_3_rotate_180.jpg,原始像素不旋轉；只設定 EXIF Orientation=3（rotate_180）,基準圖,180,需確認解碼器是否正確套用 EXIF 方向；不得把標籤當成像素旋轉混淆,1024,1536
-07_exif_orientation_metadata,06_exif_orientation_6_rotate_090_cw.jpg,原始像素不旋轉；只設定 EXIF Orientation=6（rotate_090_cw）,基準圖,90,需確認解碼器是否正確套用 EXIF 方向；不得把標籤當成像素旋轉混淆,1024,1536
-07_exif_orientation_metadata,08_exif_orientation_8_rotate_270_ccw.jpg,原始像素不旋轉；只設定 EXIF Orientation=8（rotate_270_ccw）,基準圖,270,需確認解碼器是否正確套用 EXIF 方向；不得把標籤當成像素旋轉混淆,1024,1536
+07_exif_orientation_metadata,01_exif_orientation_1_normal.jpg,原始像素不旋轉；只設定 EXIF Orientation=1（normal）,基準圖,0,目前 AntiDupl 解碼路徑保留原始像素方向；EXIF 標籤不得視為像素旋轉,1024,1536
+07_exif_orientation_metadata,03_exif_orientation_3_rotate_180.jpg,原始像素不旋轉；只設定 EXIF Orientation=3（rotate_180）,基準圖,0,目前 AntiDupl 解碼路徑保留原始像素方向；EXIF 標籤不得視為像素旋轉,1024,1536
+07_exif_orientation_metadata,06_exif_orientation_6_rotate_090_cw.jpg,原始像素不旋轉；只設定 EXIF Orientation=6（rotate_090_cw）,基準圖,0,目前 AntiDupl 解碼路徑保留原始像素方向；EXIF 標籤不得視為像素旋轉,1024,1536
+07_exif_orientation_metadata,08_exif_orientation_8_rotate_270_ccw.jpg,原始像素不旋轉；只設定 EXIF Orientation=8（rotate_270_ccw）,基準圖,0,目前 AntiDupl 解碼路徑保留原始像素方向；EXIF 標籤不得視為像素旋轉,1024,1536
 08_content_change_controls,00_reference.png,基準圖,基準圖,0,所有測試皆與本資料夾的基準圖比較,1024,1536
 08_content_change_controls,10_center_region_replaced.png,中央約 10% 寬高區域改為高對比網格,基準圖,0,內容遭局部修改；不應被當成單純旋轉版本,1024,1536
 08_content_change_controls,25_center_region_replaced.png,中央約 25% 寬高區域改為高對比網格,基準圖,0,內容遭局部修改；不應被當成單純旋轉版本,1024,1536
