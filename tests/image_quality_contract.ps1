@@ -23,6 +23,7 @@ function Assert-NotContains([string]$text, [string]$pattern, [string]$message) {
 }
 
 $collector = Read-RepositoryText 'src/AntiDupl/adDataCollector.cpp'
+$imageData = Read-RepositoryText 'src/AntiDupl/adImageData.cpp'
 $blockiness = Read-RepositoryText 'src/AntiDupl/adBlockinessMetrics.h'
 $containerValidation = Read-RepositoryText 'src/AntiDupl/adImageContainerValidation.h'
 $blur = Read-RepositoryText 'src/AntiDupl/adBlurringDetector.cpp'
@@ -38,6 +39,28 @@ Assert-Contains $options 'TOption\(&defect\.blockinessThreshold,\s*TEXT\("Defect
 Assert-Contains $options 'TOption\(&defect\.blurringThreshold,\s*TEXT\("DefectOptions"\),\s*TEXT\("BlurringThreshold"\),\s*4\s*,\s*0\s*,\s*128\)' `
     'Blurring default threshold changed; review accuracy fixtures before changing it.'
 Write-Output 'PASS defect thresholds remain unchanged (blockiness 10, blur 4).'
+
+# Optional full-resolution quality metrics are evaluated only when enabled.
+# The sentinel values of disabled metrics must not trigger repeated decoding.
+Assert-Contains $imageData 'const bool checkBlockiness = options\.checkOnBlockiness == TRUE &&\s*\(options\.checkOnBlockinessOnlyNotJpeg != TRUE \|\| type != AD_IMAGE_JPEG\);' `
+    'Blockiness metric demand must honor its enabled flag and the JPEG-only exclusion option.'
+Assert-Contains $imageData 'const bool checkBlurring = options\.checkOnBlurring == TRUE;' `
+    'Blur metric demand must honor the blur enabled flag.'
+Assert-Contains $imageData 'const bool needQualityMetric =\s*\(checkBlockiness && blockiness < 0\) \|\|\s*\(checkBlurring && blurring < 0\);' `
+    'Only enabled, missing quality metrics may request another pixel-data fill.'
+Assert-Contains $imageData 'return pixelDataRequested && \(!data->filled \|\| needQualityMetric\) &&\s*type != AD_IMAGE_NONE;' `
+    'Pixel-data filling must not be repeated for disabled -1 quality-metric sentinels.'
+Assert-NotContains $imageData '!data->filled\s*\|\|\s*blockiness < 0\s*\|\|\s*blurring < 0' `
+    'The old unconditional blockiness/blur sentinel check must not return.'
+Assert-Contains $collector 'pImageData->type = static_cast<TImageType>\(image->Format\(\)\);[\s\S]*?const adDefectOptions & defectOptions = m_pOptions->defect;' `
+    'Quality metric selection must use the decoded image format rather than the filename extension.'
+Assert-Contains $collector 'if\s*\(defectOptions\.checkOnBlockiness == TRUE &&\s*\(defectOptions\.checkOnBlockinessOnlyNotJpeg != TRUE \|\| pImageData->type != AD_IMAGE_JPEG\)\)\s*\{\s*pImageData->blockiness = GetBlockiness\(gray\);\s*\}' `
+    'Blockiness computation must be conditional and honor the actual decoded JPEG format.'
+Assert-Contains $collector 'if\s*\(defectOptions\.checkOnBlurring == TRUE\)\s*\{\s*TBlurringDetector blurringDetector;\s*pImageData->blurring = blurringDetector\.Detect\(gray\);\s*\}' `
+    'Blur detection must be conditional on its enabled flag.'
+Assert-NotContains $collector 'pImageData->blockiness\s*=\s*GetBlockiness\(gray\);\s*TBlurringDetector' `
+    'Blockiness and blur metrics must not be executed unconditionally in sequence.'
+Write-Output 'PASS disabled quality metrics are skipped without changing thresholds or decoded-format handling.'
 
 # Blockiness phase buckets must not overflow on large but supported images.
 Assert-Contains $blockiness 'std::vector<std::uint64_t>\s+phaseSums\(phaseCount,\s*0\)' `

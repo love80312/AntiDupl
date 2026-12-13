@@ -691,9 +691,23 @@ namespace ad
             Simd::BgraToGray(*sourceView, gray);
 
         CompositeGrayToWhite(*sourceView, gray, data.hasTransparency);
-        pImageData->blockiness = GetBlockiness(gray);
-        TBlurringDetector blurringDetector;
-        pImageData->blurring = blurringDetector.Detect(gray);
+
+        // These metrics are optional diagnostics. Keep the grayscale image for
+        // duplicate comparison, but avoid full-resolution metric passes when
+        // their respective checks are disabled. The decoded format is used
+        // here (rather than the filename extension) to preserve correctness for
+        // files whose extension does not match their actual image format.
+        const adDefectOptions & defectOptions = m_pOptions->defect;
+        if (defectOptions.checkOnBlockiness == TRUE &&
+            (defectOptions.checkOnBlockinessOnlyNotJpeg != TRUE || pImageData->type != AD_IMAGE_JPEG))
+        {
+            pImageData->blockiness = GetBlockiness(gray);
+        }
+        if (defectOptions.checkOnBlurring == TRUE)
+        {
+            TBlurringDetector blurringDetector;
+            pImageData->blurring = blurringDetector.Detect(gray);
+        }
         pImageData->imageExif = image->ImageExif();
 
         AreaResize(gray, *m_pGrayBuffers.front());

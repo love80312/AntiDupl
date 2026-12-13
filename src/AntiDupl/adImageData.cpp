@@ -119,11 +119,23 @@ namespace ad
 
     bool TImageData::PixelDataFillingNeed(const TOptions * pOptions) const
     {
-        return (pOptions->compare.checkOnEquality == TRUE || 
-            pOptions->defect.checkOnDefect == TRUE || 
-            pOptions->defect.checkOnBlockiness == TRUE  || 
-            pOptions->defect.checkOnBlurring == TRUE) && 
-            (!data->filled || blockiness < 0 || blurring < 0) &&
+        const adDefectOptions & options = pOptions->defect;
+        const bool checkBlockiness = options.checkOnBlockiness == TRUE &&
+            (options.checkOnBlockinessOnlyNotJpeg != TRUE || type != AD_IMAGE_JPEG);
+        const bool checkBlurring = options.checkOnBlurring == TRUE;
+        const bool needQualityMetric =
+            (checkBlockiness && blockiness < 0) ||
+            (checkBlurring && blurring < 0);
+        const bool pixelDataRequested =
+            pOptions->compare.checkOnEquality == TRUE ||
+            options.checkOnDefect == TRUE ||
+            options.checkOnBlockiness == TRUE ||
+            options.checkOnBlurring == TRUE;
+
+        // Quality metrics that are disabled (or explicitly excluded for JPEG)
+        // must not keep an already-filled image in the decode path just because
+        // their cached values retain the -1 sentinel.
+        return pixelDataRequested && (!data->filled || needQualityMetric) &&
             type != AD_IMAGE_NONE;
     }
 
