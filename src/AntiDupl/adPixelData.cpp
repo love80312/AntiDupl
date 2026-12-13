@@ -14,15 +14,13 @@
 * all copies or substantial portions of the Software.
 *
 * THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR 
-* IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY, 
+* IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
 * FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE 
 * AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER 
 * LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
 * OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 * SOFTWARE.
 */
-#include <vector>
-
 #include "adIO.h"
 #include "adPixelData.h"
 
@@ -82,30 +80,49 @@ namespace ad
         SimdFree((void*)alpha);
     }
 
-    template<class To> static void TransformColor(TUInt8 *color, To to)
+    // Rotate a square interleaved image 90 degrees counter-clockwise in place.
+    // This is equivalent to the former out-of-place mapping:
+    // destination(n - 1 - x, y) = source(y, x).
+    // Rotating the small colour/alpha thumbnails in place avoids allocating
+    // and copying a temporary vector for each transform candidate.
+    static void RotateSquareCounterClockwise(TUInt8 *data, size_t side, size_t channels)
     {
-        const size_t n = COLOR_IMAGE_SIZE;
-        std::vector<TUInt8> old(color, color + COLOR_DATA_SIZE);
-        for(size_t y = 0; y < n; ++y)
+        for (size_t y = 0; y < side; ++y)
         {
-            for(size_t x = 0; x < n; ++x)
+            for (size_t x = y + 1; x < side; ++x)
             {
-                const size_t target = to(x, y);
-                memcpy(color + 3*target, old.data() + 3*(y*n + x), 3);
+                const size_t first = (y * side + x) * channels;
+                const size_t second = (x * side + y) * channels;
+                for (size_t channel = 0; channel < channels; ++channel)
+                    std::swap(data[first + channel], data[second + channel]);
+            }
+        }
+
+        for (size_t y = 0; y < side / 2; ++y)
+        {
+            const size_t oppositeY = side - 1 - y;
+            for (size_t x = 0; x < side; ++x)
+            {
+                const size_t first = (y * side + x) * channels;
+                const size_t second = (oppositeY * side + x) * channels;
+                for (size_t channel = 0; channel < channels; ++channel)
+                    std::swap(data[first + channel], data[second + channel]);
             }
         }
     }
 
-    template<class To> static void TransformAlpha(TUInt8 *alpha, To to)
+    // Mirror a square interleaved image horizontally in place. Each pixel's
+    // channels are swapped together, preserving the original BGR ordering.
+    static void MirrorSquareHorizontally(TUInt8 *data, size_t side, size_t channels)
     {
-        const size_t n = COLOR_IMAGE_SIZE;
-        std::vector<TUInt8> old(alpha, alpha + COLOR_ALPHA_DATA_SIZE);
-        for(size_t y = 0; y < n; ++y)
+        for (size_t y = 0; y < side; ++y)
         {
-            for(size_t x = 0; x < n; ++x)
+            for (size_t x = 0; x < side / 2; ++x)
             {
-                const size_t target = to(x, y);
-                alpha[target] = old[y*n + x];
+                const size_t first = (y * side + x) * channels;
+                const size_t second = (y * side + (side - 1 - x)) * channels;
+                for (size_t channel = 0; channel < channels; ++channel)
+                    std::swap(data[first + channel], data[second + channel]);
             }
         }
     }
@@ -174,9 +191,9 @@ namespace ad
         }
 
         memcpy(fast, buffer, full);
-        const size_t n = COLOR_IMAGE_SIZE;
-        TransformColor(color, [n](size_t x, size_t y) { return n*(n - 1 - x) + y; });
-        TransformAlpha(alpha, [n](size_t x, size_t y) { return n*(n - 1 - x) + y; });
+        RotateSquareCounterClockwise(color, COLOR_IMAGE_SIZE, 3);
+        if (hasTransparency)
+            RotateSquareCounterClockwise(alpha, COLOR_IMAGE_SIZE, 1);
         pixelHash = 0;
 
         if(inner)
@@ -213,9 +230,9 @@ namespace ad
         }
 
         memcpy(fast, buffer, full);
-        const size_t n = COLOR_IMAGE_SIZE;
-        TransformColor(color, [n](size_t x, size_t y) { return n*y + (n - 1 - x); });
-        TransformAlpha(alpha, [n](size_t x, size_t y) { return n*y + (n - 1 - x); });
+        MirrorSquareHorizontally(color, COLOR_IMAGE_SIZE, 3);
+        if (hasTransparency)
+            MirrorSquareHorizontally(alpha, COLOR_IMAGE_SIZE, 1);
         pixelHash = 0;
 
         if(inner)
