@@ -171,6 +171,19 @@ jobs:
           $logDirectory = Join-Path $env:RUNNER_TEMP "antidupl-native-test-logs"
           New-Item -ItemType Directory -Path $logDirectory -Force | Out-Null
 
+      - name: Verify rotation dataset manifest and SHA256 contracts
+        if: ${{ always() && !cancelled() }}
+        shell: pwsh
+        run: |
+          $logDirectory = Join-Path $env:RUNNER_TEMP "antidupl-native-test-logs"
+          $logFile = Join-Path $logDirectory "rotation-dataset-contract.log"
+
+          & "$env:GITHUB_WORKSPACE\tests\rotation_dataset_contract.ps1" -RepositoryRoot $env:GITHUB_WORKSPACE *>&1 |
+            Tee-Object -FilePath $logFile
+          if (-not $?) {
+            throw "Rotation dataset manifest and SHA256 contract tests failed. See $logFile"
+          }
+
       - name: Compile and execute native algorithm accuracy tests
         if: ${{ always() && !cancelled() && steps.package.outputs.ready == 'true' && steps.compiler.outputs.ready == 'true' }}
         shell: pwsh
@@ -250,6 +263,33 @@ jobs:
           $testOutput | Tee-Object -FilePath $logFile
           if ($testExitCode -ne 0) {
             throw "Native transform orientation tests failed with exit code $testExitCode. See $logFile"
+          }
+
+      - name: Compile and execute manifest-driven rotation dataset tests
+        if: ${{ always() && !cancelled() && steps.package.outputs.ready == 'true' && steps.compiler.outputs.ready == 'true' }}
+        shell: pwsh
+        run: |
+          $logDirectory = Join-Path $env:RUNNER_TEMP "antidupl-native-test-logs"
+          $logFile = Join-Path $logDirectory "rotation-dataset.log"
+          $commandFile = Join-Path $env:RUNNER_TEMP "run-antidupl-rotation-dataset-tests.cmd"
+          $fixtureRoot = Join-Path $env:RUNNER_TEMP "antidupl-rotation-dataset-fixtures"
+
+          $commandLines = @(
+            "@echo off",
+            'call "%ANTIDUPL_VCVARS%" >nul',
+            'if errorlevel 1 exit /b 1',
+            'cl.exe /nologo /std:c++17 /EHsc /O2 /W4 /WX /DUNICODE /D_UNICODE /I "%GITHUB_WORKSPACE%\src\AntiDupl" "%GITHUB_WORKSPACE%\tests\native_rotation_dataset.cpp" /link /OUT:"%RUNNER_TEMP%\AntiDuplRotationDataset.exe"',
+            'if errorlevel 1 exit /b %errorlevel%',
+            '"%RUNNER_TEMP%\AntiDuplRotationDataset.exe" "%ANTIDUPL_DLL_DIR%" "%GITHUB_WORKSPACE%\AntiDupl_Rotation_Test_Dataset" "%RUNNER_TEMP%\antidupl-rotation-dataset-fixtures"',
+            'exit /b %errorlevel%'
+          )
+
+          Set-Content -LiteralPath $commandFile -Value $commandLines -Encoding ascii
+          $testOutput = @(& cmd.exe /d /c $commandFile 2>&1)
+          $testExitCode = $LASTEXITCODE
+          $testOutput | Tee-Object -FilePath $logFile
+          if ($testExitCode -ne 0) {
+            throw "Manifest-driven rotation dataset tests failed with exit code $testExitCode. See $logFile"
           }
 
       - name: Compile and execute native runtime safety tests
