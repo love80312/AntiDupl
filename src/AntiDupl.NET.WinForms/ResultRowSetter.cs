@@ -64,16 +64,6 @@ namespace AntiDupl.NET.WinForms
         private Image m_renameSecondToFirstVerticalIcon;
         private Image m_renameSecondToFirstHorizontalIcon;
 
-        private Image m_turn_0_Icon;
-        private Image m_turn_90_Icon;
-        private Image m_turn_180_Icon;
-        private Image m_turn_270_Icon;
-        private Image m_mirrorTurn_0_Icon;
-        private Image m_mirrorTurn_90_Icon;
-        private Image m_mirrorTurn_180_Icon;
-        private Image m_mirrorTurn_270_Icon;
-        private Image m_uncertainTransformIcon;
-
         private string m_defectIconToolTipText;
         private string m_duplPairIconToolTipText;
 
@@ -132,22 +122,6 @@ namespace AntiDupl.NET.WinForms
             m_renameFirstToSecondHorizontalIcon = Resources.Images.Get("RenameFirstToSecondHorizontalIcon");
             m_renameSecondToFirstVerticalIcon = Resources.Images.Get("RenameSecondToFirstVerticalIcon");
             m_renameSecondToFirstHorizontalIcon = Resources.Images.Get("RenameSecondToFirstHorizontalIcon");
-
-            m_turn_0_Icon = Resources.Images.Get("Turn_0_Icon");
-            m_turn_90_Icon = Resources.Images.Get("Turn_90_Icon");
-            m_turn_180_Icon = Resources.Images.Get("Turn_180_Icon");
-            m_turn_270_Icon = Resources.Images.Get("Turn_270_Icon");
-            m_mirrorTurn_0_Icon = Resources.Images.Get("MirrorTurn_0_Icon");
-            m_mirrorTurn_90_Icon = Resources.Images.Get("MirrorTurn_90_Icon");
-            m_mirrorTurn_180_Icon = Resources.Images.Get("MirrorTurn_180_Icon");
-            m_mirrorTurn_270_Icon = Resources.Images.Get("MirrorTurn_270_Icon");
-            // Keep the uncertainty marker the same size as the existing turn icons.
-            m_uncertainTransformIcon = new Bitmap(m_turn_0_Icon.Width, m_turn_0_Icon.Height);
-            using (Graphics graphics = Graphics.FromImage(m_uncertainTransformIcon))
-            {
-                graphics.DrawIcon(SystemIcons.Question,
-                    new Rectangle(0, 0, m_uncertainTransformIcon.Width, m_uncertainTransformIcon.Height));
-            }
         }
 
         private void UpdateStrings()
@@ -204,6 +178,40 @@ namespace AntiDupl.NET.WinForms
 
             string tail = parts[parts.Length - 2] + "\\" + parts[parts.Length - 1];
             return root.Length == 0 ? "...\\" + tail : root + "...\\" + tail;
+        }
+
+        /// <summary>
+        /// Returns a visible direction label for the first image in the canonical
+        /// result pair. The existing transform enum remains limited to its eight
+        /// orthogonal rotation/mirror cases; this is not an arbitrary-angle estimate.
+        /// </summary>
+        private static string GetTransformDisplayText(CoreDll.TransformType transform)
+        {
+            Strings currentStrings = Resources.Strings.Current;
+            bool traditionalChinese = currentStrings != null &&
+                string.Equals(currentStrings.Name, "Traditional Chinese", StringComparison.Ordinal);
+
+            switch (transform)
+            {
+                case CoreDll.TransformType.Turn_0:
+                    return traditionalChinese ? "第1張：不需旋轉" : "Image 1: No rotation";
+                case CoreDll.TransformType.Turn_90:
+                    return traditionalChinese ? "第1張：旋轉90°" : "Image 1: Rotate 90°";
+                case CoreDll.TransformType.Turn_180:
+                    return traditionalChinese ? "第1張：旋轉180°" : "Image 1: Rotate 180°";
+                case CoreDll.TransformType.Turn_270:
+                    return traditionalChinese ? "第1張：旋轉270°" : "Image 1: Rotate 270°";
+                case CoreDll.TransformType.MirrorTurn_0:
+                    return traditionalChinese ? "第1張：水平翻轉" : "Image 1: Mirror";
+                case CoreDll.TransformType.MirrorTurn_90:
+                    return traditionalChinese ? "第1張：水平翻轉＋90°" : "Image 1: Horizontal flip + 90°";
+                case CoreDll.TransformType.MirrorTurn_180:
+                    return traditionalChinese ? "第1張：水平翻轉＋180°" : "Image 1: Horizontal flip + 180°";
+                case CoreDll.TransformType.MirrorTurn_270:
+                    return traditionalChinese ? "第1張：水平翻轉＋270°" : "Image 1: Horizontal flip + 270°";
+                default:
+                    return traditionalChinese ? "方向不確定" : "Uncertain";
+            }
         }
 
         /// <summary>
@@ -447,47 +455,40 @@ namespace AntiDupl.NET.WinForms
             cells[(int)ResultsListView.ColumnsTypeHorizontal.Defect] = new DataGridViewTextBoxCell();
             cells[(int)ResultsListView.ColumnsTypeHorizontal.Defect].Value = "";
 
-            cells[(int)ResultsListView.ColumnsTypeHorizontal.Transform] = new DataGridViewImageCell();
-            cells[(int)ResultsListView.ColumnsTypeHorizontal.Transform].Style.Alignment = DataGridViewContentAlignment.MiddleCenter;
+            DataGridViewTextBoxCell transformCell = new DataGridViewTextBoxCell();
+            transformCell.Value = GetTransformDisplayText(result.transform);
+            transformCell.Style.Alignment = DataGridViewContentAlignment.MiddleCenter;
             switch (result.transform)
             {
                 case CoreDll.TransformType.Turn_0:
-                    cells[(int)ResultsListView.ColumnsTypeHorizontal.Transform].Value = m_turn_0_Icon;
-                    cells[(int)ResultsListView.ColumnsTypeHorizontal.Transform].ToolTipText = GetTransformToolTip(result.transform, m_turn_0_IconToolTipText);
+                    transformCell.ToolTipText = GetTransformToolTip(result.transform, m_turn_0_IconToolTipText);
                     break;
                 case CoreDll.TransformType.Turn_90:
-                    cells[(int)ResultsListView.ColumnsTypeHorizontal.Transform].Value = m_turn_90_Icon;
-                    cells[(int)ResultsListView.ColumnsTypeHorizontal.Transform].ToolTipText = GetTransformToolTip(result.transform, m_turn_90_IconToolTipText);
+                    transformCell.ToolTipText = GetTransformToolTip(result.transform, m_turn_90_IconToolTipText);
                     break;
                 case CoreDll.TransformType.Turn_180:
-                    cells[(int)ResultsListView.ColumnsTypeHorizontal.Transform].Value = m_turn_180_Icon;
-                    cells[(int)ResultsListView.ColumnsTypeHorizontal.Transform].ToolTipText = GetTransformToolTip(result.transform, m_turn_180_IconToolTipText);
+                    transformCell.ToolTipText = GetTransformToolTip(result.transform, m_turn_180_IconToolTipText);
                     break;
                 case CoreDll.TransformType.Turn_270:
-                    cells[(int)ResultsListView.ColumnsTypeHorizontal.Transform].Value = m_turn_270_Icon;
-                    cells[(int)ResultsListView.ColumnsTypeHorizontal.Transform].ToolTipText = GetTransformToolTip(result.transform, m_turn_270_IconToolTipText);
+                    transformCell.ToolTipText = GetTransformToolTip(result.transform, m_turn_270_IconToolTipText);
                     break;
                 case CoreDll.TransformType.MirrorTurn_0:
-                    cells[(int)ResultsListView.ColumnsTypeHorizontal.Transform].Value = m_mirrorTurn_0_Icon;
-                    cells[(int)ResultsListView.ColumnsTypeHorizontal.Transform].ToolTipText = GetTransformToolTip(result.transform, m_mirrorTurn_0_IconToolTipText);
+                    transformCell.ToolTipText = GetTransformToolTip(result.transform, m_mirrorTurn_0_IconToolTipText);
                     break;
                 case CoreDll.TransformType.MirrorTurn_90:
-                    cells[(int)ResultsListView.ColumnsTypeHorizontal.Transform].Value = m_mirrorTurn_90_Icon;
-                    cells[(int)ResultsListView.ColumnsTypeHorizontal.Transform].ToolTipText = GetTransformToolTip(result.transform, m_mirrorTurn_90_IconToolTipText);
+                    transformCell.ToolTipText = GetTransformToolTip(result.transform, m_mirrorTurn_90_IconToolTipText);
                     break;
                 case CoreDll.TransformType.MirrorTurn_180:
-                    cells[(int)ResultsListView.ColumnsTypeHorizontal.Transform].Value = m_mirrorTurn_180_Icon;
-                    cells[(int)ResultsListView.ColumnsTypeHorizontal.Transform].ToolTipText = GetTransformToolTip(result.transform, m_mirrorTurn_180_IconToolTipText);
+                    transformCell.ToolTipText = GetTransformToolTip(result.transform, m_mirrorTurn_180_IconToolTipText);
                     break;
                 case CoreDll.TransformType.MirrorTurn_270:
-                    cells[(int)ResultsListView.ColumnsTypeHorizontal.Transform].Value = m_mirrorTurn_270_Icon;
-                    cells[(int)ResultsListView.ColumnsTypeHorizontal.Transform].ToolTipText = GetTransformToolTip(result.transform, m_mirrorTurn_270_IconToolTipText);
+                    transformCell.ToolTipText = GetTransformToolTip(result.transform, m_mirrorTurn_270_IconToolTipText);
                     break;
                 default:
-                    cells[(int)ResultsListView.ColumnsTypeHorizontal.Transform].Value = m_uncertainTransformIcon;
-                    cells[(int)ResultsListView.ColumnsTypeHorizontal.Transform].ToolTipText = GetTransformToolTip(result.transform, string.Empty);
+                    transformCell.ToolTipText = GetTransformToolTip(result.transform, string.Empty);
                     break;
             }
+            cells[(int)ResultsListView.ColumnsTypeHorizontal.Transform] = transformCell;
 
             cells[(int)ResultsListView.ColumnsTypeVertical.Hint] = new DataGridViewImageCell();
             cells[(int)ResultsListView.ColumnsTypeVertical.Hint].Style.Alignment = DataGridViewContentAlignment.MiddleCenter;
@@ -590,7 +591,7 @@ namespace AntiDupl.NET.WinForms
             doubleCell = new DataGridViewDoubleTextBoxCell(result.first.GetBlurringString(), result.second.GetBlurringString());
             if (result.first.blurring > result.second.blurring) 
                 doubleCell.markType = DataGridViewDoubleTextBoxCell.MarkType.First;
-            else if (result.first.blurring < result.second.blurring)
+            else if (result.first.blurring < result.second.blurring) 
                 doubleCell.markType = DataGridViewDoubleTextBoxCell.MarkType.Second;
             cells[(int)ResultsListView.ColumnsTypeVertical.Blurring] = doubleCell;
             cells[(int)ResultsListView.ColumnsTypeVertical.Blurring].Style.Alignment = DataGridViewContentAlignment.MiddleRight;
