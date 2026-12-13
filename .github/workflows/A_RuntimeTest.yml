@@ -166,6 +166,7 @@ jobs:
           Write-Host "MSVC environment script: $vcvars"
 
       - name: Prepare the unified native regression log directory
+        if: ${{ always() && !cancelled() }}
         shell: pwsh
         run: |
           $logDirectory = Join-Path $env:RUNNER_TEMP "antidupl-native-test-logs"
@@ -367,7 +368,7 @@ jobs:
             throw "Large-image memory stress tests failed with exit code $testExitCode. See $logFile"
           }
 
-      - name: Verify cache v9 serialization and v8 migration contracts
+      - name: Verify cache v10 serialization and v9 migration contracts
         if: ${{ always() && !cancelled() }}
         shell: pwsh
         run: |
