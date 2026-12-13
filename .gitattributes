@@ -1,2 +1,4 @@
-# Keep the machine-readable manifest consistent in Git checkouts.
+# Keep machine-readable manifests and checksum lists consistent in Git checkouts.
 AntiDupl_Rotation_Test_Dataset/manifest.csv text eol=lf
+AntiDupl_Image_Quality_Test_Dataset/manifest.csv text eol=lf
+AntiDupl_Image_Quality_Test_Dataset/SHA256SUMS.txt text eol=lf
