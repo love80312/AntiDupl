@@ -575,18 +575,20 @@ namespace
             const char* name;
         };
         const SampleCase samples[] = {
-            { L"SAMPLE/186_194.png", "sample-png" },
-            { L"SAMPLE/k568agotp14087_0179.jpg", "sample-jpeg" }
+            { L"AntiDupl_Rotation_Test_Dataset/real_image_fixtures/186_194.png", "sample-png" },
+            { L"AntiDupl_Rotation_Test_Dataset/real_image_fixtures/k568agotp14087_0179.jpg", "sample-jpeg" }
         };
         const unsigned int rotations[] = { 0u, 90u, 180u, 270u };
 
         // Each real sample is tested against its own losslessly rotated copies.
+        // These fixtures now live with the rotation test data, not in a root SAMPLE folder.
         // The original distinct-page pair remains a separate threshold-20 negative test.
         for (const SampleCase& sample : samples)
         {
             const std::filesystem::path sourcePath = repositoryRoot / sample.relativePath;
             Require(std::filesystem::is_regular_file(sourcePath),
-                std::string("Missing real-image orientation fixture: ") + sample.name);
+                std::string("Missing real-image orientation fixture: ") + sample.name +
+                " (" + sourcePath.string() + ")");
 
             const std::filesystem::path canonicalSource = fixtureRoot / L"generated-real-samples" /
                 (std::string(sample.name) + "-canonical.png");
@@ -657,11 +659,13 @@ namespace
     void RunDifferentSampleNegativeTest(Api& api, const std::filesystem::path& repositoryRoot,
         const std::filesystem::path& fixtureRoot, const std::filesystem::path& userRoot)
     {
-        const std::filesystem::path firstSource = repositoryRoot / L"SAMPLE/186_194.png";
-        const std::filesystem::path secondSource = repositoryRoot / L"SAMPLE/k568agotp14087_0179.jpg";
+        const std::filesystem::path firstSource = repositoryRoot /
+            L"AntiDupl_Rotation_Test_Dataset/real_image_fixtures/186_194.png";
+        const std::filesystem::path secondSource = repositoryRoot /
+            L"AntiDupl_Rotation_Test_Dataset/real_image_fixtures/k568agotp14087_0179.jpg";
         Require(std::filesystem::is_regular_file(firstSource) &&
             std::filesystem::is_regular_file(secondSource),
-            "The two distinct-page negative-test fixtures are missing.");
+            "The two distinct-page negative-test fixtures are missing from real_image_fixtures.");
 
         const std::filesystem::path caseRoot = fixtureRoot / L"different-author-pages-negative";
         CopySamplePair(firstSource, secondSource, caseRoot);
