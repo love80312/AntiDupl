@@ -208,12 +208,14 @@ Assert-Contains $progressPanel 'OnDpiChangedAfterParent' `
     'Progress panel minimum dimensions must be recalculated after DPI changes.'
 Assert-Contains $progressPanel 'm_pathToolTip\.Dispose\(\)' `
     'The progress panel must release its owned ToolTip component when disposed.'
-Assert-Contains $progressPanel 'MinimumSizeChanged\s*\+=\s*ProgressPanel_MinimumSizeChanged' `
-    'ProgressPanel must subscribe to the supported MinimumSizeChanged event.'
-Assert-Contains $progressPanel 'private\s+void\s+ProgressPanel_MinimumSizeChanged\(object\s+sender,\s*EventArgs\s+e\)' `
-    'ProgressPanel must handle minimum-size changes through an event handler, not a nonexistent override.'
-Assert-Contains $progressPanel 'if\s*\(!m_updatingMetrics\)\s*RequestContainingDialogLayout\(\)' `
-    'External minimum-size changes must refit the dialog while internal metric updates avoid recursive layout.'
+Assert-NotContains $progressPanel 'private\s+readonly\s+(Label|ComplexProgressBar|ToolTip|TableLayoutPanel)\s+m_' `
+    'ProgressPanel controls initialized in InitializeComponent must not be declared readonly.'
+Assert-NotContains $progressPanel 'MinimumSizeChanged\s*\+=' `
+    'ProgressPanel must not subscribe to a nonexistent MinimumSizeChanged event.'
+Assert-NotContains $progressPanel 'ProgressPanel_MinimumSizeChanged' `
+    'ProgressPanel must not retain a handler for a nonexistent MinimumSizeChanged event.'
+Assert-Contains $progressPanel 'if\s*\(minimumSizeChanged\)\s*RequestContainingDialogLayout\(\)' `
+    'ProgressPanel must explicitly refit the owning dialog after its measured minimum size changes.'
 Assert-NotContains $progressPanel 'override\s+void\s+OnMinimumSizeChanged' `
     'ProgressPanel must not override a nonexistent OnMinimumSizeChanged method.'
 Write-Output 'PASS progress dialogs use content-based sizing, a flexible bar and a collapsing bounded path field.'

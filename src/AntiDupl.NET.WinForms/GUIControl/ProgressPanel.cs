@@ -36,12 +36,12 @@ namespace AntiDupl.NET.WinForms
         private const int MINIMUM_PROGRESS_WIDTH = 160;
         private const int MAXIMUM_PATH_DISPLAY_WIDTH = 280;
 
-        private readonly Label m_totalLabel;
-        private readonly Label m_currentLabel;
-        private readonly ComplexProgressBar m_complexProgressBar;
-        private readonly Label m_pathLabel;
-        private readonly ToolTip m_pathToolTip;
-        private readonly TableLayoutPanel m_tableLayoutPanel;
+        private Label m_totalLabel;
+        private Label m_currentLabel;
+        private ComplexProgressBar m_complexProgressBar;
+        private Label m_pathLabel;
+        private ToolTip m_pathToolTip;
+        private TableLayoutPanel m_tableLayoutPanel;
         private string m_fullPath = string.Empty;
         private int m_pathColumnWidth;
         private int m_counterWidth;
@@ -53,7 +53,6 @@ namespace AntiDupl.NET.WinForms
         public ProgressPanel()
         {
             InitializeComponent();
-            MinimumSizeChanged += ProgressPanel_MinimumSizeChanged;
             UpdateLayoutMetrics();
         }
 
@@ -179,9 +178,8 @@ namespace AntiDupl.NET.WinForms
                 m_updatingMetrics = false;
             }
 
-            // MinimumSizeChanged is ignored while metrics are being calculated
-            // to avoid recursive layout. Schedule one resize after the new
-            // measurements have settled instead.
+            // Refit the owning dialog after the new minimum dimensions have
+            // settled; this explicit call avoids relying on a nonexistent event.
             if (minimumSizeChanged)
                 RequestContainingDialogLayout();
         }
@@ -227,12 +225,6 @@ namespace AntiDupl.NET.WinForms
         {
             base.OnHandleCreated(e);
             RequestContainingDialogLayout();
-        }
-
-        private void ProgressPanel_MinimumSizeChanged(object sender, EventArgs e)
-        {
-            if (!m_updatingMetrics)
-                RequestContainingDialogLayout();
         }
 
         private void RequestContainingDialogLayout()

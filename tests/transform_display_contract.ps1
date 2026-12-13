@@ -16,6 +16,13 @@ function Require-Source([string] $source, [string] $fragment, [string] $descript
     Write-Host "PASS $description"
 }
 
+function Forbid-Source([string] $source, [string] $fragment, [string] $description) {
+    if ($source.Contains($fragment)) {
+        throw "Source contract failed: $description"
+    }
+    Write-Host "PASS $description"
+}
+
 $resultRowSetter = Read-Source 'src/AntiDupl.NET.WinForms/ResultRowSetter.cs'
 $doubleCell = Read-Source 'src/AntiDupl.NET.WinForms/DataGridViewDoubleTextBoxCell.cs'
 $resultStorage = Read-Source 'src/AntiDupl/adResultStorage.cpp'
@@ -81,13 +88,16 @@ Require-Source $orientationTests 'AD_COMPARING_BLOCK_SSIM, 20.0' 'The original d
 Require-Source $progressPanel 'GetDisplayPath(string fullPath)' 'The progress dialog abbreviates long paths instead of resizing to their full length.'
 Require-Source $progressPanel 'Path.GetPathRoot(normalized)' 'Progress path display preserves drive or UNC share roots.'
 Require-Source $progressPanel 'parts.Length - 3, 3' 'Progress path display keeps the last two folders and filename.'
-Require-Source $progressPanel 'm_pathToolTip.SetToolTip(m_pathLabel, fullPath)' 'The progress panel keeps the complete path accessible by tooltip.'
-Require-Source $progressPanel 'new ColumnStyle(SizeType.Percent, 40F)' 'The progress column uses 40 percent of the available width.'
-Require-Source $progressPanel 'new ColumnStyle(SizeType.Percent, 60F)' 'The path column uses 60 percent of the available width.'
-Require-Source $progressPanel 'private const int MINIMUM_PROGRESS_WIDTH = 120;' 'The progress bar retains its defined minimum width.'
-Require-Source $progressPanel 'private const int MINIMUM_PATH_WIDTH = 160;' 'The path label retains its defined minimum width.'
-Require-Source $progressPanel 'm_complexProgressBar.MinimumSize = new Size(MINIMUM_PROGRESS_WIDTH, 0);' 'The progress bar applies the minimum width to its control.'
-Require-Source $progressPanel 'm_pathLabel.MinimumSize = new Size(MINIMUM_PATH_WIDTH, 0);' 'The path label applies the minimum width to its control.'
+Require-Source $progressPanel 'm_pathToolTip.SetToolTip(m_pathLabel, m_fullPath)' 'The progress panel keeps the complete original path accessible through its tooltip.'
+Require-Source $progressPanel 'm_fullPath = nextPath;' 'The tooltip source is updated from the unshortened path supplied by the caller.'
+Require-Source $progressPanel 'm_tableLayoutPanel.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 100F));' 'The progress bar receives all remaining row width.'
+Require-Source $progressPanel 'm_tableLayoutPanel.ColumnStyles.Add(new ColumnStyle(SizeType.AutoSize));' 'The counters and optional path use content-based columns.'
+Forbid-Source $progressPanel 'ColumnStyle(SizeType.Percent, 40F)' 'The old arbitrary 40-percent progress split must not return.'
+Require-Source $progressPanel 'private const int MINIMUM_PROGRESS_WIDTH = 160;' 'The progress bar retains its updated 160-pixel logical minimum.'
+Require-Source $progressPanel 'private const int MAXIMUM_PATH_DISPLAY_WIDTH = 280;' 'The path display has a bounded 280-pixel logical width before DPI scaling.'
+Require-Source $progressPanel 'm_complexProgressBar.MinimumSize = new Size(minimumProgressWidth, 0);' 'The progress bar applies its DPI-scaled minimum width.'
+Require-Source $progressPanel 'm_pathLabel.MinimumSize = new Size(m_pathColumnWidth, 0);' 'The path label applies the dynamically measured path-column width.'
+Require-Source $progressPanel 'Math.Min(MaximumPathWidth(), m_pathLabel.PreferredSize.Width)' 'The path column never exceeds its DPI-aware display-width limit.'
 
 $configuration = Read-Source 'src/AntiDupl/adConfig.h'
 Require-Source $configuration 'TRANSFORM_DIFFERENCE_TIE_TOLERANCE = MIN_DIFFERENCE_OF_DIFFERENT_PIXELS' 'Direction tie tolerance is derived from the existing minimum-difference floor, not an arbitrary score threshold.'
