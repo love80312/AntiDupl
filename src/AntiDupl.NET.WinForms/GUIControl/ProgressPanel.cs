@@ -53,6 +53,7 @@ namespace AntiDupl.NET.WinForms
         public ProgressPanel()
         {
             InitializeComponent();
+            MinimumSizeChanged += ProgressPanel_MinimumSizeChanged;
             UpdateLayoutMetrics();
         }
 
@@ -178,9 +179,9 @@ namespace AntiDupl.NET.WinForms
                 m_updatingMetrics = false;
             }
 
-            // OnMinimumSizeChanged runs while metrics are being calculated and
-            // intentionally avoids queueing a recursive layout. Schedule one
-            // resize after the new measurements have settled instead.
+            // MinimumSizeChanged is ignored while metrics are being calculated
+            // to avoid recursive layout. Schedule one resize after the new
+            // measurements have settled instead.
             if (minimumSizeChanged)
                 RequestContainingDialogLayout();
         }
@@ -228,10 +229,10 @@ namespace AntiDupl.NET.WinForms
             RequestContainingDialogLayout();
         }
 
-        protected override void OnMinimumSizeChanged(EventArgs e)
+        private void ProgressPanel_MinimumSizeChanged(object sender, EventArgs e)
         {
-            base.OnMinimumSizeChanged(e);
-            RequestContainingDialogLayout();
+            if (!m_updatingMetrics)
+                RequestContainingDialogLayout();
         }
 
         private void RequestContainingDialogLayout()

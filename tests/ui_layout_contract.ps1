@@ -208,8 +208,14 @@ Assert-Contains $progressPanel 'OnDpiChangedAfterParent' `
     'Progress panel minimum dimensions must be recalculated after DPI changes.'
 Assert-Contains $progressPanel 'm_pathToolTip\.Dispose\(\)' `
     'The progress panel must release its owned ToolTip component when disposed.'
-Assert-Contains $progressPanel 'MinimumSizeChanged' `
-    'A newly displayed path must re-fit the containing dialog.'
+Assert-Contains $progressPanel 'MinimumSizeChanged\s*\+=\s*ProgressPanel_MinimumSizeChanged' `
+    'ProgressPanel must subscribe to the supported MinimumSizeChanged event.'
+Assert-Contains $progressPanel 'private\s+void\s+ProgressPanel_MinimumSizeChanged\(object\s+sender,\s*EventArgs\s+e\)' `
+    'ProgressPanel must handle minimum-size changes through an event handler, not a nonexistent override.'
+Assert-Contains $progressPanel 'if\s*\(!m_updatingMetrics\)\s*RequestContainingDialogLayout\(\)' `
+    'External minimum-size changes must refit the dialog while internal metric updates avoid recursive layout.'
+Assert-NotContains $progressPanel 'override\s+void\s+OnMinimumSizeChanged' `
+    'ProgressPanel must not override a nonexistent OnMinimumSizeChanged method.'
 Write-Output 'PASS progress dialogs use content-based sizing, a flexible bar and a collapsing bounded path field.'
 
 $complexProgress = Read-RepositoryText 'src/AntiDupl.NET.WinForms/GUIControl/ComplexProgressBar.cs'
@@ -220,6 +226,17 @@ Assert-Contains $complexProgress 'using\s*\(Brush\s+firstBrush\s*=\s*new\s+Solid
 Assert-Contains $complexProgress 'Maximum\s*<=\s*Minimum' `
     'Progress paint must guard a zero or negative value range.'
 Write-Output 'PASS progress painting releases GDI brushes and guards invalid ranges.'
+
+# The log directory must still be prepared when an earlier build/artifact step
+# fails, because later always()-guarded source-contract tests write into it.
+$runtimeWorkflow = Read-RepositoryText '.github/workflows/A_RuntimeTest.yml'
+Assert-Contains $runtimeWorkflow '(?s)- name: Prepare the unified native regression log directory\s+if:\s*\$\{\{\s*always\(\)\s*&&\s*!cancelled\(\)\s*\}\}\s+shell: pwsh' `
+    'Regression log directory preparation must run even after an earlier workflow step fails.'
+Assert-Contains $runtimeWorkflow 'Verify cache v10 serialization and v9 migration contracts' `
+    'The cache contract step name must describe the current v10 format and v9 migration boundary.'
+Assert-NotContains $runtimeWorkflow 'Verify cache v9 serialization and v8 migration contracts' `
+    'The stale cache v9/v8 step name must be removed.'
+Write-Output 'PASS regression workflow prepares logs on earlier failures and names the current cache versions.'
 
 $previewBase = Read-RepositoryText 'src/AntiDupl.NET.WinForms/GUIControl/ResultsPreviewBase.cs'
 Assert-NotContains $previewBase 'm_toolStripPanel\.BackColor\s*=\s*SystemColors\.Control' `
