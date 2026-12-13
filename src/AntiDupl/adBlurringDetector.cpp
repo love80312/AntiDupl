@@ -24,11 +24,18 @@
 #include "adPerformance.h"
 #include "adBlurringDetector.h"
 #include "adBlurHistogramMetrics.h"
+#include "adBlockinessMetrics.h"
+#include "AntiDupl.h"
+#include "adEngine.h"
+#include "adImage.h"
+#include "adOptions.h"
 
 #include <algorithm>
 #include <cmath>
 #include <cstdint>
 #include <limits>
+#include <memory>
+#include <vector>
 
 namespace ad
 {
@@ -46,6 +53,32 @@ namespace ad
 
     TBlurringDetector::~TBlurringDetector()
     {
+    }
+
+    double TBlurringDetector::DetectSingle(const TView & candidate) const
+    {
+        if (candidate.data == NULL || candidate.width < AD_BLURRING_DETECTOR_SIZE_MIN ||
+            candidate.height < AD_BLURRING_DETECTOR_SIZE_MIN)
+            return 0.0;
+
+        TLevels levels;
+        InitLevels(candidate, levels);
+        if (levels.size() < 2)
+            return 0.0;
+
+        EstimateAbsSecondDerivativeHistograms(levels);
+        const double range = Range(levels);
+        // A low dynamic range does not provide enough edge evidence to infer
+        // blur. Returning the coarsest pyramid scale here used to turn flat or
+        // low-contrast images into the strongest possible blur warning.
+        if (!detail::HasSufficientBlurEvidence(range, AD_BLURRING_DETECTOR_RANGE_MIN))
+            return 0.0;
+
+        const double threshold = Threshold(range);
+        if (!std::isfinite(threshold) || threshold <= 0.0)
+            return 0.0;
+
+        return Radius(levels, range, threshold);
     }
 
     double TBlurringDetector::Detect(const TView & view) const
@@ -108,6 +141,58 @@ namespace ad
         }
 
         return wholeImageRadius;
+    }
+
+    double TBlurringDetector::DetectSpatialCandidate(
+        const TView & view, double * pStrongestTile, double * pMedianTile) const
+    {
+        AD_FUNCTION_PERFORMANCE_TEST
+
+        if (pStrongestTile != NULL)
+            *pStrongestTile = 0.0;
+        if (pMedianTile != NULL)
+            *pMedianTile = 0.0;
+
+        // Nine non-overlapping regions cover the full frame. Each region must
+        // still be large enough to build a useful multi-scale histogram.
+        // This is a calibration-only path: nine serial detector evaluations can
+        // cost materially more CPU than the production whole+centre estimate.
+        if (view.data == NULL || view.width < AD_BLURRING_DETECTOR_SIZE_MIN * 3 ||
+            view.height < AD_BLURRING_DETECTOR_SIZE_MIN * 3)
+            return 0.0;
+
+        double scores[9] = {};
+        size_t count = 0;
+        for (size_t row = 0; row < 3; ++row)
+        {
+            const size_t y0 = row * view.height / 3;
+            const size_t y1 = (row + 1) * view.height / 3;
+            for (size_t column = 0; column < 3; ++column)
+            {
+                const size_t x0 = column * view.width / 3;
+                const size_t x1 = (column + 1) * view.width / 3;
+                const TView region = view.Region(
+                    static_cast<ptrdiff_t>(x0), static_cast<ptrdiff_t>(y0),
+                    static_cast<ptrdiff_t>(x1), static_cast<ptrdiff_t>(y1));
+                scores[count++] = DetectSingle(region);
+            }
+        }
+
+        std::sort(scores, scores + count);
+        const double medianRadius = scores[count / 2];
+        const double strongestLocalRadius = scores[count - 1];
+        if (pStrongestTile != NULL)
+            *pStrongestTile = strongestLocalRadius;
+        if (pMedianTile != NULL)
+            *pMedianTile = medianRadius;
+
+        // A single unusual tile must be clearly more blurred than the typical
+        // tile. This rejects broad soft backgrounds more conservatively than
+        // simply taking the maximum regional score.
+        if (strongestLocalRadius > medianRadius + 1.0 &&
+            strongestLocalRadius > medianRadius * 1.5)
+            return strongestLocalRadius;
+        return 0.0;
     }
 
     void TBlurringDetector::InitLevels(const TView & view, TLevels & levels) const
@@ -270,4 +355,132 @@ namespace ad
             return 0.0;
         return std::max(0.0, std::min(static_cast<double>(levels.back().scale), radius));
     }
+}
+
+
+// Test-only diagnostic export. It decodes the original image and measures
+// experimental spatial blur / adjacent-phase blockiness candidates. It does
+// not participate in TDataCollector or normal duplicate-search decisions.
+extern "C" __declspec(dllexport) adError __cdecl adLoadImageQualityDiagnosticsW(
+    adEngineHandle handle,
+    const adCharW * fileName,
+    double * pSpatialBlur,
+    double * pSpatialBlurStrongestTile,
+    double * pSpatialBlurMedianTile,
+    double * pPhase4HorizontalBoundary,
+    double * pPhase4VerticalBoundary,
+    double * pPhase8HorizontalBoundary,
+    double * pPhase8VerticalBoundary,
+    double * pPhase16HorizontalBoundary,
+    double * pPhase16VerticalBoundary)
+{
+    if (handle == NULL || fileName == NULL || pSpatialBlur == NULL ||
+        pSpatialBlurStrongestTile == NULL || pSpatialBlurMedianTile == NULL ||
+        pPhase4HorizontalBoundary == NULL || pPhase4VerticalBoundary == NULL ||
+        pPhase8HorizontalBoundary == NULL || pPhase8VerticalBoundary == NULL ||
+        pPhase16HorizontalBoundary == NULL || pPhase16VerticalBoundary == NULL)
+        return AD_ERROR_INVALID_POINTER;
+
+    *pSpatialBlur = 0.0;
+    *pSpatialBlurStrongestTile = 0.0;
+    *pSpatialBlurMedianTile = 0.0;
+    *pPhase4HorizontalBoundary = 0.0;
+    *pPhase4VerticalBoundary = 0.0;
+    *pPhase8HorizontalBoundary = 0.0;
+    *pPhase8VerticalBoundary = 0.0;
+    *pPhase16HorizontalBoundary = 0.0;
+    *pPhase16VerticalBoundary = 0.0;
+
+    ad::TEngine * engine = static_cast<ad::TEngine*>(handle);
+    std::unique_ptr<ad::TImage> image(ad::TImage::Load(fileName, engine->Options()));
+    if (!image || image->View() == NULL)
+        return AD_ERROR_CANT_LOAD_IMAGE;
+
+    const ad::TView * source = image->View();
+    const size_t maximumDimension = 32768u;
+    const size_t maximumPixels = 64u * 1024u * 1024u;
+    const size_t maximumSourceBytes = 256u * 1024u * 1024u;
+    if (source->data == NULL || source->width == 0 || source->height == 0 ||
+        source->stride == 0 || source->width > maximumDimension || source->height > maximumDimension ||
+        source->width > maximumPixels / source->height)
+        return AD_ERROR_INVALID_BITMAP;
+
+    const size_t sourceStride = static_cast<size_t>(source->stride);
+    if (source->height > maximumSourceBytes / sourceStride)
+        return AD_ERROR_INVALID_BITMAP;
+
+    ad::TView gray(source->width, source->height, ad::TView::Gray8, NULL);
+    if (gray.data == NULL || gray.stride == 0)
+        return AD_ERROR_UNKNOWN;
+
+    if (source->format == ad::TView::Format::Rgb24)
+        Simd::RgbToGray(*source, gray);
+    else if (source->format == ad::TView::Format::Rgba32)
+        Simd::RgbaToGray(*source, gray);
+    else
+        Simd::BgraToGray(*source, gray);
+
+    // Match the production collector's transparent-pixel treatment. Hidden
+    // RGB under alpha=0 must not become artificial edge or texture evidence.
+    const bool hasAlphaChannel = source->format == ad::TView::Format::Bgra32 ||
+        source->format == ad::TView::Format::Rgba32;
+    bool hasTransparency = false;
+    if (hasAlphaChannel)
+    {
+        for (size_t y = 0; y < source->height && !hasTransparency; ++y)
+        {
+            const ad::TUInt8 * row = source->data + y * source->stride;
+            for (size_t x = 0; x < source->width; ++x)
+            {
+                if (row[x * 4 + 3] < 255u)
+                {
+                    hasTransparency = true;
+                    break;
+                }
+            }
+        }
+    }
+    if (hasTransparency)
+    {
+        for (size_t y = 0; y < source->height; ++y)
+        {
+            const ad::TUInt8 * src = source->data + y * source->stride;
+            ad::TUInt8 * dst = gray.data + y * gray.stride;
+            for (size_t x = 0; x < source->width; ++x)
+            {
+                const unsigned int alpha = src[x * 4 + 3];
+                dst[x] = static_cast<ad::TUInt8>((static_cast<unsigned int>(dst[x]) * alpha +
+                    255u * (255u - alpha) + 127u) / 255u);
+            }
+        }
+    }
+
+    ad::TBlurringDetector blurDetector;
+    *pSpatialBlur = blurDetector.DetectSpatialCandidate(
+        gray, pSpatialBlurStrongestTile, pSpatialBlurMedianTile);
+
+    if (gray.width < 33 || gray.height < 33)
+        return AD_OK;
+
+    std::vector<unsigned int> rowSums(gray.height);
+    std::vector<unsigned int> columnSums(gray.width);
+    Simd::GetAbsDyRowSums(gray, rowSums.data());
+    Simd::GetAbsDxColSums(gray, columnSums.data());
+
+    // GetAbsDyRowSums measures horizontal boundary energy; GetAbsDxColSums
+    // measures vertical boundary energy. Export both so one-axis controls are
+    // visible; the caller can derive the conservative min used for comparison.
+    *pPhase4HorizontalBoundary =
+        ad::detail::ComputeAdjacentPhaseBlockinessScore(rowSums, 4);
+    *pPhase4VerticalBoundary =
+        ad::detail::ComputeAdjacentPhaseBlockinessScore(columnSums, 4);
+    *pPhase8HorizontalBoundary =
+        ad::detail::ComputeAdjacentPhaseBlockinessScore(rowSums, 8);
+    *pPhase8VerticalBoundary =
+        ad::detail::ComputeAdjacentPhaseBlockinessScore(columnSums, 8);
+    *pPhase16HorizontalBoundary =
+        ad::detail::ComputeAdjacentPhaseBlockinessScore(rowSums, 16);
+    *pPhase16VerticalBoundary =
+        ad::detail::ComputeAdjacentPhaseBlockinessScore(columnSums, 16);
+    return AD_OK;
 }

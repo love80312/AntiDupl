@@ -1,4 +1,4 @@
-param(
+﻿param(
     [string]$RepositoryRoot = (Split-Path -Parent $PSScriptRoot),
     [string]$PythonExecutable = "python"
 )
@@ -182,6 +182,63 @@ foreach ($requiredText in @(
         throw "Local-blur guard contract is missing: $requiredText"
     }
 }
+
+# Fourth-stage spatial scanning and multi-period blockiness are diagnostic-only.
+# The production collector must not call either experimental helper.
+$dataCollectorSource = Get-Content -LiteralPath (Join-Path $RepositoryRoot 'src\AntiDupl\adDataCollector.cpp') -Raw
+$phaseMetricsPath = Join-Path $RepositoryRoot 'src\AntiDupl\adBlockinessMetrics.h'
+$phaseMetricsSource = Get-Content -LiteralPath $phaseMetricsPath -Raw
+foreach ($requiredText in @(
+    'double TBlurringDetector::DetectSpatialCandidate(',
+    'view.width < AD_BLURRING_DETECTOR_SIZE_MIN * 3',
+    'view.height < AD_BLURRING_DETECTOR_SIZE_MIN * 3',
+    'double medianRadius = scores[count / 2]',
+    'double strongestLocalRadius = scores[count - 1]',
+    'double TBlurringDetector::DetectSingle(const TView & candidate) const'
+)) {
+    if (-not $blurDetectorSource.Contains($requiredText)) {
+        throw "Experimental spatial-blur candidate contract is missing: $requiredText"
+    }
+}
+$productionDetectStart = $blurDetectorSource.IndexOf('double TBlurringDetector::Detect(const TView & view) const')
+$experimentalDetectStart = $blurDetectorSource.IndexOf('double TBlurringDetector::DetectSpatialCandidate(')
+if ($productionDetectStart -lt 0 -or $experimentalDetectStart -le $productionDetectStart) {
+    throw 'Could not isolate the production and experimental blur detector methods.'
+}
+$productionDetectSource = $blurDetectorSource.Substring($productionDetectStart, $experimentalDetectStart - $productionDetectStart)
+if ($productionDetectSource.Contains('DetectSpatialCandidate(')) {
+    throw 'The normal blur detector must not invoke the experimental spatial scan.'
+}
+if ($dataCollectorSource.Contains('DetectSpatialCandidate(')) {
+    throw 'Experimental spatial-blur scan must not be called by the production collector.'
+}
+if ($dataCollectorSource.Contains('ComputeAdjacentPhaseBlockinessScore(')) {
+    throw 'Experimental adjacent-phase blockiness must not be called by the production collector.'
+}
+if (-not $phaseMetricsSource.Contains('ComputeAdjacentPhaseBlockinessScore(')) {
+    throw 'Experimental adjacent-phase blockiness helper is missing.'
+}
+$diagnosticsHarnessPath = Join-Path $RepositoryRoot 'tests\native_image_quality_diagnostics.cpp'
+if (-not (Test-Path -LiteralPath $diagnosticsHarnessPath -PathType Leaf)) {
+    throw 'Experimental native image-quality diagnostics harness is missing.'
+}
+$diagnosticsHarnessSource = Get-Content -LiteralPath $diagnosticsHarnessPath -Raw
+if (-not $blurDetectorSource.Contains('adLoadImageQualityDiagnosticsW') -or
+    -not $diagnosticsHarnessSource.Contains('adLoadImageQualityDiagnosticsW') -or
+    -not $diagnosticsHarnessSource.Contains('phase16_horizontal_boundary_score') -or
+    -not $diagnosticsHarnessSource.Contains('VerifyAdjacentPhaseMetricArithmetic')) {
+    throw 'Experimental native diagnostics export and harness are not connected.'
+}
+$workflowPath = Join-Path $RepositoryRoot '.github\workflows\A_ImageQualityTest.yml'
+if (-not (Test-Path -LiteralPath $workflowPath -PathType Leaf)) {
+    throw 'Image-quality workflow was not found.'
+}
+$workflowSource = Get-Content -LiteralPath $workflowPath -Raw
+if (-not $workflowSource.Contains('native_image_quality_diagnostics.cpp') -or
+    -not $workflowSource.Contains('experimental-image-quality-diagnostics.csv')) {
+    throw 'Image-quality workflow does not compile and archive the experimental diagnostics report.'
+}
+Write-Host 'PASS spatial blur and multi-period blockiness remain diagnostic-only and isolated from normal search.'
 
 Write-Host "PASS generated fixture count: $($rows.Count)"
 Write-Host 'PASS local-blur positions cover all eight off-centre regions across both real sources'
