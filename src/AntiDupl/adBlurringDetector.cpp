@@ -52,28 +52,62 @@ namespace ad
     {
         AD_FUNCTION_PERFORMANCE_TEST
 
-        if (view.data == NULL || view.width < AD_BLURRING_DETECTOR_SIZE_MIN ||
-            view.height < AD_BLURRING_DETECTOR_SIZE_MIN)
-            return 0.0;
+        // Keep the established full-image estimate as the primary signal.
+        // A centre-region pass is only used as a conservative supplement:
+        // this catches a sharply localised blurred patch without treating the
+        // intentionally soft background around a sharp central subject as a
+        // whole-image blur. The source view is referenced, not copied.
+        const auto detectSingle = [this](const TView & candidate) -> double
+        {
+            if (candidate.data == NULL || candidate.width < AD_BLURRING_DETECTOR_SIZE_MIN ||
+                candidate.height < AD_BLURRING_DETECTOR_SIZE_MIN)
+                return 0.0;
 
-        TLevels levels;
-        InitLevels(view, levels);
-        if (levels.size() < 2)
-            return 0.0;
+            TLevels levels;
+            InitLevels(candidate, levels);
+            if (levels.size() < 2)
+                return 0.0;
 
-        EstimateAbsSecondDerivativeHistograms(levels);
-        const double range = Range(levels);
-        // A low dynamic range does not provide enough edge evidence to infer
-        // blur. Returning the coarsest pyramid scale here used to turn flat or
-        // low-contrast images into the strongest possible blur warning.
-        if (!detail::HasSufficientBlurEvidence(range, AD_BLURRING_DETECTOR_RANGE_MIN))
-            return 0.0;
+            EstimateAbsSecondDerivativeHistograms(levels);
+            const double range = Range(levels);
+            // A low dynamic range does not provide enough edge evidence to infer
+            // blur. Returning the coarsest pyramid scale here used to turn flat or
+            // low-contrast images into the strongest possible blur warning.
+            if (!detail::HasSufficientBlurEvidence(range, AD_BLURRING_DETECTOR_RANGE_MIN))
+                return 0.0;
 
-        const double threshold = Threshold(range);
-        if (!std::isfinite(threshold) || threshold <= 0.0)
-            return 0.0;
+            const double threshold = Threshold(range);
+            if (!std::isfinite(threshold) || threshold <= 0.0)
+                return 0.0;
 
-        return Radius(levels, range, threshold);
+            return Radius(levels, range, threshold);
+        };
+
+        const double wholeImageRadius = detectSingle(view);
+
+        // A central 50% window is large enough to retain texture statistics and
+        // avoids the image border, where intentional depth-of-field blur is
+        // commonly found. It is evaluated only when it remains at least 64x64.
+        if (view.data != NULL && view.width >= AD_BLURRING_DETECTOR_SIZE_MIN * 2 &&
+            view.height >= AD_BLURRING_DETECTOR_SIZE_MIN * 2)
+        {
+            const TView center = view.Region(
+                static_cast<ptrdiff_t>(view.width / 4),
+                static_cast<ptrdiff_t>(view.height / 4),
+                static_cast<ptrdiff_t>((view.width * 3 + 3) / 4),
+                static_cast<ptrdiff_t>((view.height * 3 + 3) / 4));
+
+            const double centerRadius = detectSingle(center);
+
+            // A local result must be materially stronger than the whole-image
+            // estimate. This prevents small content-dependent score changes
+            // from replacing the established global result.
+            if (centerRadius > wholeImageRadius + 1.0 &&
+                centerRadius > wholeImageRadius * 1.5)
+                return centerRadius;
+        }
+
+        return wholeImageRadius;
     }
 
     void TBlurringDetector::InitLevels(const TView & view, TLevels & levels) const

@@ -6,15 +6,24 @@ param(
 $ErrorActionPreference = 'Stop'
 $datasetRoot = Join-Path $RepositoryRoot 'AntiDupl_Image_Quality_Test_Dataset'
 $generator = Join-Path $RepositoryRoot 'tests\image_quality_dataset\generate_image_quality_dataset.py'
+$augmenter = Join-Path $RepositoryRoot 'tests\image_quality_dataset\augment_image_quality_dataset.py'
 
-if (-not (Test-Path -LiteralPath $generator -PathType Leaf)) {
-    throw "Image-quality dataset generator was not found: $generator"
+foreach ($scriptPath in @($generator, $augmenter)) {
+    if (-not (Test-Path -LiteralPath $scriptPath -PathType Leaf)) {
+        throw "Image-quality dataset script was not found: $scriptPath"
+    }
 }
 
-Write-Host "Generating deterministic image-quality fixtures with: $PythonExecutable"
+Write-Host "Generating deterministic base image-quality fixtures with: $PythonExecutable"
 & $PythonExecutable $generator --output $datasetRoot --clean
 if ($LASTEXITCODE -ne 0) {
-    throw "Image-quality dataset generation failed with exit code $LASTEXITCODE."
+    throw "Base image-quality dataset generation failed with exit code $LASTEXITCODE."
+}
+
+Write-Host 'Adding repeatable variants from repository real-image fixtures'
+& $PythonExecutable $augmenter --repository-root $RepositoryRoot --dataset-root $datasetRoot
+if ($LASTEXITCODE -ne 0) {
+    throw "Real-image quality dataset augmentation failed with exit code $LASTEXITCODE."
 }
 
 $manifestPath = Join-Path $datasetRoot 'manifest.csv'
@@ -27,8 +36,8 @@ foreach ($requiredPath in @($manifestPath, $checksumPath, $fixturesRoot)) {
 }
 
 $rows = @(Import-Csv -LiteralPath $manifestPath)
-if ($rows.Count -lt 40) {
-    throw "Expected at least 40 generated image-quality fixtures; got $($rows.Count)."
+if ($rows.Count -lt 90) {
+    throw "Expected at least 90 multi-source image-quality fixtures; got $($rows.Count)."
 }
 
 $duplicateIds = @($rows | Group-Object case_id | Where-Object Count -ne 1)
@@ -60,6 +69,9 @@ foreach ($row in $rows) {
     if ($row.container_truth -notin @('valid', 'invalid', 'observe')) {
         throw "Invalid container truth label in $($row.case_id): $($row.container_truth)"
     }
+    if ([string]::IsNullOrWhiteSpace($row.content_damage_truth)) {
+        throw "Empty content-damage label in $($row.case_id)."
+    }
 }
 
 foreach ($column in @('blur_truth', 'blockiness_truth')) {
@@ -68,12 +80,27 @@ foreach ($column in @('blur_truth', 'blockiness_truth')) {
         throw "The dataset must contain both positive and negative labels for $column."
     }
 }
+
 foreach ($format in @('jpeg', 'png', 'webp')) {
     $formatRows = @($rows | Where-Object { $_.format -eq $format })
     $validFormatRows = @($formatRows | Where-Object { $_.container_truth -eq 'valid' })
     $invalidFormatRows = @($formatRows | Where-Object { $_.container_truth -eq 'invalid' })
     if ($formatRows.Count -eq 0 -or $validFormatRows.Count -eq 0 -or $invalidFormatRows.Count -eq 0) {
         throw "The dataset must contain valid and invalid container fixtures for $format."
+    }
+}
+
+$realSources = @($rows | Where-Object { $_.source -like 'AntiDupl_Rotation_Test_Dataset/real_image_fixtures/*' } |
+    Select-Object -ExpandProperty source -Unique)
+if ($realSources.Count -lt 2) {
+    throw "Expected variants from both repository real-image sources; found $($realSources.Count)."
+}
+foreach ($prefix in @('real186', 'realjpg')) {
+    foreach ($requiredSuffix in @('blur_gaussian_r3', 'blur_local_center_r5', 'negative_depth_of_field', 'codec_jpg_q10', 'codec_webp_q10', 'block_boundary8_strong', 'content_dead_pixel_clusters', 'content_horizontal_stripes', 'content_missing_patch', 'content_mosaic_patch', 'content_repeated_tile')) {
+        $caseId = "${prefix}_${requiredSuffix}"
+        if (@($rows | Where-Object { $_.case_id -eq $caseId }).Count -ne 1) {
+            throw "Required real-source variant is missing or duplicated: $caseId"
+        }
     }
 }
 
@@ -108,9 +135,34 @@ if (-not $checksummedPaths.ContainsKey('source_reference.png')) {
     throw 'SHA256SUMS.txt does not include source_reference.png.'
 }
 
+$contentDamageCount = @($rows | Where-Object { $_.content_damage_truth -eq 'positive' }).Count
+if ($contentDamageCount -lt 10) {
+    throw "Expected at least 10 labelled content-damage fixtures across real sources; got $contentDamageCount."
+}
+
+# Guard the local-blur supplement: keep the established whole-image score as
+# the primary result and require a materially stronger central-region score
+# before it can replace that result. Thresholds remain unchanged in options.
+$blurDetectorPath = Join-Path $RepositoryRoot 'src\AntiDupl\adBlurringDetector.cpp'
+if (-not (Test-Path -LiteralPath $blurDetectorPath -PathType Leaf)) {
+    throw "Blur detector source was not found: $blurDetectorPath"
+}
+$blurDetectorSource = Get-Content -LiteralPath $blurDetectorPath -Raw
+foreach ($requiredText in @(
+    'const double wholeImageRadius = detectSingle(view);',
+    'const TView center = view.Region(',
+    'centerRadius > wholeImageRadius + 1.0',
+    'centerRadius > wholeImageRadius * 1.5'
+)) {
+    if (-not $blurDetectorSource.Contains($requiredText)) {
+        throw "Local-blur guard contract is missing: $requiredText"
+    }
+}
+
 Write-Host "PASS generated fixture count: $($rows.Count)"
-Write-Host "PASS blur positive/negative controls"
-Write-Host "PASS blockiness positive/negative controls"
-Write-Host "PASS valid/invalid JPEG, PNG and WebP container fixtures"
+Write-Host "PASS multi-source blur positives and negative controls ($($realSources.Count) real sources)"
+Write-Host 'PASS codec stress cases retained as observe unless the fixture has controlled boundary truth'
+Write-Host "PASS content-damage samples labelled for future evaluation: $contentDamageCount (not currently classified by AntiDupl)"
+Write-Host 'PASS valid/invalid JPEG, PNG and WebP container fixtures'
 Write-Host "PASS all $($checksumLines.Count) SHA-256 entries (fixtures, source reference and manifest)"
 Write-Host 'IMAGE QUALITY DATASET CONTRACT PASSED'
