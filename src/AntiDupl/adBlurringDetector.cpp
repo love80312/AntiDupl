@@ -29,6 +29,7 @@
 #include "adEngine.h"
 #include "adImage.h"
 #include "adOptions.h"
+#include "adDataCollector.h"
 
 #include <algorithm>
 #include <cmath>
@@ -392,6 +393,29 @@ extern "C" __declspec(dllexport) adError __cdecl adLoadImageQualityDiagnosticsW(
     *pPhase16VerticalBoundary = 0.0;
 
     ad::TEngine * engine = static_cast<ad::TEngine*>(handle);
+
+    // Acquire the same process-wide decode working-set reservation used by
+    // TDataCollector before TImage::Load reads or decodes the image. Dimensions
+    // are unknown at this API boundary, so use the collector's conservative
+    // unknown-dimensions estimate and keep it reserved through all diagnostics.
+    const size_t decodeReservationBytes =
+        ad::AcquireDiagnosticDecodeMemoryReservation(engine->Status());
+    if (decodeReservationBytes == 0)
+        return AD_ERROR_CANT_LOAD_IMAGE;
+
+    struct TDiagnosticDecodeReservationGuard
+    {
+        size_t bytes;
+        explicit TDiagnosticDecodeReservationGuard(size_t value) : bytes(value) {}
+        ~TDiagnosticDecodeReservationGuard()
+        {
+            ad::ReleaseDiagnosticDecodeMemoryReservation(bytes);
+        }
+        TDiagnosticDecodeReservationGuard(const TDiagnosticDecodeReservationGuard&) = delete;
+        TDiagnosticDecodeReservationGuard& operator=(const TDiagnosticDecodeReservationGuard&) = delete;
+    } decodeReservationGuard(decodeReservationBytes);
+    (void)decodeReservationGuard;
+
     std::unique_ptr<ad::TImage> image(ad::TImage::Load(fileName, engine->Options()));
     if (!image || image->View() == NULL)
         return AD_ERROR_CANT_LOAD_IMAGE;

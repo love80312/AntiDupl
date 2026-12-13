@@ -20,9 +20,13 @@
 - 現行全圖加中央區域模糊分數的正式結果。
 - 現行 8×8 區塊效應分數與水平／垂直取低值規則。
 - 重複圖片相似度、旋轉／鏡像判斷、候選分組及差異區域演算法。
-- JPEG／PNG／WebP 容器驗證、解碼記憶體限制、解碼併行限制及快取版本。
+- 正式搜尋既有的 JPEG／PNG／WebP 容器驗證規則、解碼記憶體額度算法、解碼併行限制及快取版本；本次只讓診斷 API 共用既有預留器，不調整正式搜尋政策。
 
 `DetectSpatialCandidate` 與 `ComputeAdjacentPhaseBlockinessScore` 不應出現在一般搜尋資料收集器的呼叫路徑。第四階段新增的 `adLoadImageQualityDiagnosticsW` 是供測試程式動態呼叫的診斷匯出，不會由 WinForms 一般搜尋流程呼叫。
+
+本次安全修正讓診斷匯出在呼叫 `TImage::Load(fileName, ...)` 前，先取得正式收集器共用的 `ReserveDecodeBytes` 全域預留額度。因為這個 API 在解碼前沒有 `TImageData` 尺寸資訊，會沿用 `EstimateDecodeBytes(NULL)` 的保守未知尺寸額度（384 MiB）；額度由 RAII guard 持有至解碼、灰階轉換及診斷量測結束，所有正常返回路徑都會釋放。原本解碼後的 32768 邊長、64 MP 及 256 MiB source stride 上限仍保留。
+
+這項修正使診斷解碼不再繞過正式搜尋的全域解碼工作集預留計數器，但它不是解碼器格式標頭的預解析器：尺寸上限仍是在解碼後確認，因此不能宣稱能在所有解碼器內部配置發生前拒絕每一種惡意尺寸標頭。它的作用是讓診斷呼叫納入既有的併行工作集預算，並保留解碼後的尺寸檢查。
 
 ## 候選計算方式與限制
 
@@ -82,12 +86,15 @@
 
 ZIP 以專案根目錄為基準，保留原始相對路徑：
 
-- `src/AntiDupl/adBlurringDetector.cpp`（完整替換）
+- `src/AntiDupl/adBlurringDetector.cpp`（完整替換；診斷 API 解碼前先預留共用額度）
+- `src/AntiDupl/adDataCollector.cpp`（完整替換；提供正式解碼預留器的診斷介面）
+- `src/AntiDupl/adDataCollector.h`（完整替換；宣告診斷預留／釋放介面）
 - `src/AntiDupl/adBlurringDetector.h`（完整替換）
 - `src/AntiDupl/adBlockinessMetrics.h`（完整替換）
-- `.github/workflows/A_ImageQualityTest.yml`（完整替換）
+- `.github/workflows/A_ImageQualityTest.yml`（完整替換；新增來源契約測試步驟）
+- `tests/image_quality_diagnostics_memory_contract.ps1`（新增；驗證解碼前預留順序與 RAII 釋放）
 - `tests/image_quality_dataset_contract.ps1`（完整替換）
 - `tests/native_image_quality_diagnostics.cpp`（新增）
 - `docs/AntiDupl_Image_Quality_Test_第四階段.md`（新增）
 
-本工作環境未執行 Windows/MSVC 編譯、原生 DLL 執行或 GitHub Actions。這些驗證需由覆蓋後的 `a_float` Actions 完成；在結果返回前，不宣稱候選方法已提升準確率。
+本次修正沒有變更正式模糊／區塊效應分數、門檻、圖片相似度或旋轉判斷。此工作環境未執行 Windows/MSVC 編譯、原生 DLL 執行或 GitHub Actions；覆蓋後需由 `a_float` Actions 驗證編譯、來源契約及現有原生迴歸。完成前不宣稱編譯或 Actions 已通過。

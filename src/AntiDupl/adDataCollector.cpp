@@ -165,6 +165,22 @@ namespace ad
 
     }
 
+    // The diagnostic image loader shares the production collector's global
+    // decode working-set reservation. A null image record intentionally uses
+    // the same conservative estimate as files whose dimensions are unknown
+    // before decoding. The caller releases the returned byte reservation after
+    // all diagnostic image and grayscale buffers have been destroyed.
+    size_t AcquireDiagnosticDecodeMemoryReservation(TStatus * status)
+    {
+        const size_t bytes = EstimateDecodeBytes(NULL);
+        return bytes != 0 && ReserveDecodeBytes(bytes, status) ? bytes : 0;
+    }
+
+    void ReleaseDiagnosticDecodeMemoryReservation(size_t bytes)
+    {
+        ReleaseDecodeBytes(bytes);
+    }
+
     static double GetBlockinessSums(const std::vector<unsigned int> & sums)
     {
         return detail::ComputeBlockinessPhaseScore(sums, BLOCKINESS_SIZE);
