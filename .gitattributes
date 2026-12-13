@@ -1,0 +1,2 @@
+# Keep the machine-readable manifest consistent in Git checkouts.
+AntiDupl_Rotation_Test_Dataset/manifest.csv text eol=lf
