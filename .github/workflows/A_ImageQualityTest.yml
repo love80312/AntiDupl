@@ -53,7 +53,7 @@ jobs:
           retention-days: 14
 
   native-measurement:
-    name: Measure production blur and blockiness scores
+    name: Measure production and experimental image-quality metrics
     needs: generate-dataset
     runs-on: windows-2025
     timeout-minutes: 120
@@ -229,6 +229,37 @@ jobs:
           }
           if (-not (Test-Path -LiteralPath $reportFile -PathType Leaf)) {
             throw "Native image-quality measurement CSV was not created: $reportFile"
+          }
+
+      - name: Compile and measure experimental spatial and multi-period candidates
+        shell: pwsh
+        env:
+          ANTIDUPL_VCVARS: ${{ steps.compiler.outputs.vcvars }}
+          ANTIDUPL_DLL_DIR: ${{ steps.package.outputs.directory }}
+          QUALITY_DATASET_DIR: ${{ steps.dataset.outputs.directory }}
+        run: |
+          $logDirectory = Join-Path $env:RUNNER_TEMP 'antidupl-image-quality-logs'
+          $logFile = Join-Path $logDirectory 'experimental-image-quality-diagnostics.log'
+          $commandFile = Join-Path $env:RUNNER_TEMP 'run-antidupl-image-quality-diagnostics.cmd'
+          $reportFile = Join-Path $logDirectory 'experimental-image-quality-diagnostics.csv'
+          $commandLines = @(
+            '@echo off',
+            'call "%ANTIDUPL_VCVARS%" >nul',
+            'if errorlevel 1 exit /b 1',
+            'cl.exe /nologo /std:c++17 /EHsc /O2 /W4 /WX /DUNICODE /D_UNICODE /I "%GITHUB_WORKSPACE%\src\AntiDupl" "%GITHUB_WORKSPACE%\tests\native_image_quality_diagnostics.cpp" /link /OUT:"%RUNNER_TEMP%\AntiDuplImageQualityDiagnostics.exe"',
+            'if errorlevel 1 exit /b %errorlevel%',
+            '"%RUNNER_TEMP%\AntiDuplImageQualityDiagnostics.exe" "%ANTIDUPL_DLL_DIR%" "%QUALITY_DATASET_DIR%" "%RUNNER_TEMP%\antidupl-image-quality-diagnostics-user" "%RUNNER_TEMP%\antidupl-image-quality-logs\experimental-image-quality-diagnostics.csv"',
+            'exit /b %errorlevel%'
+          )
+          Set-Content -LiteralPath $commandFile -Value $commandLines -Encoding ascii
+          $testOutput = @(& cmd.exe /d /c $commandFile 2>&1)
+          $testExitCode = $LASTEXITCODE
+          $testOutput | Tee-Object -FilePath $logFile
+          if ($testExitCode -ne 0) {
+            throw "Experimental native diagnostics failed with exit code $testExitCode. See $logFile"
+          }
+          if (-not (Test-Path -LiteralPath $reportFile -PathType Leaf)) {
+            throw "Experimental diagnostics CSV was not created: $reportFile"
           }
 
       - name: Upload image-quality measurement report
