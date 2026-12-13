@@ -1,0 +1,59 @@
+﻿測試資料夾,檔名,變化類型,比較基準,預期順時針角度_度,測試預期/注意事項,寬度,高度
+01_same_orientation_no_rotation,00_reference.png,基準圖,基準圖,0,所有測試皆與本資料夾的基準圖比較,1024,1536
+01_same_orientation_no_rotation,01_exact_copy.png,完全相同的像素副本,基準圖,0,應維持 0 度；不得誤報旋轉,1024,1536
+01_same_orientation_no_rotation,02_webp_quality95.webp,轉存 WebP（高品質）,基準圖,0,方向不變；應判定為 0 度,1024,1536
+01_same_orientation_no_rotation,03_jpeg_quality95.jpg,JPEG 品質 95,基準圖,0,方向不變；應判定為 0 度,1024,1536
+01_same_orientation_no_rotation,04_jpeg_quality80.jpg,JPEG 品質 80,基準圖,0,方向不變；應判定為 0 度,1024,1536
+01_same_orientation_no_rotation,05_jpeg_quality55.jpg,JPEG 品質 55,基準圖,0,方向不變；應判定為 0 度,1024,1536
+01_same_orientation_no_rotation,06_resize_75pct.png,縮小至 75%,基準圖,0,方向不變；應判定為 0 度,768,1152
+01_same_orientation_no_rotation,07_resize_150pct.png,放大至 150%,基準圖,0,方向不變；應判定為 0 度,1536,2304
+01_same_orientation_no_rotation,08_brightness_110.png,亮度增加 10%,基準圖,0,方向不變；應判定為 0 度,1024,1536
+01_same_orientation_no_rotation,09_contrast_110.png,對比增加 10%,基準圖,0,方向不變；應判定為 0 度,1024,1536
+01_same_orientation_no_rotation,10_saturation_70.png,飽和度降低 30%,基準圖,0,方向不變；應判定為 0 度,1024,1536
+01_same_orientation_no_rotation,11_gaussian_blur_r1.png,高斯模糊半徑 1,基準圖,0,方向不變；應判定為 0 度,1024,1536
+01_same_orientation_no_rotation,12_sharpen.png,銳化處理,基準圖,0,方向不變；應判定為 0 度,1024,1536
+01_same_orientation_no_rotation,13_pixel_noise_sigma_approx3.png,加入低幅度固定亂數雜訊（每色階 ±5）,基準圖,0,方向不變；應判定為 0 度,1024,1536
+02_exact_quarter_turns,00_reference.png,基準圖,基準圖,0,所有測試皆與本資料夾的基準圖比較,1024,1536
+02_exact_quarter_turns,01_rotate_090_cw.png,順時針旋轉 90 度（無插值）,基準圖,90,應辨識為順時針 90 度,1536,1024
+02_exact_quarter_turns,02_rotate_180.png,旋轉 180 度（無插值）,基準圖,180,應辨識為 180 度,1024,1536
+02_exact_quarter_turns,03_rotate_270_ccw.png,逆時針旋轉 90 度（無插值）,基準圖,270,等同順時針 270 度；應辨識為 270 度,1536,1024
+03_arbitrary_angle_rotations,00_reference.png,基準圖,基準圖,0,所有測試皆與本資料夾的基準圖比較,1024,1536
+03_arbitrary_angle_rotations,01_rotate_001_cw.png,順時針旋轉 1 度（雙三次插值、白色補邊）,基準圖,1,方向應維持順時針；角度容差依演算法設定,1052,1554
+03_arbitrary_angle_rotations,01_rotate_001_ccw.png,逆時針旋轉 1 度（雙三次插值、白色補邊）,基準圖,359,方向應維持逆時針；角度容差依演算法設定,1052,1554
+03_arbitrary_angle_rotations,03_rotate_003_cw.png,順時針旋轉 3 度（雙三次插值、白色補邊）,基準圖,3,方向應維持順時針；角度容差依演算法設定,1104,1588
+03_arbitrary_angle_rotations,03_rotate_003_ccw.png,逆時針旋轉 3 度（雙三次插值、白色補邊）,基準圖,357,方向應維持逆時針；角度容差依演算法設定,1104,1588
+03_arbitrary_angle_rotations,05_rotate_005_cw.png,順時針旋轉 5 度（雙三次插值、白色補邊）,基準圖,5,方向應維持順時針；角度容差依演算法設定,1154,1620
+03_arbitrary_angle_rotations,05_rotate_005_ccw.png,逆時針旋轉 5 度（雙三次插值、白色補邊）,基準圖,355,方向應維持逆時針；角度容差依演算法設定,1154,1620
+03_arbitrary_angle_rotations,10_rotate_010_cw.png,順時針旋轉 10 度（雙三次插值、白色補邊）,基準圖,10,方向應維持順時針；角度容差依演算法設定,1276,1692
+03_arbitrary_angle_rotations,10_rotate_010_ccw.png,逆時針旋轉 10 度（雙三次插值、白色補邊）,基準圖,350,方向應維持逆時針；角度容差依演算法設定,1276,1692
+03_arbitrary_angle_rotations,15_rotate_015_cw.png,順時針旋轉 15 度（雙三次插值、白色補邊）,基準圖,15,方向應維持順時針；角度容差依演算法設定,1388,1750
+03_arbitrary_angle_rotations,15_rotate_015_ccw.png,逆時針旋轉 15 度（雙三次插值、白色補邊）,基準圖,345,方向應維持逆時針；角度容差依演算法設定,1388,1750
+03_arbitrary_angle_rotations,30_rotate_030_cw.png,順時針旋轉 30 度（雙三次插值、白色補邊）,基準圖,30,方向應維持順時針；角度容差依演算法設定,1656,1844
+03_arbitrary_angle_rotations,30_rotate_030_ccw.png,逆時針旋轉 30 度（雙三次插值、白色補邊）,基準圖,330,方向應維持逆時針；角度容差依演算法設定,1656,1844
+03_arbitrary_angle_rotations,45_rotate_045_cw.png,順時針旋轉 45 度（雙三次插值、白色補邊）,基準圖,45,方向應維持順時針；角度容差依演算法設定,1812,1812
+03_arbitrary_angle_rotations,45_rotate_045_ccw.png,逆時針旋轉 45 度（雙三次插值、白色補邊）,基準圖,315,方向應維持逆時針；角度容差依演算法設定,1812,1812
+04_mirror_controls,00_reference.png,基準圖,基準圖,0,所有測試皆與本資料夾的基準圖比較,1024,1536
+04_mirror_controls,01_flip_horizontal.png,水平鏡像（左右翻轉）,基準圖,,應辨識為鏡像變化，不應誤標成旋轉,1024,1536
+04_mirror_controls,02_flip_vertical.png,垂直鏡像（上下翻轉）,基準圖,,應辨識為鏡像變化，不應誤標成旋轉,1024,1536
+04_mirror_controls,03_flip_both_axes.png,水平及垂直鏡像,基準圖,,等同 180 度旋轉的像素結果；需依演算法定義記錄,1024,1536
+05_crop_scale_padding,00_reference.png,基準圖,基準圖,0,所有測試皆與本資料夾的基準圖比較,1024,1536
+05_crop_scale_padding,02_crop_02pct_keep_crop_size.png,四邊各裁切約 1%（不放回原尺寸）,基準圖,0,方向不變；角度應為 0 度，尺寸改變,1004,1506
+05_crop_scale_padding,02_crop_02pct_resize_back.png,四邊各裁切約 1% 後縮放回原尺寸,基準圖,0,方向不變；角度應為 0 度,1024,1536
+05_crop_scale_padding,05_crop_05pct_keep_crop_size.png,四邊各裁切約 2.5%（不放回原尺寸）,基準圖,0,方向不變；角度應為 0 度，尺寸改變,972,1460
+05_crop_scale_padding,05_crop_05pct_resize_back.png,四邊各裁切約 2.5% 後縮放回原尺寸,基準圖,0,方向不變；角度應為 0 度,1024,1536
+05_crop_scale_padding,10_crop_10pct_keep_crop_size.png,四邊各裁切約 5%（不放回原尺寸）,基準圖,0,方向不變；角度應為 0 度，尺寸改變,922,1382
+05_crop_scale_padding,10_crop_10pct_resize_back.png,四邊各裁切約 5% 後縮放回原尺寸,基準圖,0,方向不變；角度應為 0 度,1024,1536
+05_crop_scale_padding,07_white_padding_5pct.png,四周增加 5% 白色留白,基準圖,0,方向不變；角度應為 0 度，尺寸改變,1126,1690
+06_rotation_plus_other_changes,00_reference.png,基準圖,基準圖,0,所有測試皆與本資料夾的基準圖比較,1024,1536
+06_rotation_plus_other_changes,01_rotate_090_cw_jpeg_q85.jpg,順時針 90 度後轉存 JPEG 品質 85,基準圖,90,應辨識為順時針 90 度,1536,1024
+06_rotation_plus_other_changes,02_rotate_180_brightness110.png,旋轉 180 度並增加亮度 10%,基準圖,180,應辨識為 180 度,1024,1536
+06_rotation_plus_other_changes,03_rotate_270_ccw_resize75.png,逆時針 90 度後縮小至 75%,基準圖,270,應辨識為順時針 270 度,1152,768
+06_rotation_plus_other_changes,04_rotate_005_cw_blur.png,順時針 5 度並輕微模糊,基準圖,5,方向應維持順時針；角度容差依演算法設定,1154,1620
+07_exif_orientation_metadata,00_reference.png,基準圖,基準圖,0,所有測試皆與本資料夾的基準圖比較,1024,1536
+07_exif_orientation_metadata,01_exif_orientation_1_normal.jpg,原始像素不旋轉；只設定 EXIF Orientation=1（normal）,基準圖,0,需確認解碼器是否正確套用 EXIF 方向；不得把標籤當成像素旋轉混淆,1024,1536
+07_exif_orientation_metadata,03_exif_orientation_3_rotate_180.jpg,原始像素不旋轉；只設定 EXIF Orientation=3（rotate_180）,基準圖,180,需確認解碼器是否正確套用 EXIF 方向；不得把標籤當成像素旋轉混淆,1024,1536
+07_exif_orientation_metadata,06_exif_orientation_6_rotate_090_cw.jpg,原始像素不旋轉；只設定 EXIF Orientation=6（rotate_090_cw）,基準圖,90,需確認解碼器是否正確套用 EXIF 方向；不得把標籤當成像素旋轉混淆,1024,1536
+07_exif_orientation_metadata,08_exif_orientation_8_rotate_270_ccw.jpg,原始像素不旋轉；只設定 EXIF Orientation=8（rotate_270_ccw）,基準圖,270,需確認解碼器是否正確套用 EXIF 方向；不得把標籤當成像素旋轉混淆,1024,1536
+08_content_change_controls,00_reference.png,基準圖,基準圖,0,所有測試皆與本資料夾的基準圖比較,1024,1536
+08_content_change_controls,10_center_region_replaced.png,中央約 10% 寬高區域改為高對比網格,基準圖,0,內容遭局部修改；不應被當成單純旋轉版本,1024,1536
+08_content_change_controls,25_center_region_replaced.png,中央約 25% 寬高區域改為高對比網格,基準圖,0,內容遭局部修改；不應被當成單純旋轉版本,1024,1536
