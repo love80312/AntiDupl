@@ -36,8 +36,8 @@ foreach ($requiredPath in @($manifestPath, $checksumPath, $fixturesRoot)) {
 }
 
 $rows = @(Import-Csv -LiteralPath $manifestPath)
-if ($rows.Count -lt 90) {
-    throw "Expected at least 90 multi-source image-quality fixtures; got $($rows.Count)."
+if ($rows.Count -lt 110) {
+    throw "Expected at least 110 spatially distributed multi-source image-quality fixtures; got $($rows.Count)."
 }
 
 $duplicateIds = @($rows | Group-Object case_id | Where-Object Count -ne 1)
@@ -96,12 +96,35 @@ if ($realSources.Count -lt 2) {
     throw "Expected variants from both repository real-image sources; found $($realSources.Count)."
 }
 foreach ($prefix in @('real186', 'realjpg')) {
-    foreach ($requiredSuffix in @('blur_gaussian_r3', 'blur_local_center_r5', 'negative_depth_of_field', 'codec_jpg_q10', 'codec_webp_q10', 'block_boundary8_strong', 'content_dead_pixel_clusters', 'content_horizontal_stripes', 'content_missing_patch', 'content_mosaic_patch', 'content_repeated_tile')) {
+    $requiredSuffixes = @(
+        'blur_gaussian_r3', 'blur_local_center_r5', 'negative_depth_of_field',
+        'blur_local_tl_r5', 'blur_local_tm_r5', 'blur_local_tr_r5',
+        'blur_local_ml_r5', 'blur_local_mr_r5',
+        'blur_local_bl_r5', 'blur_local_bm_r5', 'blur_local_br_r5',
+        'codec_jpg_q10', 'codec_webp_q10', 'block_boundary8_strong',
+        'block_boundary16_stress', 'block_boundary8_vertical_only',
+        'block_boundary8_horizontal_only',
+        'content_dead_pixel_clusters', 'content_horizontal_stripes',
+        'content_missing_patch', 'content_mosaic_patch', 'content_repeated_tile'
+    )
+    foreach ($requiredSuffix in $requiredSuffixes) {
         $caseId = "${prefix}_${requiredSuffix}"
         if (@($rows | Where-Object { $_.case_id -eq $caseId }).Count -ne 1) {
             throw "Required real-source variant is missing or duplicated: $caseId"
         }
     }
+}
+
+$codecOnlyCases = @($rows | Where-Object {
+    $_.case_id -in @('block_jpeg_q10', 'block_jpeg_q5', 'block_webp_lossy_q10', 'block_webp_lossy_q5')
+})
+if ($codecOnlyCases.Count -ne 4 -or @($codecOnlyCases | Where-Object { $_.blockiness_truth -ne 'observe' }).Count -ne 0) {
+    throw 'Low-quality JPEG/WebP encoding-only samples must remain observe, not blockiness positives.'
+}
+
+$localBlurCases = @($rows | Where-Object { $_.category -eq 'real_source_local_blur' })
+if ($localBlurCases.Count -ne 16 -or @($localBlurCases | Where-Object { $_.blur_truth -ne 'positive' }).Count -ne 0) {
+    throw "Expected 16 labelled off-centre local-blur cases; got $($localBlurCases.Count)."
 }
 
 $checksumLines = @(Get-Content -LiteralPath $checksumPath)
@@ -136,8 +159,9 @@ if (-not $checksummedPaths.ContainsKey('source_reference.png')) {
 }
 
 $contentDamageCount = @($rows | Where-Object { $_.content_damage_truth -eq 'positive' }).Count
-if ($contentDamageCount -lt 10) {
-    throw "Expected at least 10 labelled content-damage fixtures across real sources; got $contentDamageCount."
+$contentDamageNegativeCount = @($rows | Where-Object { $_.content_damage_truth -eq 'negative' }).Count
+if ($contentDamageCount -lt 10 -or $contentDamageNegativeCount -lt 5) {
+    throw "Expected positive and clean-negative content-damage fixtures; positive=$contentDamageCount, negative=$contentDamageNegativeCount."
 }
 
 # Guard the local-blur supplement: keep the established whole-image score as
@@ -160,9 +184,11 @@ foreach ($requiredText in @(
 }
 
 Write-Host "PASS generated fixture count: $($rows.Count)"
+Write-Host 'PASS local-blur positions cover all eight off-centre regions across both real sources'
+Write-Host 'PASS codec-only JPEG/WebP q10/q5 cases remain observe'
 Write-Host "PASS multi-source blur positives and negative controls ($($realSources.Count) real sources)"
 Write-Host 'PASS codec stress cases retained as observe unless the fixture has controlled boundary truth'
-Write-Host "PASS content-damage samples labelled for future evaluation: $contentDamageCount (not currently classified by AntiDupl)"
+Write-Host "PASS content-damage samples: positive=$contentDamageCount, clean negative=$contentDamageNegativeCount (not currently classified by AntiDupl)"
 Write-Host 'PASS valid/invalid JPEG, PNG and WebP container fixtures'
 Write-Host "PASS all $($checksumLines.Count) SHA-256 entries (fixtures, source reference and manifest)"
 Write-Host 'IMAGE QUALITY DATASET CONTRACT PASSED'

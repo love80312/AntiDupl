@@ -75,42 +75,71 @@ def intentional_depth_of_field(image: Image.Image) -> Image.Image:
 
 
 def local_center_blur(image: Image.Image) -> Image.Image:
-    blurred = image.filter(ImageFilter.GaussianBlur(5.0))
+    return local_blur_patch(image, 0.25, 0.25, radius=5.0, patch_fraction=0.50)
+
+
+def local_blur_patch(
+    image: Image.Image,
+    left_fraction: float,
+    top_fraction: float,
+    radius: float = 5.0,
+    patch_fraction: float = 0.44,
+) -> Image.Image:
+    """Blur one bounded region with a feathered edge and deterministic geometry."""
+    if not (0.0 <= left_fraction <= 1.0 - patch_fraction and
+            0.0 <= top_fraction <= 1.0 - patch_fraction):
+        raise ValueError("local blur patch is outside the image")
+    w, h = image.size
+    x0 = round(w * left_fraction)
+    y0 = round(h * top_fraction)
+    x1 = min(w, x0 + max(64, round(w * patch_fraction)))
+    y1 = min(h, y0 + max(64, round(h * patch_fraction)))
+    if x1 <= x0 or y1 <= y0:
+        raise ValueError("local blur patch has an invalid size")
+
+    blurred = image.filter(ImageFilter.GaussianBlur(radius))
     mask = Image.new("L", image.size, 0)
     draw = ImageDraw.Draw(mask)
-    w, h = image.size
-    draw.rounded_rectangle(
-        (w // 4, h // 4, 3 * w // 4, 3 * h // 4),
-        radius=max(8, min(w, h) // 40), fill=255,
-    )
+    corner_radius = max(4, round(min(x1 - x0, y1 - y0) * 0.06))
+    draw.rounded_rectangle((x0, y0, x1, y1), radius=corner_radius, fill=255)
+    feather = max(3.0, min(w, h) * 0.012)
+    mask = mask.filter(ImageFilter.GaussianBlur(feather))
     return Image.composite(blurred, image, mask)
 
 
-def strong_block_boundaries(image: Image.Image, period: int = 8, amplitude: int = 72) -> Image.Image:
-    """Create an intentionally strong, phase-locked 8x8 boundary control."""
+def strong_block_boundaries(
+    image: Image.Image,
+    period: int = 8,
+    amplitude: int = 72,
+    horizontal: bool = True,
+    vertical: bool = True,
+) -> Image.Image:
+    """Create a deterministic periodic-boundary control at the requested pitch."""
     result = image.copy()
     pixels = result.load()
     w, h = result.size
     # Alter a narrow, consistent boundary band. The alternating sign avoids
     # simply turning the fixture into one global brightness gradient.
-    for x in range(period, w, period):
-        delta = amplitude if (x // period) % 2 else -amplitude
-        for y in range(h):
-            r, g, b = pixels[x, y]
-            pixels[x, y] = (
-                max(0, min(255, r + delta)),
-                max(0, min(255, g + delta)),
-                max(0, min(255, b + delta)),
-            )
-    for y in range(period, h, period):
-        delta = -amplitude if (y // period) % 2 else amplitude
-        for x in range(w):
-            r, g, b = pixels[x, y]
-            pixels[x, y] = (
-                max(0, min(255, r + delta)),
-                max(0, min(255, g + delta)),
-                max(0, min(255, b + delta)),
-            )
+    if vertical:
+        for x in range(period, w, period):
+            delta = amplitude if (x // period) % 2 else -amplitude
+            for y in range(h):
+                r, g, b = pixels[x, y]
+                pixels[x, y] = (
+                    max(0, min(255, r + delta)),
+                    max(0, min(255, g + delta)),
+                    max(0, min(255, b + delta)),
+                )
+    if horizontal:
+        for y in range(period, h, period):
+            delta = -amplitude if (y // period) % 2 else amplitude
+            for x in range(w):
+                r, g, b = pixels[x, y]
+                pixels[x, y] = (
+                    max(0, min(255, r + delta)),
+                    max(0, min(255, g + delta)),
+                    max(0, min(255, b + delta)),
+                )
     return result
 
 
@@ -239,6 +268,23 @@ def augment(repository_root: Path, dataset_root: Path) -> int:
         add_case(prefix, "blur_local_center_r5", local_center_blur(source), "PNG",
                  category="real_source_blur", blur="positive", transform="local_gaussian_center", strength="5.0")
 
+        # Spatial coverage: the production detector currently checks the full
+        # image plus a centre window. These eight additional locations reveal
+        # whether local blur sensitivity depends on where the patch appears.
+        # Each patch occupies 44% of both image dimensions and uses a soft edge.
+        local_positions = (
+            ("tl", 0.02, 0.02), ("tm", 0.28, 0.02), ("tr", 0.54, 0.02),
+            ("ml", 0.02, 0.28),                         ("mr", 0.54, 0.28),
+            ("bl", 0.02, 0.54), ("bm", 0.28, 0.54), ("br", 0.54, 0.54),
+        )
+        for position, left, top in local_positions:
+            add_case(
+                prefix, f"blur_local_{position}_r5",
+                local_blur_patch(source, left, top, radius=5.0, patch_fraction=0.44), "PNG",
+                category="real_source_local_blur", blur="positive",
+                transform=f"local_gaussian_{position}", strength="5.0/0.44",
+            )
+
         # Intentional softness / contrast controls are negative for defocus
         # classification, not assumed damaged merely because some regions blur.
         add_case(prefix, "negative_depth_of_field", intentional_depth_of_field(source), "PNG",
@@ -259,6 +305,17 @@ def augment(repository_root: Path, dataset_root: Path) -> int:
         add_case(prefix, "block_boundary8_strong", strong_block_boundaries(source), "PNG",
                  category="real_source_blockiness", block="positive",
                  transform="synthetic_8x8_boundaries", strength="72")
+        add_case(prefix, "block_boundary16_stress", strong_block_boundaries(source, period=16), "PNG",
+                 category="real_source_blockiness_exploration", block="observe",
+                 transform="synthetic_16x16_boundaries", strength="72")
+        add_case(prefix, "block_boundary8_vertical_only",
+                 strong_block_boundaries(source, period=8, horizontal=False, vertical=True), "PNG",
+                 category="real_source_blockiness_direction_control", block="negative",
+                 transform="synthetic_vertical_only_8px", strength="72")
+        add_case(prefix, "block_boundary8_horizontal_only",
+                 strong_block_boundaries(source, period=8, horizontal=True, vertical=False), "PNG",
+                 category="real_source_blockiness_direction_control", block="negative",
+                 transform="synthetic_horizontal_only_8px", strength="72")
 
         for kind in ("dead_pixel_clusters", "horizontal_stripes", "missing_patch", "mosaic_patch", "repeated_tile"):
             add_case(prefix, f"content_{kind}", content_damage(source, kind), "PNG",
@@ -267,6 +324,26 @@ def augment(repository_root: Path, dataset_root: Path) -> int:
 
     if found_sources < 2:
         raise RuntimeError(f"Expected both repository real-image fixtures; found {found_sources}.")
+
+    # Correct the original base-generator inconsistency: codec quality alone is
+    # not visual ground truth for blocking, for JPEG or WebP. Keep these cases
+    # as observations until visual review establishes an actual artifact.
+    codec_only_ids = {
+        "block_jpeg_q10", "block_jpeg_q5",
+        "block_webp_lossy_q10", "block_webp_lossy_q5",
+    }
+    relabelled_codec_cases = 0
+    clean_content_controls = 0
+    for row in rows:
+        if row["case_id"] in codec_only_ids and row["blockiness_truth"] != "observe":
+            row["blockiness_truth"] = "observe"
+            relabelled_codec_cases += 1
+        # These are deterministic, intentionally clean controls rather than
+        # real-world annotations; they are explicit negatives for future
+        # content-damage classifier evaluation.
+        if row["category"] == "negative_controls" and row["content_damage_truth"] != "negative":
+            row["content_damage_truth"] = "negative"
+            clean_content_controls += 1
 
     # Keep deterministic order and the original manifest schema expected by
     # the native C++ test program.
@@ -280,19 +357,21 @@ def augment(repository_root: Path, dataset_root: Path) -> int:
     readme.write_text(
         "AntiDupl 圖片品質測試資料集\n"
         "============================\n\n"
-        f"資料集版本：2\n案例數：{len(rows)}\n"
+        f"資料集版本：3\n案例數：{len(rows)}\n"
         "來源：專案測試母圖 + 兩張既有真實圖片衍生樣本\n\n"
         "用途與標籤\n"
         "------------\n"
-        "- blur_truth：已知合成模糊變換標籤；positive/negative 用於觀察正式模糊分數。\n"
-        "- blockiness_truth：已知合成區塊邊界及嚴重 JPEG 壓縮壓力案例；低品質 WebP/JPEG 衍生案例保留 observe，避免把編碼品質直接等同可見區塊效應。\n"
+        "- blur_truth：全圖模糊及局部模糊的受控變換標籤；局部樣本覆蓋 3x3 空間位置。\n"
+        "- blockiness_truth：只把受控的 8x8 雙方向人工邊界列為正例；單方向邊界列為負例；16x16 與低品質 JPEG/WebP 編碼案例列為 observe。\n"
         "- container_truth：JPEG、PNG、WebP 容器結構完整性標籤。\n"
-        "- content_damage_truth：人工植入的壞點群、條紋、缺失區域、馬賽克與重複區塊標籤。現行 AntiDupl 尚未提供這類視覺內容異常分類器，這些樣本不計入產品辨識準確率。\n"
-        "- observe：保留數值，不納入正負例混淆矩陣。\n\n"
-        "限制\n"
-        "----\n"
-        "這是多母圖合成校準資料，不等同大型真實世界基準集。合成轉換標籤描述的是已施加的操作；區塊效應仍需人工視覺覆核，不能只依 JPEG/ WebP 品質數字當作真值。PNG 本身是無損容器，PNG 區塊樣本代表影像內容中的人為區塊化，不代表 PNG 壓縮產生區塊效應。\n"
-        "現行容器驗證只判斷檔案結構，不會辨識畫面中的壞點、條紋、缺失、馬賽克或重複內容。\n\n"
+        "- content_damage_truth：人工植入內容損壞為 positive；可控且乾淨的格線、像素畫、文字、景深及低對比測試圖為 negative；未人工確認的來源保留 none。\n"
+        "- observe：保留數值，不納入現有偵測器正負例混淆矩陣。\n\n"
+        "重要限制\n"
+        "--------\n"
+        "這是多母圖合成校準資料，不是大型真實世界基準。局部模糊正例只表示指定區域施加了模糊；它不代表現行程式必須在任何位置都能偵測。\n"
+        "JPEG/WebP 品質參數不等於肉眼可見區塊效應，因此 q10/q5 不直接標成正例。PNG 是無損容器，PNG 區塊案例代表內容中人為植入的週期邊界。\n"
+        "單方向邊界是方向負例控制，不代表自然場景中所有單向條紋都正常。\n"
+        "內容損壞案例仍只有資料集標籤；AntiDupl 目前沒有對這些畫面異常輸出預測值的分類器，不可宣稱有內容瑕疵辨識準確率。\n\n"
         "重建\n"
         "----\n"
         "先執行 tests/image_quality_dataset/generate_image_quality_dataset.py，再執行 tests/image_quality_dataset/augment_image_quality_dataset.py。\n"
@@ -300,7 +379,9 @@ def augment(repository_root: Path, dataset_root: Path) -> int:
         encoding="utf-8",
         newline="",
     )
-    print(f"Added {added} real-image-derived cases from {found_sources} source images; total={len(rows)}.")
+    print(f"Added {added} cases from {found_sources} real sources; total={len(rows)}.")
+    print(f"Corrected codec-only blockiness labels to observe: {relabelled_codec_cases}.")
+    print(f"Added explicit clean content-damage controls: {clean_content_controls}.")
     return len(rows)
 
 
