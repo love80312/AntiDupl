@@ -234,13 +234,24 @@ namespace ad
         return sum;
     }
 
-    bool TImageComparer::FindShift(TImageDataPtr pFirst, TImageDataPtr pSecond, int &dx, int &dy)
+    bool TImageComparer::FindShift(TImageDataPtr pFirst, TImageDataPtr pSecond,
+        int &dx, int &dy, int minimumOverlapPercent)
     {
         const size_t side = m_pOptions->advanced.reducedImageSize;
         const int maxShift = int(side) / 2;
-        const int stride = std::max(2, int(side) / 8);
+        const int overlapPercent = std::max(50, std::min(100, minimumOverlapPercent));
+        // The stricter Hybrid window is narrower, so a half-size coarse step
+        // preserves the search cost while allowing small crop offsets to be
+        // refined to single reduced-image pixels. Other comparers keep the
+        // established stride unchanged.
+        const int stride = overlapPercent > 50 ?
+            std::max(1, int(side) / 16) : std::max(2, int(side) / 8);
         const uint64_t mainThreshold = uint64_t(SHIFT_COARSE_FACTOR) * m_mainThreshold;
-        const size_t minArea = Simd::Square(side) / 2;
+        const uint64_t totalArea = uint64_t(side) * uint64_t(side);
+        // Retain the original floor division for the default 50-percent path.
+        // The stricter Hybrid path rounds up so it cannot slip below its limit.
+        const uint64_t minArea = overlapPercent == 50 ? totalArea / 2 :
+            (totalArea * uint64_t(overlapPercent) + 99u) / 100u;
 
         int bestDx = 0, bestDy = 0;
         uint64_t bestMain = uint64_t(-1);
@@ -264,7 +275,7 @@ namespace ad
                     int y0 = std::max(0, -sy);
                     int width = int(side) - AbsInt(sx);
                     int height = int(side) - AbsInt(sy);
-                    if(size_t(width) * size_t(height) < minArea)
+                    if(uint64_t(width) * uint64_t(height) < minArea)
                         continue;
                     uint64_t difference = ShiftedSquaredDifference(
                         pFirst->data->main, pSecond->data->main, side, sx, sy, x0, y0, width, height);
@@ -307,7 +318,7 @@ namespace ad
             return false;
 
         uint64_t sum = 0, row = 0;
-        for(int y = y0; y < y1; ++y)
+        for(int y = y0; y < y0 + height; ++y)
         {
             SimdSquaredDifferenceSum(pFirst->data->main + y * side + x0, side,
                 pSecond->data->main + (y + dy) * side + x0 + dx, side, width, 1, &row);
@@ -1000,11 +1011,114 @@ namespace ad
             return true;
         }
 
-        virtual bool ShiftedDifference(TImageDataPtr, TImageDataPtr, double *)
+        virtual bool ShiftedDifference(TImageDataPtr pFirst, TImageDataPtr pSecond, double *pDifference)
         {
-            return false;
-        }
+            int dx, dy;
+            // Hybrid is deliberately stricter than the legacy shifted SSIM
+            // path. Require at least 80 percent image overlap before the
+            // candidate can be considered; the grayscale search is only a
+            // locator, never the final acceptance metric.
+            if(!FindShift(pFirst, pSecond, dx, dy, 80))
+                return false;
 
+            const int side = int(m_pOptions->advanced.reducedImageSize);
+            const int frame = m_pOptions->GetIgnoreWidthFrame();
+            if(frame < 0 || size_t(frame) * 2 >= size_t(side))
+                return false;
+            const int x0 = std::max(frame, frame - dx);
+            const int y0 = std::max(frame, frame - dy);
+            const int x1 = std::min(side - frame, side - frame - dx);
+            const int y1 = std::min(side - frame, side - frame - dy);
+            const int width = x1 - x0;
+            const int height = y1 - y0;
+            if(width <= 0 || height <= 0)
+                return false;
+
+            // Re-evaluate structure over the aligned overlap, not the full
+            // thumbnail. This result is still provisional until every
+            // surviving color block and the aligned alpha plane are checked.
+            const double grayDifference = CalculateSsimRegionDifference(
+                pFirst, pSecond, x0, y0, width, height, dx, dy);
+            if(grayDifference > m_pOptions->compare.thresholdDifference)
+                return false;
+
+            const int colorDx = CandidateScaleShiftToThumbnail(
+                dx, COLOR_IMAGE_SIZE, m_pOptions->advanced.reducedImageSize);
+            const int colorDy = CandidateScaleShiftToThumbnail(
+                dy, COLOR_IMAGE_SIZE, m_pOptions->advanced.reducedImageSize);
+            const int colorSide = int(COLOR_IMAGE_SIZE);
+            const int block = int(COLOR_BLOCK_SIZE);
+            const int framePixels = int(std::ceil(COLOR_IMAGE_SIZE *
+                m_pOptions->advanced.ignoreFrameWidth / double(DENOMINATOR)));
+            if(framePixels < 0 || framePixels * 2 >= colorSide)
+                return false;
+            const int overlapLeft = std::max(framePixels, framePixels - colorDx);
+            const int overlapTop = std::max(framePixels, framePixels - colorDy);
+            const int overlapRight = std::min(colorSide - framePixels, colorSide - framePixels - colorDx);
+            const int overlapBottom = std::min(colorSide - framePixels, colorSide - framePixels - colorDy);
+            if(overlapRight <= overlapLeft || overlapBottom <= overlapTop)
+                return false;
+
+            // Tile the entire common region, including partial blocks along
+            // the overlap boundary. Omitting those edge pixels could hide a
+            // narrow content change exactly where a crop begins.
+            const size_t colorStride = COLOR_IMAGE_SIZE * 3;
+            const int blockPixelCount = block * block;
+            uint64_t worstColorBlock = 0;
+            size_t comparedBlocks = 0;
+
+            for(int y = overlapTop; y < overlapBottom; y += block)
+            {
+                const int currentHeight = std::min(block, overlapBottom - y);
+                const int secondY = y + colorDy;
+                for(int x = overlapLeft; x < overlapRight; x += block)
+                {
+                    const int currentWidth = std::min(block, overlapRight - x);
+                    const int secondX = x + colorDx;
+                    const int currentPixels = currentWidth * currentHeight;
+                    const uint64_t blockThreshold =
+                        (m_blockThreshold * uint64_t(currentPixels) + uint64_t(blockPixelCount - 1)) /
+                        uint64_t(blockPixelCount);
+                    uint64_t sum = 0;
+                    for(int row = 0; row < currentHeight; ++row)
+                    {
+                        const TUInt8 *firstRow = pFirst->data->color +
+                            size_t(y + row) * colorStride + size_t(x) * 3;
+                        const TUInt8 *secondRow = pSecond->data->color +
+                            size_t(secondY + row) * colorStride + size_t(secondX) * 3;
+                        for(int channel = 0; channel < currentWidth * 3; ++channel)
+                        {
+                            const int delta = int(firstRow[channel]) - int(secondRow[channel]);
+                            sum += uint64_t(delta * delta);
+                        }
+                    }
+                    if(sum > blockThreshold)
+                        return false;
+                    worstColorBlock = std::max(worstColorBlock, sum * uint64_t(blockPixelCount) /
+                        uint64_t(currentPixels));
+                    ++comparedBlocks;
+                }
+            }
+
+            if(comparedBlocks == 0)
+                return false;
+
+            const double colorRms = sqrt(double(worstColorBlock) /
+                double(COLOR_BLOCK_SIZE * COLOR_BLOCK_SIZE * 3));
+            const double colorDifference = colorRms * DENOMINATOR / PIXEL_MAX_DIFFERENCE;
+            const double metricDifference = std::max(grayDifference, colorDifference);
+
+            // PixelDifference performs the existing aligned-alpha comparison
+            // as well. RGB under fully transparent pixels remains excluded by
+            // the decoded color plane, while alpha-shape changes still reject.
+            const double difference = PixelDifference(
+                pFirst, pSecond, metricDifference, colorDx, colorDy);
+            if(difference > m_pOptions->compare.thresholdDifference)
+                return false;
+
+            *pDifference = difference;
+            return true;
+        }
     private:
         size_t m_frameBlocks;
         uint64_t m_blockThreshold;

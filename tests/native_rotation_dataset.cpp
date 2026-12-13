@@ -267,6 +267,193 @@ namespace
             " (" + error.message() + ")");
     }
 
+    Pixel HybridShiftTexturePixel(std::uint32_t x, std::uint32_t y)
+    {
+        const std::uint32_t pattern = (x * 37u + y * 53u + x * y * 7u +
+            (x / 8u) * 19u + (y / 8u) * 31u) % 65u;
+        const std::uint8_t value = static_cast<std::uint8_t>(90u + pattern);
+        return Pixel{ value, value, value };
+    }
+
+    Pixel HybridShiftedPixel(std::uint32_t x, std::uint32_t y, bool alterChroma)
+    {
+        constexpr std::uint32_t shiftX = 8u;
+        if (x < shiftX)
+            return Pixel{ 128u, 128u, 128u };
+
+        Pixel pixel = HybridShiftTexturePixel(x - shiftX, y);
+        if (alterChroma && x >= 40u && x < 56u && y >= 48u && y < 64u)
+        {
+            // Nearly preserve luminance while changing two RGB channels. The
+            // gray SSIM gate should still pass; Hybrid's local RGB validation
+            // must reject this translated false positive.
+            pixel.red = static_cast<std::uint8_t>(pixel.red + 59u);
+            pixel.green = static_cast<std::uint8_t>(pixel.green - 30u);
+        }
+        return pixel;
+    }
+
+    struct HybridAlphaPixel
+    {
+        Pixel color;
+        std::uint8_t alpha = 255u;
+    };
+
+    template <typename PixelFactory>
+    void WriteHybridAlphaPng(const std::filesystem::path& path,
+        std::uint32_t width, std::uint32_t height, PixelFactory pixelFactory)
+    {
+        std::error_code error;
+        std::filesystem::create_directories(path.parent_path(), error);
+        Require(!error, "Could not create Hybrid alpha fixture directory: " + error.message());
+
+        Gdiplus::Bitmap bitmap(static_cast<INT>(width), static_cast<INT>(height),
+            PixelFormat32bppARGB);
+        Require(bitmap.GetLastStatus() == Gdiplus::Ok,
+            "Could not create the Hybrid alpha fixture bitmap.");
+
+        for (std::uint32_t y = 0; y < height; ++y)
+        {
+            for (std::uint32_t x = 0; x < width; ++x)
+            {
+                const HybridAlphaPixel pixel = pixelFactory(x, y);
+                const Gdiplus::Color color(pixel.alpha, pixel.color.red,
+                    pixel.color.green, pixel.color.blue);
+                Require(bitmap.SetPixel(static_cast<INT>(x), static_cast<INT>(y), color) == Gdiplus::Ok,
+                    "Could not write a pixel into the Hybrid alpha fixture.");
+            }
+        }
+
+        const CLSID pngEncoder = GetPngEncoderClsid();
+        Require(bitmap.Save(path.c_str(), &pngEncoder, nullptr) == Gdiplus::Ok,
+            "Could not save the Hybrid alpha PNG fixture: " + path.string());
+    }
+
+    HybridAlphaPixel HybridShiftedAlphaPixel(std::uint32_t x, std::uint32_t y,
+        bool alterAlpha)
+    {
+        constexpr std::uint32_t shiftX = 4u;
+        if (x < shiftX)
+            return HybridAlphaPixel{ Pixel{ 128u, 128u, 128u }, 255u };
+
+        HybridAlphaPixel pixel{ HybridShiftTexturePixel(x - shiftX, y), 255u };
+        if (alterAlpha && y == 40u && (x == 40u || x == 41u))
+        {
+            // Two thumbnail pixels are changed by 20 alpha levels. Their
+            // composited RGB error remains under the 2-percent local color
+            // threshold, while the aligned 4x4 alpha metric exceeds it.
+            pixel.alpha = 235u;
+        }
+        return pixel;
+    }
+
+    PairObservation InspectHybridShiftPair(Api& api,
+        const std::filesystem::path& userDirectory,
+        const std::filesystem::path& searchDirectory,
+        bool shiftedImage,
+        adSize expectedPairs,
+        const std::string& label)
+    {
+        EngineGuard engine(api, userDirectory);
+        ConfigureEngine(api, engine.handle, searchDirectory,
+            AD_COMPARING_HYBRID, 2.0, false);
+
+        adCompareOptions compareOptions{};
+        Require(api.optionsGet(engine.handle, AD_OPTIONS_COMPARE, &compareOptions) == AD_OK,
+            "adOptionsGet(AD_OPTIONS_COMPARE) failed for Hybrid shift case " + label);
+        compareOptions.shiftedImage = shiftedImage ? TRUE : FALSE;
+        compareOptions.transformedImage = FALSE;
+        Require(api.optionsSet(engine.handle, AD_OPTIONS_COMPARE, &compareOptions) == AD_OK,
+            "adOptionsSet(AD_OPTIONS_COMPARE) failed for Hybrid shift case " + label);
+
+        Require(api.search(engine.handle) == AD_OK, "adSearch failed for Hybrid shift case " + label);
+        adStatistic statistics{};
+        Require(api.statisticGet(engine.handle, &statistics) == AD_OK,
+            "adStatisticGet failed for Hybrid shift case " + label);
+        Require(statistics.searchedImageNumber == 2,
+            "Expected exactly two scanned images for Hybrid shift case " + label + ", got " +
+            std::to_string(statistics.searchedImageNumber));
+        Require(statistics.duplImagePairNumber == expectedPairs,
+            "Unexpected duplicate-pair count for Hybrid shift case " + label + ": expected " +
+            std::to_string(expectedPairs) + ", got " + std::to_string(statistics.duplImagePairNumber));
+
+        PairObservation observation;
+        if (statistics.duplImagePairNumber == 0)
+        {
+            std::cout << "PASS " << label << ": duplicatePairs=0\n";
+            return observation;
+        }
+
+        adSize start = 0;
+        adSize count = 1;
+        std::unique_ptr<adResultW> result(new adResultW{});
+        Require(api.resultGetW(engine.handle, &start, result.get(), &count) == AD_OK,
+            "adResultGetW failed for Hybrid shift case " + label);
+        Require(count == 1 && result->type == AD_RESULT_DUPL_IMAGE_PAIR,
+            "Could not retrieve exactly one Hybrid shifted duplicate pair for " + label);
+        Require(std::wstring(result->first.path) < std::wstring(result->second.path),
+            "Hybrid shifted result ordering is not path-canonical for " + label);
+
+        observation.duplicateFound = true;
+        observation.transform = result->transform;
+        observation.difference = result->difference;
+        std::cout << "PASS " << label << ": transform=" << TransformName(observation.transform)
+            << ", difference=" << observation.difference << '\n';
+        return observation;
+    }
+
+    void RunHybridShiftRegression(Api& api, const std::filesystem::path& fixtureRoot)
+    {
+        const std::filesystem::path baseRoot = fixtureRoot / L"hybrid-shift-regression";
+        const std::filesystem::path positiveRoot = baseRoot / L"positive";
+        WriteBitmap(positiveRoot / L"folder-a" / L"reference.bmp", 128u, 128u,
+            [](std::uint32_t x, std::uint32_t y) { return HybridShiftTexturePixel(x, y); });
+        WriteBitmap(positiveRoot / L"folder-b" / L"translated.bmp", 128u, 128u,
+            [](std::uint32_t x, std::uint32_t y) { return HybridShiftedPixel(x, y, false); });
+
+        const PairObservation shifted = InspectHybridShiftPair(api,
+            baseRoot / L"user-shift-enabled", positiveRoot, true, 1,
+            "Hybrid accepts an 8-pixel horizontal translation after aligned SSIM/RGB validation");
+        Require(shifted.duplicateFound && shifted.transform == AD_TRANSFORM_TURN_0,
+            "A translated Hybrid pair must remain a no-rotation result.");
+
+        const PairObservation unshifted = InspectHybridShiftPair(api,
+            baseRoot / L"user-shift-disabled", positiveRoot, false, 0,
+            "Hybrid keeps shifted matching disabled when the option is off");
+        Require(!unshifted.duplicateFound,
+            "Hybrid unexpectedly accepted a translated pair while shifted matching was disabled.");
+
+        const std::filesystem::path chromaRoot = baseRoot / L"chroma-negative";
+        WriteBitmap(chromaRoot / L"folder-a" / L"reference.bmp", 128u, 128u,
+            [](std::uint32_t x, std::uint32_t y) { return HybridShiftTexturePixel(x, y); });
+        WriteBitmap(chromaRoot / L"folder-b" / L"translated-chroma-change.bmp", 128u, 128u,
+            [](std::uint32_t x, std::uint32_t y) { return HybridShiftedPixel(x, y, true); });
+
+        const PairObservation chromaNegative = InspectHybridShiftPair(api,
+            baseRoot / L"user-chroma-negative", chromaRoot, true, 0,
+            "Hybrid rejects a translated local chroma change despite near-matched luminance");
+        Require(!chromaNegative.duplicateFound,
+            "Hybrid accepted a translated RGB-changed image after grayscale alignment.");
+
+        const std::filesystem::path alphaRoot = baseRoot / L"alpha-negative";
+        WriteHybridAlphaPng(alphaRoot / L"folder-a" / L"reference.png", 64u, 64u,
+            [](std::uint32_t x, std::uint32_t y)
+            {
+                return HybridAlphaPixel{ HybridShiftTexturePixel(x, y), 255u };
+            });
+        WriteHybridAlphaPng(alphaRoot / L"folder-b" / L"translated-alpha-change.png", 64u, 64u,
+            [](std::uint32_t x, std::uint32_t y)
+            {
+                return HybridShiftedAlphaPixel(x, y, true);
+            });
+
+        const PairObservation alphaNegative = InspectHybridShiftPair(api,
+            baseRoot / L"user-alpha-negative", alphaRoot, true, 0,
+            "Hybrid rejects a translated local alpha change that remains below the RGB block threshold");
+        Require(!alphaNegative.duplicateFound,
+            "Hybrid accepted a translated image whose aligned alpha plane differs.");
+    }
+
     void RunRotationDataset(Api& api,
         const std::filesystem::path& datasetRoot,
         const std::filesystem::path& fixtureRoot)
@@ -445,8 +632,9 @@ int wmain(int argc, wchar_t* argv[])
 
         GdiplusSession gdiplus;
         Api api(dllDirectory);
+        RunHybridShiftRegression(api, fixtureRoot);
         RunRotationDataset(api, datasetRoot, fixtureRoot);
-        std::cout << "ALL ROTATION DATASET REGRESSION TESTS PASSED\n";
+        std::cout << "ALL ROTATION DATASET AND HYBRID SHIFT REGRESSION TESTS PASSED\n";
         return 0;
     }
     catch (const std::exception& exception)

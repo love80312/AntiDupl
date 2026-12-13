@@ -62,7 +62,12 @@ namespace ad
         virtual bool IsDuplPair(TImageDataPtr pFirst, TImageDataPtr pSecond, double *pDifference);
         virtual bool ShiftedDifference(TImageDataPtr pFirst, TImageDataPtr pSecond, double *pDifference);
         bool PassControls(TImageDataPtr pFirst, TImageDataPtr pSecond);
-        bool FindShift(TImageDataPtr pFirst, TImageDataPtr pSecond, int &dx, int &dy);
+        // minimumOverlapPercent is a conservative lower bound for the overlap
+        // area. The default preserves the established 50-percent search rule;
+        // stricter comparers can request a larger overlap before validating a
+        // translated candidate with their own structural/color metrics.
+        bool FindShift(TImageDataPtr pFirst, TImageDataPtr pSecond, int &dx, int &dy,
+            int minimumOverlapPercent = 50);
         void AddToSet(Set &set, TImageDataPtr pImageData);
         void CompareWithSet(const Set &set, TImageDataPtr pOriginal, TImageDataPtr pTransformed, adTransformType transform);
 
