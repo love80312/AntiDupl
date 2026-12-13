@@ -185,6 +185,19 @@ jobs:
             throw "Rotation dataset manifest and SHA256 contract tests failed. See $logFile"
           }
 
+      - name: Verify image quality metric calculation contracts
+        if: ${{ always() && !cancelled() }}
+        shell: pwsh
+        run: |
+          $logDirectory = Join-Path $env:RUNNER_TEMP "antidupl-native-test-logs"
+          $logFile = Join-Path $logDirectory "image-quality-contract.log"
+
+          & "$env:GITHUB_WORKSPACE\tests\image_quality_contract.ps1" *>&1 |
+            Tee-Object -FilePath $logFile
+          if (-not $?) {
+            throw "Image quality metric and container contracts failed. See $logFile"
+          }
+
       - name: Compile and execute native algorithm accuracy tests
         if: ${{ always() && !cancelled() && steps.package.outputs.ready == 'true' && steps.compiler.outputs.ready == 'true' }}
         shell: pwsh
