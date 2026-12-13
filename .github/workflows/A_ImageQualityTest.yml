@@ -25,6 +25,15 @@ jobs:
         with:
           ref: ${{ github.sha }}
 
+      - name: Verify diagnostic decode reservation source contract
+        shell: pwsh
+        run: |
+          & "$env:GITHUB_WORKSPACE\tests\image_quality_diagnostics_memory_contract.ps1" `
+            -RepositoryRoot $env:GITHUB_WORKSPACE
+          if (-not $?) {
+            throw 'Diagnostic decode reservation source contract failed.'
+          }
+
       - name: Set up Python for deterministic image generation
         uses: actions/setup-python@v7
         with:
