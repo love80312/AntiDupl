@@ -1,22 +1,22 @@
-/*
+﻿/*
 * AntiDupl.NET Program (http://ermig1979.github.io/AntiDupl).
 *
 * Copyright (c) 2002-2018 Yermalayeu Ihar, 2013-2018 Borisov Dmitry.
 *
-* Permission is hereby granted, free of charge, to any person obtaining a copy 
+* Permission is hereby granted, free of charge, to any person obtaining a copy
 * of this software and associated documentation files (the "Software"), to deal
 * in the Software without restriction, including without limitation the rights
-* to use, copy, modify, merge, publish, distribute, sublicense, and/or sell 
-* copies of the Software, and to permit persons to whom the Software is 
+* to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
+* copies of the Software, and to permit persons to whom the Software is
 * furnished to do so, subject to the following conditions:
 *
-* The above copyright notice and this permission notice shall be included in 
+* The above copyright notice and this permission notice shall be included in
 * all copies or substantial portions of the Software.
 *
-* THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR 
-* IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY, 
-* FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE 
-* AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER 
+* THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
+* IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
+* FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
+* AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
 * LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
 * OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 * SOFTWARE.
@@ -28,6 +28,8 @@
 #include <atomic>
 #include <limits>
 #include <cmath>
+#include <cstdint>
+#include <cstring>
 
 #include "adPerformance.h"
 #include "adEngine.h"
@@ -41,6 +43,8 @@
 #include "adImageUtils.h"
 #include "adPixelData.h"
 #include "adBlurringDetector.h"
+#include "adImageContainerValidation.h"
+#include "adBlockinessMetrics.h"
 
 #define XXH_INLINE_ALL
 #include <xxhash.h>
@@ -124,10 +128,6 @@ namespace ad
 
         static size_t EstimateDecodeBytes(const TImageData *imageData)
         {
-            // A file not yet decoded has no dimensions. Reserve the maximum
-            // accepted source buffer (256 MiB), maximum gray plane (64 MiB),
-            // and bounded decoder/intermediate headroom (64 MiB). The previous
-            // 544 MiB guess could exceed a 2 GiB machine's 1/4-memory budget.
             const size_t maximumAccepted =
                 MAX_COLLECT_IMAGE_BYTES + MAX_DECODE_IMAGE_PIXELS + MAX_DECODE_HEADROOM_BYTES;
 
@@ -144,39 +144,51 @@ namespace ad
             const size_t overhead = 32u * 1024u * 1024u;
             if (pixels > ((std::numeric_limits<size_t>::max)() - overhead) / 8u)
                 return 0;
-
-            // Keep the more conservative dimension-based estimate for small
-            // images, but never reserve more than the enforced accepted limit.
             return (std::min)(pixels * 8u + overhead, maximumAccepted);
         }
+
+        class TGlobalUnlockGuard
+        {
+        public:
+            explicit TGlobalUnlockGuard(HGLOBAL handle) : m_handle(handle) {}
+            ~TGlobalUnlockGuard()
+            {
+                if (m_handle != NULL)
+                    ::GlobalUnlock(m_handle);
+            }
+        private:
+            HGLOBAL m_handle;
+            TGlobalUnlockGuard(const TGlobalUnlockGuard&) = delete;
+            TGlobalUnlockGuard& operator=(const TGlobalUnlockGuard&) = delete;
+        };
+
+
     }
 
     static double GetBlockinessSums(const std::vector<unsigned int> & sums)
     {
-        std::vector<unsigned int> block(BLOCKINESS_SIZE, 0);
-        size_t end = (sums.size() - 1)/block.size()*block.size();
-        for(size_t i = 0; i < end; ++i)
-            block[i%block.size()] += sums[i];
-        std::sort(block.rbegin(), block.rend());
-        const double denominator = double(block[0]) + double(block[1]);
-        return denominator == 0.0 ? 0.0 : double(block[0] - block[1])/denominator*100.0;
+        return detail::ComputeBlockinessPhaseScore(sums, BLOCKINESS_SIZE);
     }
 
     double ComputeBlockiness(const TView & gray)
     {
         AD_FUNCTION_PERFORMANCE_TEST
 
-        if(gray.height < BLOCKINESS_SIZE + 1 || gray.width < BLOCKINESS_SIZE + 1)
-            return 0;
+        if (gray.data == NULL || gray.height < BLOCKINESS_SIZE + 1 || gray.width < BLOCKINESS_SIZE + 1)
+            return 0.0;
 
         std::vector<unsigned int> rowSums(gray.height);
-        Simd::GetAbsDyRowSums(gray, &rowSums[0]);
-        double verticalBlockiness = GetBlockinessSums(rowSums);
+        Simd::GetAbsDyRowSums(gray, rowSums.data());
+        const double verticalBlockiness = GetBlockinessSums(rowSums);
 
         std::vector<unsigned int> colSums(gray.width);
-        Simd::GetAbsDxColSums(gray, &colSums[0]);
-        double horizontalBlockiness = GetBlockinessSums(colSums);
+        Simd::GetAbsDxColSums(gray, colSums.data());
+        const double horizontalBlockiness = GetBlockinessSums(colSums);
 
+        // Keep the two-direction requirement: changing this to max() without a
+        // calibrated natural-texture negative set would flag line art, text and
+        // grids more often. This change is numeric-safety only; thresholds and
+        // the established conservative decision rule remain unchanged.
         return std::min(verticalBlockiness, horizontalBlockiness);
     }
 
@@ -387,9 +399,6 @@ namespace ad
                 return;
             }
 
-            // Keep the original resize path for opaque 32-bit images. Apart
-            // from avoiding needless per-pixel alpha compositing, this keeps
-            // their established thumbnail sampling unchanged.
             TView thumb(n, n, view.format, NULL);
             AreaResize(view, thumb);
             const bool rgba = view.format == TView::Rgba32;
@@ -414,21 +423,18 @@ namespace ad
         switch (view.format)
         {
         case TView::Rgb24:
-            SimdBgrToRgb(thumb.data, n, n, thumb.stride, color, n*3);
+            SimdBgrToRgb(thumb.data, n, n, thumb.stride, color, n * 3);
             break;
         case TView::Bgr24:
             for (size_t y = 0; y < n; ++y)
-                memcpy(color + y*n*3, thumb.data + y*thumb.stride, n*3);
+                memcpy(color + y * n * 3, thumb.data + y * thumb.stride, n * 3);
             break;
         default:
-            SimdGrayToBgr(thumb.data, n, n, thumb.stride, color, n*3);
+            SimdGrayToBgr(thumb.data, n, n, thumb.stride, color, n * 3);
             break;
         }
     }
 
-    // Read little-endian BMP header fields without relying on alignment or
-    // host-endian assumptions. The source buffer is validated before these
-    // helpers are called.
     static TUInt16 ReadBmpUInt16(const TUInt8 *data)
     {
         return TUInt16(TUInt16(data[0]) | TUInt16(TUInt16(data[1]) << 8));
@@ -440,11 +446,6 @@ namespace ad
             (TUInt32(data[2]) << 16) | (TUInt32(data[3]) << 24);
     }
 
-    // BI_RGB 32-bit BMP reserves the high byte and does not define it as
-    // transparency. Alpha is meaningful for BMP only when an explicit alpha
-    // mask is present (V3/V4/V5 header or a fourth bitfield mask). Unknown or
-    // malformed headers are treated conservatively as alpha-capable so that a
-    // real alpha channel is never silently discarded.
     static bool BmpHasMeaningfulAlphaMask(HGLOBAL hGlobal, size_t dataSize)
     {
         if (hGlobal == NULL || dataSize < 14u + 40u)
@@ -476,8 +477,6 @@ namespace ad
                     }
                     else if ((dibSize == 40u || dibSize == 52u) && compression == 6u)
                     {
-                        // BI_ALPHABITFIELDS stores the fourth mask immediately
-                        // after the RGB masks (or after the 52-byte V2 header).
                         const size_t alphaMaskOffset = dibOffset + dibSize;
                         const size_t alphaMaskEnd = alphaMaskOffset + sizeof(TUInt32);
                         if (dataSize >= alphaMaskEnd && pixelOffset >= alphaMaskEnd)
@@ -487,8 +486,6 @@ namespace ad
                     }
                     else if (compression == 0u || compression == 3u)
                     {
-                        // BI_RGB's high byte is reserved; BI_BITFIELDS defines
-                        // RGB masks only for these header sizes.
                         hasMeaningfulAlpha = false;
                     }
                 }
@@ -498,10 +495,6 @@ namespace ad
         return hasMeaningfulAlpha;
     }
 
-    // Downsample alpha directly into the 64x64 plane. This deliberately avoids
-    // allocating another full-resolution image-sized buffer. Non-alpha formats
-    // are represented as fully opaque. Transparency detection is collected
-    // during this pass, so no second full-resolution alpha scan is needed.
     static bool FillAlpha(const TView & view, TUInt8 * alpha, bool hasAlphaChannel)
     {
         const size_t n = COLOR_IMAGE_SIZE;
@@ -546,14 +539,9 @@ namespace ad
                     TUInt8(std::min(255.0, sum / totalWeight + 0.5)) : 255;
             }
         }
-        // The caller filters reserved BMP bytes before this pass. For formats
-        // with a real alpha channel, even an all-zero plane is valid transparency.
         return minimumAlpha < 255;
     }
 
-    // Grayscale conversion is linear in RGB. Compositing the gray value with
-    // the same alpha therefore produces the white-background luminance without
-    // an additional full-resolution RGB buffer.
     static void CompositeGrayToWhite(const TView & source, TView & gray, bool hasTransparency)
     {
         if (!hasTransparency || (source.format != TView::Bgra32 && source.format != TView::Rgba32))
@@ -575,13 +563,13 @@ namespace ad
         m_pResult(pEngine->Result()),
         m_pStatus(pEngine->Status())
     {
-        for(int size = INITIAL_REDUCED_IMAGE_SIZE; size > m_pOptions->advanced.reducedImageSize; size >>= 1)
+        for (int size = INITIAL_REDUCED_IMAGE_SIZE; size > m_pOptions->advanced.reducedImageSize; size >>= 1)
             m_pGrayBuffers.push_back(new TView(size, size, size, TView::Gray8, NULL));
     }
 
     TDataCollector::~TDataCollector()
     {
-        for(size_t i = 0; i < m_pGrayBuffers.size(); ++i)
+        for (size_t i = 0; i < m_pGrayBuffers.size(); ++i)
             delete m_pGrayBuffers[i];
     }
 
@@ -602,16 +590,16 @@ namespace ad
         if (m_pStatus != NULL && m_pStatus->Stopped())
             return;
 
-        if(!pImageData->crc32c)
+        if (!pImageData->crc32c)
             SetCrc32c(pImageData);
-        if(pImageData->PixelDataFillingNeed(m_pOptions))
+        if (pImageData->PixelDataFillingNeed(m_pOptions))
             FillPixelData(pImageData);
-        if(pImageData->DefectCheckingNeed(m_pOptions))
+        if (pImageData->DefectCheckingNeed(m_pOptions))
             CheckOnDefect(pImageData);
         if (m_pStatus != NULL && m_pStatus->Stopped())
             return;
         TDefectType defect = pImageData->GetDefect(m_pOptions);
-        if(defect > AD_DEFECT_NONE)
+        if (defect > AD_DEFECT_NONE)
             m_pResult->AddDefectImage(pImageData, defect);
         pImageData->FillOther(m_pOptions);
     }
@@ -721,7 +709,7 @@ namespace ad
 
     void TDataCollector::CheckOnDefect(TImageData* pImageData)
     {
-        if(pImageData->type == AD_IMAGE_NONE || pImageData->hGlobal == NULL)
+        if (pImageData->type == AD_IMAGE_NONE || pImageData->hGlobal == NULL)
         {
             pImageData->height = 0;
             pImageData->width = 0;
@@ -730,31 +718,58 @@ namespace ad
             return;
         }
 
-        if(pImageData->type == AD_IMAGE_JPEG || pImageData->type == AD_IMAGE_JP2)
+        if (pImageData->type != AD_IMAGE_JPEG && pImageData->type != AD_IMAGE_PNG &&
+            pImageData->type != AD_IMAGE_WEBP)
         {
-            unsigned char *data = (unsigned char*)::GlobalLock(pImageData->hGlobal);
-            if (data == NULL)
+            pImageData->defect = AD_DEFECT_NONE;
+            return;
+        }
+        if (pImageData->hGlobalSize == 0)
+        {
+            pImageData->defect = AD_DEFECT_UNKNOWN;
+            return;
+        }
+
+        size_t dataSize = pImageData->hGlobalSize;
+        if (pImageData->size > 0 && pImageData->size < static_cast<TUInt64>(dataSize))
+            dataSize = static_cast<size_t>(pImageData->size);
+
+        const TUInt8 *data = static_cast<const TUInt8*>(::GlobalLock(pImageData->hGlobal));
+        if (data == NULL)
+        {
+            pImageData->defect = AD_DEFECT_UNKNOWN;
+            return;
+        }
+        TGlobalUnlockGuard unlockGuard(pImageData->hGlobal);
+        (void)unlockGuard;
+
+        if (pImageData->type == AD_IMAGE_JPEG)
+        {
+            const detail::JpegContainerStatus status = detail::ValidateJpegContainer(data, dataSize);
+            if (status == detail::JPEG_CONTAINER_MISSING_EOI)
             {
-                pImageData->height = 0;
-                pImageData->width = 0;
-                pImageData->type = AD_IMAGE_NONE;
+                pImageData->defect = AD_DEFECT_JPEG_END_MARKER_IS_ABSENT;
+                return;
+            }
+            if (status == detail::JPEG_CONTAINER_INVALID)
+            {
                 pImageData->defect = AD_DEFECT_UNKNOWN;
                 return;
             }
-            size_t size = pImageData->hGlobalSize;
-            bool isJpegEndMarkerAbsent = true;
-            for(size_t i = size; i > 1; i--)
+        }
+        else if (pImageData->type == AD_IMAGE_PNG)
+        {
+            if (!detail::ValidatePngContainer(data, dataSize))
             {
-                if(data[i - 2] == JPEG_FILE_MARKER && data[i - 1] == JPEG_FILE_MARKER_END)
-                {
-                    isJpegEndMarkerAbsent = false;
-                    break;
-                }
+                pImageData->defect = AD_DEFECT_UNKNOWN;
+                return;
             }
-            ::GlobalUnlock(pImageData->hGlobal);
-            if(isJpegEndMarkerAbsent)
+        }
+        else if (pImageData->type == AD_IMAGE_WEBP)
+        {
+            if (!detail::ValidateWebpContainer(data, dataSize))
             {
-                pImageData->defect = AD_DEFECT_JPEG_END_MARKER_IS_ABSENT;
+                pImageData->defect = AD_DEFECT_UNKNOWN;
                 return;
             }
         }
@@ -765,7 +780,7 @@ namespace ad
     void TDataCollector::SetCrc32c(TImageData* pImageData)
     {
         AD_FUNCTION_PERFORMANCE_TEST
-        if(pImageData->hGlobal)
+        if (pImageData->hGlobal)
         {
             void *data = ::GlobalLock(pImageData->hGlobal);
             if (data != NULL)

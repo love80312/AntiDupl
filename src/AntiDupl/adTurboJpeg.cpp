@@ -42,6 +42,9 @@ namespace ad
 {
     namespace
     {
+        const size_t MAX_DECODE_IMAGE_PIXELS = 64u * 1024u * 1024u;
+        const size_t MAX_DECODE_IMAGE_DIMENSION = 32768u;
+
         class TGlobalUnlockGuard
         {
         public:
@@ -90,14 +93,21 @@ namespace ad
                 return NULL;
 
             const size_t maxBytes = static_cast<size_t>(std::numeric_limits<int>::max());
-            if (width <= 0 || height <= 0 ||
-                static_cast<size_t>(width) > maxBytes / 4 ||
-                static_cast<size_t>(height) >
-                    maxBytes / (static_cast<size_t>(width) * 4))
+            if (width <= 0 || height <= 0)
+                return NULL;
+
+            const size_t imageWidth = static_cast<size_t>(width);
+            const size_t imageHeight = static_cast<size_t>(height);
+            // Apply the same decoded-pixel and dimension limits as GDI+,
+            // WebP and the collector before the output bitmap is allocated.
+            if (imageWidth > MAX_DECODE_IMAGE_DIMENSION ||
+                imageHeight > MAX_DECODE_IMAGE_DIMENSION ||
+                imageWidth > MAX_DECODE_IMAGE_PIXELS / imageHeight ||
+                imageWidth > maxBytes / 4 || imageHeight > maxBytes / (imageWidth * 4))
                 return NULL;
 
             TView* pView = new (std::nothrow) TView(
-                static_cast<size_t>(width), static_cast<size_t>(height), TView::Bgra32, NULL, 4);
+                imageWidth, imageHeight, TView::Bgra32, NULL, 4);
             if (!pView || !pView->data)
             {
                 delete pView;

@@ -5,12 +5,10 @@ using System.Windows.Forms;
 namespace AntiDupl.NET.WinForms
 {
     /// <summary>
-    /// Builds and sizes the operation progress dialog with the same responsive row rules as the search dialog.
+    /// Builds and sizes progress dialogs from their measured content.
     /// </summary>
     internal static class ProgressDialogLayout
     {
-        private const int INITIAL_CLIENT_WIDTH = 860;
-        private const int INITIAL_CLIENT_HEIGHT = 88;
         private const int SCREEN_MARGIN = 24;
 
         /// <summary>
@@ -60,8 +58,8 @@ namespace AntiDupl.NET.WinForms
         }
 
         /// <summary>
-        /// Grows the dialog to fit localized content, then clamps only to the
-        /// actual monitor work area and centers it relative to the owner when given.
+        /// Sizes to measured content first, then clamps to the active monitor.
+        /// This intentionally replaces the former fixed 860-pixel minimum width.
         /// </summary>
         public static void FitToWorkingArea(Form form, TableLayoutPanel layout, Control screenReference)
         {
@@ -72,16 +70,20 @@ namespace AntiDupl.NET.WinForms
             if (form.IsDisposed || layout.IsDisposed)
                 return;
 
-            if (form.ClientSize.Width < INITIAL_CLIENT_WIDTH || form.ClientSize.Height < INITIAL_CLIENT_HEIGHT)
-                form.ClientSize = new Size(
-                    Math.Max(form.ClientSize.Width, INITIAL_CLIENT_WIDTH),
-                    Math.Max(form.ClientSize.Height, INITIAL_CLIENT_HEIGHT));
-
+            // Reset the previous fixed/oversized bounds before measuring. The
+            // GrowToFit helper then expands only to the current content, which
+            // also allows the search dialog to shrink from its old 860px width.
+            form.ClientSize = new Size(1, 1);
             InitFactory.Layout.GrowToFit(form, layout);
+            layout.PerformLayout();
+            int requestedWidth = Math.Max(1, form.ClientSize.Width);
+            int requestedHeight = Math.Max(1, form.ClientSize.Height);
 
+            Control reference = screenReference != null && !screenReference.IsDisposed &&
+                screenReference.IsHandleCreated ? screenReference : null;
             Rectangle workingArea;
-            if (screenReference != null && !screenReference.IsDisposed && screenReference.IsHandleCreated)
-                workingArea = Screen.FromControl(screenReference).WorkingArea;
+            if (reference != null)
+                workingArea = Screen.FromControl(reference).WorkingArea;
             else if (form.IsHandleCreated)
                 workingArea = Screen.FromControl(form).WorkingArea;
             else
@@ -93,12 +95,18 @@ namespace AntiDupl.NET.WinForms
             int maxClientHeight = Math.Max(1, workingArea.Height - nonClientHeight - SCREEN_MARGIN);
 
             form.ClientSize = new Size(
-                Math.Min(form.ClientSize.Width, maxClientWidth),
-                Math.Min(form.ClientSize.Height, maxClientHeight));
+                Math.Min(requestedWidth, maxClientWidth),
+                Math.Min(requestedHeight, maxClientHeight));
             form.StartPosition = FormStartPosition.Manual;
-            form.Location = new Point(
-                workingArea.Left + Math.Max(0, (workingArea.Width - form.Width) / 2),
-                workingArea.Top + Math.Max(0, (workingArea.Height - form.Height) / 2));
+
+            Rectangle referenceBounds = reference != null
+                ? reference.RectangleToScreen(reference.ClientRectangle)
+                : workingArea;
+            int x = referenceBounds.Left + (referenceBounds.Width - form.Width) / 2;
+            int y = referenceBounds.Top + (referenceBounds.Height - form.Height) / 2;
+            x = Math.Max(workingArea.Left, Math.Min(workingArea.Right - form.Width, x));
+            y = Math.Max(workingArea.Top, Math.Min(workingArea.Bottom - form.Height, y));
+            form.Location = new Point(x, y);
             form.PerformLayout();
         }
     }

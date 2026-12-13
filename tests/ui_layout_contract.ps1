@@ -1,4 +1,4 @@
-$ErrorActionPreference = 'Stop'
+﻿$ErrorActionPreference = 'Stop'
 
 $repositoryRoot = Split-Path -Parent $PSScriptRoot
 
@@ -134,7 +134,7 @@ Write-Output 'PASS path lists support long paths and the dialog adjusts to local
 
 $hotKeysForm = Read-RepositoryText 'src/AntiDupl.NET.WinForms/Form/SelectHotKeysForm.cs'
 Assert-Contains $hotKeysForm 'hotKeysPanel\.AutoScroll\s*=\s*true' `
-    'Hotkey dialog must allow scrolling when content exceeds the available height.'
+    'Hotkey dialog must allow scrolling when content exceeds the available working area.'
 
 $horizontalColumns = Read-RepositoryText 'src/AntiDupl.NET.WinForms/Form/SelectHorizontalColumnsForm.cs'
 $verticalColumns = Read-RepositoryText 'src/AntiDupl.NET.WinForms/Form/SelectVerticalColumnsForm.cs'
@@ -144,8 +144,8 @@ Assert-Contains $verticalColumns 'columnsTableLayoutPanel\.AutoScroll\s*=\s*true
     'Vertical column selector must scroll when content exceeds the monitor working area.'
 Write-Output 'PASS hotkey and column-selection dialogs keep overflow content reachable.'
 
-# Both progress forms share an adaptive ProgressPanel. Their action buttons use
-# content-sized rows and the simple operation dialog uses the common layout helper.
+# Both progress forms share an adaptive ProgressPanel. Action buttons use
+# content-sized rows and dialog dimensions follow measured controls.
 $aboutForm = Read-RepositoryText 'src/AntiDupl.NET.WinForms/Form/AboutProgramForm.cs'
 Assert-Contains $aboutForm 'AutoScaleMode\s*=\s*AutoScaleMode\.Dpi' `
     'About dialog must scale its controls with the display DPI.'
@@ -171,21 +171,55 @@ Assert-Contains $progressForm 'ProgressDialogLayout\.FitToWorkingArea' `
     'Operation progress dialog must fit the active monitor work area.'
 $progressLayout = Read-RepositoryText 'src/AntiDupl.NET.WinForms/GUIControl/ProgressDialogLayout.cs'
 Assert-Contains $progressLayout 'RowStyle\(SizeType\.Percent,\s*100F\)' `
-    'Shared progress layout must allocate remaining height to the progress row.'
+    'Shared progress layout must allocate the flexible row to the progress panel.'
 Assert-Contains $progressLayout 'RowStyle\(SizeType\.AutoSize\)' `
     'Shared progress layout must size the button row to its content.'
+Assert-Contains $progressLayout 'form\.ClientSize\s*=\s*new\s+Size\(1,\s*1\)' `
+    'Progress dialogs must reset oversized bounds before measuring their current content.'
+Assert-Contains $progressLayout 'InitFactory\.Layout\.GrowToFit\(form,\s*layout\)' `
+    'Progress dialogs must expand only to the actual measured control and button sizes.'
+Assert-NotContains $progressLayout 'INITIAL_CLIENT_WIDTH\s*=\s*860' `
+    'Progress dialogs must not force the former 860-pixel minimum width.'
+
 $progressPanel = Read-RepositoryText 'src/AntiDupl.NET.WinForms/GUIControl/ProgressPanel.cs'
 Assert-Contains $progressPanel 'ColumnStyle\(SizeType\.AutoSize\)' `
-    'Progress counters must size to their measured text.'
-Assert-Contains $progressPanel 'ColumnStyle\(SizeType\.Percent,\s*40F\)' `
-    'Progress bar must use responsive proportional width.'
-Assert-Contains $progressPanel 'ColumnStyle\(SizeType\.Percent,\s*60F\)' `
-    'Path display must use responsive proportional width.'
+    'Progress counters and the path must size to their measured text.'
+Assert-Contains $progressPanel 'ColumnStyle\(SizeType\.Percent,\s*100F\)' `
+    'The progress bar must receive the remaining width.'
+Assert-NotContains $progressPanel 'ColumnStyle\(SizeType\.Percent,\s*40F\)|ColumnStyle\(SizeType\.Percent,\s*60F\)' `
+    'The old arbitrary 40/60 progress-bar/path split must be removed.'
+Assert-Contains $progressPanel 'm_pathLabel\.Visible\s*=\s*false' `
+    'The path column must collapse when there is no active path.'
+Assert-Contains $progressPanel 'int\s+pathWidth\s*=\s*m_pathColumnWidth\s*;' `
+    'Path width and path margins must be counted separately, avoiding duplicate whitespace.'
+Assert-Contains $progressPanel 'm_pathLabel\.Margin\.Horizontal' `
+    'The optional path margin must be included once when the path is visible.'
+Assert-Contains $progressPanel 'MaximumPathWidth\(' `
+    'The displayed path must have a DPI-aware maximum width.'
+Assert-Contains $progressPanel 'MinimumProgressWidth\(' `
+    'The minimum progress-bar width must be scaled for the active DPI.'
+Assert-Contains $progressPanel 'MeasureCounterWidth\(' `
+    'Progress counters must size to the currently displayed digit count rather than reserve ten digits.'
+Assert-NotContains $progressPanel '2147483647' `
+    'Progress counters must not reserve unused width for the maximum 32-bit integer.'
+Assert-Contains $progressPanel 'OnHandleCreated\(' `
+    'The search dialog must be compacted after its child handles are created.'
 Assert-Contains $progressPanel 'OnDpiChangedAfterParent' `
     'Progress panel minimum dimensions must be recalculated after DPI changes.'
-Assert-NotContains $progressPanel 'SizeType\.Absolute,\s*180' `
-    'Progress panel must not reserve a fixed 180-pixel bar width.'
-Write-Output 'PASS progress dialogs share DPI-aware content sizing and responsive counter/bar/path layout.'
+Assert-Contains $progressPanel 'm_pathToolTip\.Dispose\(\)' `
+    'The progress panel must release its owned ToolTip component when disposed.'
+Assert-Contains $progressPanel 'MinimumSizeChanged' `
+    'A newly displayed path must re-fit the containing dialog.'
+Write-Output 'PASS progress dialogs use content-based sizing, a flexible bar and a collapsing bounded path field.'
+
+$complexProgress = Read-RepositoryText 'src/AntiDupl.NET.WinForms/GUIControl/ComplexProgressBar.cs'
+Assert-Contains $complexProgress 'using\s*\(Brush\s+secondBrush\s*=\s*new\s+SolidBrush' `
+    'Secondary progress paint brushes must be disposed after each repaint.'
+Assert-Contains $complexProgress 'using\s*\(Brush\s+firstBrush\s*=\s*new\s+SolidBrush' `
+    'Primary progress paint brushes must be disposed after each repaint.'
+Assert-Contains $complexProgress 'Maximum\s*<=\s*Minimum' `
+    'Progress paint must guard a zero or negative value range.'
+Write-Output 'PASS progress painting releases GDI brushes and guards invalid ranges.'
 
 $previewBase = Read-RepositoryText 'src/AntiDupl.NET.WinForms/GUIControl/ResultsPreviewBase.cs'
 Assert-NotContains $previewBase 'm_toolStripPanel\.BackColor\s*=\s*SystemColors\.Control' `
@@ -242,5 +276,10 @@ if (-not $?) {
     throw 'Difference-region merge regression tests failed.'
 }
 
-Write-Output 'ALL WINFORMS UI AND DIFFERENCE REGION CONTRACT TESTS PASSED'
-Write-Output 'NOTE: These tests verify source contracts and merge geometry; they do not replace interactive screenshot testing at real Windows DPI settings.'
+& (Join-Path $PSScriptRoot 'image_quality_contract.ps1')
+if (-not $?) {
+    throw 'Image-quality source-contract tests failed.'
+}
+
+Write-Output 'ALL WINFORMS UI, IMAGE QUALITY AND DIFFERENCE REGION CONTRACT TESTS PASSED'
+Write-Output 'NOTE: These source-contract tests do not replace interactive screenshot tests at real Windows DPI settings or native positive/negative image-quality calibration.'

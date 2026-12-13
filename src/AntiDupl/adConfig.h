@@ -119,7 +119,9 @@ namespace ad
     // are decoded again so alpha is never silently treated as opaque.
     // Version 9: persist whether the decoded source has meaningful transparency;
     //            comparison thumbnails are composited over white before caching.
-    const TUInt32 FILE_VERSION = 9;
+    // Version 10: re-decode old records to refresh blockiness/blur metrics and
+    //             rerun JPEG/PNG/WebP container-integrity checks.
+    const TUInt32 FILE_VERSION = 10;
     const size_t SIZE_CHECK_LIMIT = 2147483646;
 
     const size_t BLOCKINESS_SIZE = 8;

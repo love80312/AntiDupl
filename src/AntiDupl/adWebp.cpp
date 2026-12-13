@@ -34,6 +34,9 @@ namespace ad
 {
     namespace
     {
+        const size_t MAX_DECODE_IMAGE_PIXELS = 64u * 1024u * 1024u;
+        const size_t MAX_DECODE_IMAGE_DIMENSION = 32768u;
+
         class TGlobalUnlockGuard
         {
         public:
@@ -55,9 +58,17 @@ namespace ad
             if (features.width <= 0 || features.height <= 0)
                 return false;
 
-            const size_t maxBytes = static_cast<size_t>(std::numeric_limits<int>::max());
             const size_t width = static_cast<size_t>(features.width);
             const size_t height = static_cast<size_t>(features.height);
+            const size_t maxBytes = static_cast<size_t>(std::numeric_limits<int>::max());
+
+            // Match the GDI+ and collection limits before allocating the BGRA
+            // output. Checking the byte-size limit alone allowed a valid header
+            // to trigger multi-gigabyte allocations before the caller rejected it.
+            if (width > MAX_DECODE_IMAGE_DIMENSION || height > MAX_DECODE_IMAGE_DIMENSION ||
+                width > MAX_DECODE_IMAGE_PIXELS / height)
+                return false;
+
             return width <= maxBytes / 4 && height <= maxBytes / (width * 4);
         }
     }

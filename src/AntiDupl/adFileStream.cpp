@@ -199,12 +199,14 @@ namespace ad
             imageData.blockiness = -1;
             imageData.blurring = -1;
         }
-        else if (m_version < 9)
+
+        if (m_version < 10)
         {
-            // Versions before 9 have no persisted transparency-presence flag,
-            // and their thumbnails may contain uncomposited hidden RGB values.
-            // Re-decode before using them for image comparisons.
+            // Version 10 refreshes the blockiness/blur metrics and the
+            // format-specific JPEG/PNG/WebP integrity checks. Re-decode older
+            // records and rerun defect checks instead of reusing stale values.
             imageData.data->filled = false;
+            imageData.defect = AD_DEFECT_UNDEFINE;
         }
     }
 
