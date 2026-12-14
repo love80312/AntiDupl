@@ -41,8 +41,8 @@ namespace AntiDupl.NET.WinForms
 
         private CoreLib m_core;
         private Options m_options;
-        private CoreOptions m_oldCoreOptions; //опции до изменения
-        private CoreOptions m_newCoreOptions; //опции после изменения
+        private CoreOptions m_oldCoreOptions; // options before editing
+        private CoreOptions m_newCoreOptions; // options after editing
 
         private Button m_okButton;
         private Button m_cancelButton;
@@ -182,6 +182,11 @@ namespace AntiDupl.NET.WinForms
             TableLayoutPanel pathButtonsTableLayoutPanel = InitFactory.Layout.Create(4, 1);
             pathButtonsTableLayoutPanel.AutoSize = true;
             pathButtonsTableLayoutPanel.AutoSizeMode = AutoSizeMode.GrowAndShrink;
+            // InitFactory.Layout.Create defaults to Dock=Fill. A child in an
+            // AutoSize row must keep its measured size instead of filling the
+            // row, or its default height can create blank space below the list.
+            pathButtonsTableLayoutPanel.Dock = DockStyle.None;
+            pathButtonsTableLayoutPanel.Anchor = AnchorStyles.Top | AnchorStyles.Left;
             pathButtonsTableLayoutPanel.RowStyles.Add(new RowStyle(SizeType.AutoSize));
             pathButtonsTableLayoutPanel.ColumnStyles.Add(new ColumnStyle(SizeType.AutoSize));
             pathButtonsTableLayoutPanel.ColumnStyles.Add(new ColumnStyle(SizeType.AutoSize));
@@ -218,8 +223,12 @@ namespace AntiDupl.NET.WinForms
             pathButtonsTableLayoutPanel.Controls.Add(m_removeButton, 3, 0);
 
             TableLayoutPanel mainButtonsTableLayoutPanel = InitFactory.Layout.Create(3, 1);
+            mainButtonsTableLayoutPanel.AutoSize = true;
+            mainButtonsTableLayoutPanel.AutoSizeMode = AutoSizeMode.GrowAndShrink;
+            mainButtonsTableLayoutPanel.Dock = DockStyle.None;
+            mainButtonsTableLayoutPanel.Anchor = AnchorStyles.Top | AnchorStyles.Right;
             mainButtonsTableLayoutPanel.RowStyles.Add(new RowStyle(SizeType.AutoSize));
-            mainButtonsTableLayoutPanel.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 100F));
+            mainButtonsTableLayoutPanel.ColumnStyles.Add(new ColumnStyle(SizeType.AutoSize));
             mainButtonsTableLayoutPanel.ColumnStyles.Add(new ColumnStyle(SizeType.AutoSize));
             mainButtonsTableLayoutPanel.ColumnStyles.Add(new ColumnStyle(SizeType.AutoSize));
             mainTableLayoutPanel.Controls.Add(mainButtonsTableLayoutPanel, 0, 1);
@@ -255,6 +264,7 @@ namespace AntiDupl.NET.WinForms
             int width = Math.Min(ClientSize.Width, maxWidth);
             int height = Math.Min(ClientSize.Height, maxHeight);
             ClientSize = new Size(width, height);
+            PerformLayout();
 
             int maxLeft = workingArea.Right - Width - 8;
             int maxTop = workingArea.Bottom - Height - 8;
@@ -283,8 +293,6 @@ namespace AntiDupl.NET.WinForms
             m_removeButton.Text = s.CorePathsForm_RemoveButton_Text;
             m_ignoreFilterLabel.Text = s.CorePathsForm_IgnoreFilenameFilter_Text;
             m_toolTip.SetToolTip(m_ignoreFilterLabel, s.CorePathsForm_IgnoreFilenameFilter_ToolTip_Text);
-            // Reuse the existing localized resource instead of embedding a
-            // Traditional Chinese-only tooltip in the form implementation.
             m_toolTip.SetToolTip(m_ignoreFilterTextBox, s.CorePathsForm_IgnoreFilenameFilter_ToolTip_Text);
             PerformLayout();
             AdjustWidthToPaths();
@@ -375,75 +383,41 @@ namespace AntiDupl.NET.WinForms
         {
             StringBuilder builder = new StringBuilder();
             builder.Append("Image files: ");
-            if (m_newCoreOptions.searchOptions.JPEG)
-                builder.Append("JPEG; ");
-            if (m_newCoreOptions.searchOptions.GIF)
-                builder.Append("GIF; ");
-            if (m_newCoreOptions.searchOptions.PNG)
-                builder.Append("PNG; ");
-            if (m_newCoreOptions.searchOptions.BMP)
-                builder.Append("BMP; ");
-            if (m_newCoreOptions.searchOptions.TIFF)
-                builder.Append("TIFF; ");
-            if (m_newCoreOptions.searchOptions.EMF)
-                builder.Append("EMF; ");
-            if (m_newCoreOptions.searchOptions.WMF)
-                builder.Append("WMF; ");
-            if (m_newCoreOptions.searchOptions.WEBP)
-                builder.Append("WEBP; ");
-            if (m_newCoreOptions.searchOptions.TGA)
-                builder.Append("TGA; ");
-            if (m_newCoreOptions.searchOptions.EXIF)
-                builder.Append("EXIF; ");
-            if (m_newCoreOptions.searchOptions.ICON)
-                builder.Append("ICON; ");
-            if (m_newCoreOptions.searchOptions.JP2)
-                builder.Append("JP2; ");
-            if (m_newCoreOptions.searchOptions.PSD)
-                builder.Append("PSD; ");
-            if (m_newCoreOptions.searchOptions.JXL)
-                builder.Append("JXL; ");
-            if (m_newCoreOptions.searchOptions.HEIF)
-                builder.Append("HEIF; ");
-            if (m_newCoreOptions.searchOptions.DDS)
-                builder.Append("DDS; ");
-            if (m_newCoreOptions.searchOptions.AVIF)
-                builder.Append("AVIF; ");
+            if (m_newCoreOptions.searchOptions.JPEG) builder.Append("JPEG; ");
+            if (m_newCoreOptions.searchOptions.GIF) builder.Append("GIF; ");
+            if (m_newCoreOptions.searchOptions.PNG) builder.Append("PNG; ");
+            if (m_newCoreOptions.searchOptions.BMP) builder.Append("BMP; ");
+            if (m_newCoreOptions.searchOptions.TIFF) builder.Append("TIFF; ");
+            if (m_newCoreOptions.searchOptions.EMF) builder.Append("EMF; ");
+            if (m_newCoreOptions.searchOptions.WMF) builder.Append("WMF; ");
+            if (m_newCoreOptions.searchOptions.WEBP) builder.Append("WEBP; ");
+            if (m_newCoreOptions.searchOptions.TGA) builder.Append("TGA; ");
+            if (m_newCoreOptions.searchOptions.EXIF) builder.Append("EXIF; ");
+            if (m_newCoreOptions.searchOptions.ICON) builder.Append("ICON; ");
+            if (m_newCoreOptions.searchOptions.JP2) builder.Append("JP2; ");
+            if (m_newCoreOptions.searchOptions.PSD) builder.Append("PSD; ");
+            if (m_newCoreOptions.searchOptions.JXL) builder.Append("JXL; ");
+            if (m_newCoreOptions.searchOptions.HEIF) builder.Append("HEIF; ");
+            if (m_newCoreOptions.searchOptions.DDS) builder.Append("DDS; ");
+            if (m_newCoreOptions.searchOptions.AVIF) builder.Append("AVIF; ");
             builder.Append("|");
-            if (m_newCoreOptions.searchOptions.JPEG)
-                builder.Append("*.jpeg;*.jfif;*.jpg;*.jpe;*.jiff;*.jif;*.j;*.jng;*.jff;");
-            if (m_newCoreOptions.searchOptions.GIF)
-                builder.Append("*.gif;");
-            if (m_newCoreOptions.searchOptions.PNG)
-                builder.Append("*.png;");
-            if (m_newCoreOptions.searchOptions.BMP)
-                builder.Append("*.bmp;*.dib;*.rle;");
-            if (m_newCoreOptions.searchOptions.TIFF)
-                builder.Append("*.tif;*.tiff;");
-            if (m_newCoreOptions.searchOptions.EMF)
-                builder.Append("*.emf;*.emz;");
-            if (m_newCoreOptions.searchOptions.WMF)
-                builder.Append("*.wmf;");
-            if (m_newCoreOptions.searchOptions.EXIF)
-                builder.Append("*.exif;");
-            if (m_newCoreOptions.searchOptions.ICON)
-                builder.Append("*.icon;*.ico;*.icn;");
-            if (m_newCoreOptions.searchOptions.JP2)
-                builder.Append("*.jp2;*.j2k;*.j2c;*.jpc;*.jpf;*.jpx;");
-            if (m_newCoreOptions.searchOptions.PSD)
-                builder.Append("*.psd;");
-            if (m_newCoreOptions.searchOptions.WEBP)
-                builder.Append("*.webp;");
-            if (m_newCoreOptions.searchOptions.JXL)
-                builder.Append("*.jxl;");
-            if (m_newCoreOptions.searchOptions.HEIF)
-                builder.Append("*.heif;*.heic;");
-            if (m_newCoreOptions.searchOptions.TGA)
-                builder.Append("*.tga;");
-            if (m_newCoreOptions.searchOptions.DDS)
-                builder.Append("*.dds;");
-            if (m_newCoreOptions.searchOptions.AVIF)
-                builder.Append("*.avif;");
+            if (m_newCoreOptions.searchOptions.JPEG) builder.Append("*.jpeg;*.jfif;*.jpg;*.jpe;*.jiff;*.jif;*.j;*.jng;*.jff;");
+            if (m_newCoreOptions.searchOptions.GIF) builder.Append("*.gif;");
+            if (m_newCoreOptions.searchOptions.PNG) builder.Append("*.png;");
+            if (m_newCoreOptions.searchOptions.BMP) builder.Append("*.bmp;*.dib;*.rle;");
+            if (m_newCoreOptions.searchOptions.TIFF) builder.Append("*.tif;*.tiff;");
+            if (m_newCoreOptions.searchOptions.EMF) builder.Append("*.emf;*.emz;");
+            if (m_newCoreOptions.searchOptions.WMF) builder.Append("*.wmf;");
+            if (m_newCoreOptions.searchOptions.EXIF) builder.Append("*.exif;");
+            if (m_newCoreOptions.searchOptions.ICON) builder.Append("*.icon;*.ico;*.icn;");
+            if (m_newCoreOptions.searchOptions.JP2) builder.Append("*.jp2;*.j2k;*.j2c;*.jpc;*.jpf;*.jpx;");
+            if (m_newCoreOptions.searchOptions.PSD) builder.Append("*.psd;");
+            if (m_newCoreOptions.searchOptions.WEBP) builder.Append("*.webp;");
+            if (m_newCoreOptions.searchOptions.JXL) builder.Append("*.jxl;");
+            if (m_newCoreOptions.searchOptions.HEIF) builder.Append("*.heif;*.heic;");
+            if (m_newCoreOptions.searchOptions.TGA) builder.Append("*.tga;");
+            if (m_newCoreOptions.searchOptions.DDS) builder.Append("*.dds;");
+            if (m_newCoreOptions.searchOptions.AVIF) builder.Append("*.avif;");
             return builder.ToString();
         }
 
@@ -491,8 +465,6 @@ namespace AntiDupl.NET.WinForms
 
         private void AdjustWidthToPaths()
         {
-            // Lists already have horizontal scroll bars; an exceptionally long
-            // path should not force a wider dialog or push the buttons off-screen.
             Rectangle workingArea = Screen.FromControl(this).WorkingArea;
             int maxClientWidth = Math.Max(320, workingArea.Width - 32);
             int minClientWidth = Math.Min(FORM_WIDTH, maxClientWidth);
@@ -637,10 +609,8 @@ namespace AntiDupl.NET.WinForms
         private void UpdateSubFolderOptions(ItemCheckEventArgs e)
         {
             CorePathWithSubFolder[] path = m_newCoreOptions.searchPath;
-
             if (path == null || e.Index < 0 || e.Index >= path.Length)
                 return;
-
             path[e.Index].enableSubFolder = e.NewValue != CheckState.Unchecked;
         }
 
@@ -714,9 +684,7 @@ namespace AntiDupl.NET.WinForms
 
             ListBox listBox = GetCurrentListBox();
             CorePathWithSubFolder[] path = GetCurrentPath();
-
-            if (listBox == null || path == null ||
-                listBox.SelectedIndex < 0 || listBox.SelectedIndex >= path.Length)
+            if (listBox == null || path == null || listBox.SelectedIndex < 0 || listBox.SelectedIndex >= path.Length)
             {
                 m_changeButton.Enabled = false;
                 m_removeButton.Enabled = false;
@@ -744,11 +712,7 @@ namespace AntiDupl.NET.WinForms
 
                 if (Directory.Exists(candidate))
                 {
-                    actualPath.Add(new CorePathWithSubFolder
-                    {
-                        path = candidate,
-                        enableSubFolder = true
-                    });
+                    actualPath.Add(new CorePathWithSubFolder { path = candidate, enableSubFolder = true });
                     continue;
                 }
 
@@ -762,16 +726,10 @@ namespace AntiDupl.NET.WinForms
                 {
                     if (extension != actualExtensions[i])
                         continue;
-
-                    actualPath.Add(new CorePathWithSubFolder
-                    {
-                        path = candidate,
-                        enableSubFolder = false
-                    });
+                    actualPath.Add(new CorePathWithSubFolder { path = candidate, enableSubFolder = false });
                     break;
                 }
             }
-
             return actualPath.ToArray();
         }
 
@@ -785,11 +743,9 @@ namespace AntiDupl.NET.WinForms
             if (actual.Length == 0)
                 return;
 
-            List<CorePathWithSubFolder> updatedPath = new List<CorePathWithSubFolder>(
-                current.Length + actual.Length);
+            List<CorePathWithSubFolder> updatedPath = new List<CorePathWithSubFolder>(current.Length + actual.Length);
             updatedPath.AddRange(current);
             updatedPath.AddRange(actual);
-
             SetCurrentPath(updatedPath.ToArray());
             m_newCoreOptions.Validate(m_core, m_options.onePath);
             UpdatePath();
@@ -800,7 +756,6 @@ namespace AntiDupl.NET.WinForms
         {
             ListBox listBox = GetCurrentListBox();
             CorePathWithSubFolder[] path = GetCurrentPath();
-
             if (listBox == null || path == null)
                 return;
             if (listBox.SelectedIndex < 0 || listBox.SelectedIndex >= path.Length)
@@ -828,7 +783,6 @@ namespace AntiDupl.NET.WinForms
         {
             if (!e.Data.GetDataPresent(DataFormats.FileDrop, false))
                 return;
-
             string[] paths = e.Data.GetData(DataFormats.FileDrop) as string[];
             if (GetActualPath(paths).Length > 0)
                 e.Effect = DragDropEffects.All;
@@ -840,11 +794,8 @@ namespace AntiDupl.NET.WinForms
             {
                 ListBox listBox = GetCurrentListBox();
                 CorePathWithSubFolder[] path = GetCurrentPath();
-                if (listBox != null && path != null &&
-                    listBox.SelectedIndex >= 0 && listBox.SelectedIndex < path.Length)
-                {
+                if (listBox != null && path != null && listBox.SelectedIndex >= 0 && listBox.SelectedIndex < path.Length)
                     Clipboard.SetDataObject(path[listBox.SelectedIndex]);
-                }
             }
             else if (e.KeyData == (Keys.V | Keys.Control))
             {

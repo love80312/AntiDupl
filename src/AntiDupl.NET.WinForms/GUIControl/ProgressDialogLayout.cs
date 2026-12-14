@@ -13,8 +13,7 @@ namespace AntiDupl.NET.WinForms
 
         /// <summary>
         /// Creates a compact progress row followed by a centered button row.
-        /// Both rows are AutoSize: the dialog must not allocate unused height to
-        /// a Percent row after content measurement.
+        /// Both rows are AutoSize so the dialog does not reserve unused height.
         /// </summary>
         public static TableLayoutPanel Create(ProgressPanel progressPanel, params Button[] buttons)
         {
@@ -26,10 +25,13 @@ namespace AntiDupl.NET.WinForms
             TableLayoutPanel root = InitFactory.Layout.Create(1, 2);
             root.AutoSize = true;
             root.AutoSizeMode = AutoSizeMode.GrowAndShrink;
+            // InitFactory.Layout.Create defaults to Dock=Fill. A content-sized
+            // dialog must not measure a root whose size is being dictated by its
+            // parent form; detach it before asking TableLayoutPanel for PreferredSize.
+            root.Dock = DockStyle.None;
+            root.Anchor = AnchorStyles.Top | AnchorStyles.Left;
+            root.Location = Point.Empty;
             root.Padding = new Padding(1, 5, 1, 0);
-            // Keep both rows content-sized. Do not restore the former
-            // RowStyle(SizeType.Percent, 100F) progress row: it created blank
-            // vertical space after the dialog was measured.
             root.RowStyles.Add(new RowStyle(SizeType.AutoSize));
             root.RowStyles.Add(new RowStyle(SizeType.AutoSize));
             root.ColumnStyles.Add(new ColumnStyle(SizeType.AutoSize));
@@ -39,12 +41,13 @@ namespace AntiDupl.NET.WinForms
             root.Controls.Add(progressPanel, 0, 0);
 
             TableLayoutPanel buttonLayout = InitFactory.Layout.Create(buttons.Length + 2, 1);
-            buttonLayout.Dock = DockStyle.Fill;
+            buttonLayout.Dock = DockStyle.None;
+            buttonLayout.Anchor = AnchorStyles.None;
             buttonLayout.AutoSize = true;
             buttonLayout.AutoSizeMode = AutoSizeMode.GrowAndShrink;
             buttonLayout.Margin = new Padding(0, 6, 0, 5);
             buttonLayout.RowStyles.Add(new RowStyle(SizeType.AutoSize));
-            buttonLayout.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 50F));
+            buttonLayout.ColumnStyles.Add(new ColumnStyle(SizeType.AutoSize));
 
             for (int i = 0; i < buttons.Length; ++i)
             {
@@ -60,15 +63,15 @@ namespace AntiDupl.NET.WinForms
                 buttonLayout.Controls.Add(button, i + 1, 0);
             }
 
-            buttonLayout.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 50F));
+            buttonLayout.ColumnStyles.Add(new ColumnStyle(SizeType.AutoSize));
             root.Controls.Add(buttonLayout, 0, 1);
             return root;
         }
 
         /// <summary>
-        /// Measures the current child layout, then clamps it to the monitor work
-        /// area. The one-pixel start and GrowToFit pass are used only before the
-        /// form creates its handle; later updates never reset the visible dialog.
+        /// Measures the child layout, then clamps it to the monitor work area.
+        /// The layout is kept independent from the form client size so a previous
+        /// window size cannot feed back into the next preferred-size measurement.
         /// </summary>
         public static void FitToWorkingArea(Form form, TableLayoutPanel layout, Control screenReference)
         {
@@ -78,6 +81,27 @@ namespace AntiDupl.NET.WinForms
                 throw new ArgumentNullException(nameof(layout));
             if (form.IsDisposed || layout.IsDisposed)
                 return;
+
+            layout.Dock = DockStyle.None;
+            layout.Anchor = AnchorStyles.Top | AnchorStyles.Left;
+            layout.Location = Point.Empty;
+            layout.AutoSize = true;
+            layout.AutoSizeMode = AutoSizeMode.GrowAndShrink;
+
+            // Normalize nested content-sized tables as well. SearchExecuterForm
+            // builds its own button table (unlike ProgressForm.Create), and the
+            // factory initially docks it to Fill. Leaving that Dock setting in an
+            // AutoSize row can feed the form's old client height back into the
+            // preferred-size calculation.
+            foreach (Control child in layout.Controls)
+            {
+                TableLayoutPanel childLayout = child as TableLayoutPanel;
+                if (childLayout != null && childLayout.AutoSize)
+                {
+                    childLayout.Dock = DockStyle.None;
+                    childLayout.Anchor = AnchorStyles.None;
+                }
+            }
 
             if (!form.IsHandleCreated)
             {
@@ -110,6 +134,8 @@ namespace AntiDupl.NET.WinForms
             form.ClientSize = new Size(
                 Math.Min(requestedWidth, maxClientWidth),
                 Math.Min(requestedHeight, maxClientHeight));
+            layout.Location = Point.Empty;
+            layout.PerformLayout();
             form.StartPosition = FormStartPosition.Manual;
 
             Rectangle referenceBounds = reference != null

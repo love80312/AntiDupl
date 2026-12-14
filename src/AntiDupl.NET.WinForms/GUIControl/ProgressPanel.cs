@@ -62,7 +62,6 @@ namespace AntiDupl.NET.WinForms
             Location = new Point(0, 0);
             Dock = DockStyle.Fill;
             Margin = new Padding(0);
-            Padding = new Padding(0);
             AutoSize = true;
             AutoSizeMode = AutoSizeMode.GrowAndShrink;
 
@@ -72,10 +71,8 @@ namespace AntiDupl.NET.WinForms
             m_tableLayoutPanel.Padding = new Padding(0);
             m_tableLayoutPanel.RowStyles.Add(new RowStyle(SizeType.AutoSize));
 
-            // AutoSize is only the initial style. UpdateLayoutMetrics converts
-            // the two counter columns and the optional path column to measured
-            // absolute widths before the panel is shown. The progress bar alone
-            // retains the flexible Percent column.
+            // Only the progress-bar cell is flexible. The counter and path cells
+            // receive explicit widths from the text measurements below.
             m_tableLayoutPanel.ColumnStyles.Add(new ColumnStyle(SizeType.AutoSize));
             m_tableLayoutPanel.ColumnStyles.Add(new ColumnStyle(SizeType.AutoSize));
             m_tableLayoutPanel.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 100F));
@@ -121,9 +118,7 @@ namespace AntiDupl.NET.WinForms
         }
 
         /// <summary>
-        /// A progress panel's natural size is exactly its measured minimum size.
-        /// This prevents a default Panel preferred height from creating a blank
-        /// block below the status row in an AutoSize parent table.
+        /// Returns the measured outer size, including the panel's border and padding.
         /// </summary>
         public override Size GetPreferredSize(Size proposedSize)
         {
@@ -156,7 +151,7 @@ namespace AntiDupl.NET.WinForms
                 Size sampleTextSize = TextRenderer.MeasureText(
                     "國Ag", m_totalLabel.Font, Size.Empty,
                     TextFormatFlags.SingleLine | TextFormatFlags.NoPadding);
-                m_rowHeight = Math.Max(26, sampleTextSize.Height + ScaleForDpi(8));
+                m_rowHeight = Math.Max(ScaleForDpi(26), sampleTextSize.Height + ScaleForDpi(8));
 
                 int counterWidth = MeasureCounterWidth();
                 m_counterWidth = counterWidth;
@@ -168,10 +163,20 @@ namespace AntiDupl.NET.WinForms
 
                 if (m_pathLabel.Visible)
                 {
+                    // PreferredSize is retained as a secondary lower bound, but it
+                    // is not a text measurement for an AutoSize=false, Dock=Fill
+                    // label. Measure the actual displayed text as well, otherwise
+                    // the path cell can collapse to the label's old/default width.
+                    int preferredPathWidth = Math.Min(MaximumPathWidth(), m_pathLabel.PreferredSize.Width);
+                    int measuredTextWidth = TextRenderer.MeasureText(
+                        m_pathLabel.Text ?? string.Empty, m_pathLabel.Font, Size.Empty,
+                        TextFormatFlags.SingleLine | TextFormatFlags.NoPadding).Width;
+                    int measuredPathWidth = Math.Min(MaximumPathWidth(),
+                        Math.Max(preferredPathWidth, measuredTextWidth + ScaleForDpi(8)));
+
                     // Keep the widest shortened path seen in this operation so
                     // the window does not repeatedly grow and shrink per file.
-                    m_pathColumnWidth = Math.Max(m_pathColumnWidth,
-                        Math.Min(MaximumPathWidth(), m_pathLabel.PreferredSize.Width));
+                    m_pathColumnWidth = Math.Max(m_pathColumnWidth, measuredPathWidth);
                     m_pathLabel.MinimumSize = new Size(m_pathColumnWidth, 0);
                     m_pathLabel.Size = new Size(m_pathColumnWidth, m_rowHeight);
                 }
@@ -194,11 +199,17 @@ namespace AntiDupl.NET.WinForms
                 int margins = m_totalLabel.Margin.Horizontal + m_currentLabel.Margin.Horizontal +
                     m_complexProgressBar.Margin.Horizontal + pathMargins;
                 int minimumWidth = counterWidth * 2 + minimumProgressWidth + margins + pathWidth;
-                Size nextMinimumSize = new Size(minimumWidth, m_rowHeight);
+
+                // ThemeColors may add panel padding or a native border. SizeFromClientSize
+                // accounts for the latter, while Padding is included explicitly so the
+                // auto-sized table never places the text row below the panel's client area.
+                Size clientContentSize = new Size(
+                    minimumWidth + Padding.Horizontal,
+                    m_rowHeight + Padding.Vertical);
+                Size nextMinimumSize = SizeFromClientSize(clientContentSize);
                 minimumSizeChanged = MinimumSize != nextMinimumSize;
                 MinimumSize = nextMinimumSize;
                 Size = nextMinimumSize;
-                Height = m_rowHeight;
 
                 m_tableLayoutPanel.PerformLayout();
                 PerformLayout();
@@ -252,6 +263,11 @@ namespace AntiDupl.NET.WinForms
         protected override void OnHandleCreated(EventArgs e)
         {
             base.OnHandleCreated(e);
+            UpdateDisplayedPath();
+            UpdateLayoutMetrics();
+            // The first measured size is normally unchanged here, so queue one
+            // initial fit after the control has a handle. Later metric changes
+            // request their own reflow from UpdateLayoutMetrics.
             RequestContainingDialogLayout();
         }
 
@@ -393,7 +409,8 @@ namespace AntiDupl.NET.WinForms
                 string.IsNullOrEmpty(m_currentLabel.Text) ? "0" : m_currentLabel.Text,
                 m_currentLabel.Font, Size.Empty,
                 TextFormatFlags.SingleLine | TextFormatFlags.NoPadding);
-            return Math.Max(32, Math.Max(totalTextSize.Width, currentTextSize.Width) + 12);
+            return Math.Max(ScaleForDpi(32),
+                Math.Max(totalTextSize.Width, currentTextSize.Width) + ScaleForDpi(12));
         }
     }
 }

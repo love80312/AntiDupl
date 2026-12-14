@@ -109,4 +109,9 @@ Assert-Contains $resultRows 'transformCell\.ToolTipText\s*=\s*GetTransformToolTi
     'The full transformation explanation must remain available through the existing tooltip.'
 Write-Output 'PASS transform column can shrink to its header while retaining its full tooltip explanation.'
 Write-Output 'ALL PROGRESS DIALOG AND RESULT COLUMN WIDTH CONTRACTS PASSED'
-Write-Output 'NOTE: These are source-contract tests; real Windows DPI and interactive resizing still require a runtime check.'
+
+# Run the focused regression checks for the fixes in this package.
+& (Join-Path $PSScriptRoot 'ui_path_and_progress_layout_contract.ps1')
+if (-not $?) {
+    throw 'Path and progress layout source-contract tests failed.'
+}
