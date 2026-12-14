@@ -116,22 +116,12 @@ namespace AntiDupl.NET.WinForms
             m_resultsOptions.OnViewModeChange -= OnViewModeChanged;
         }
 
-        private static int GetTransformTextMinimumWidth(Font font)
-        {
-            const TextFormatFlags flags = TextFormatFlags.SingleLine | TextFormatFlags.NoPadding;
-            Size traditionalChinese = TextRenderer.MeasureText(
-                "第1張：水平翻轉＋270°", font, Size.Empty, flags);
-            Size english = TextRenderer.MeasureText(
-                "Image 1: Horizontal flip + 270°", font, Size.Empty, flags);
-            return Math.Max(traditionalChinese.Width, english.Width) + 28;
-        }
-
         /// <summary>
-        /// Keeps each column at least as wide as its current localized header.
-        /// The transform column also reserves enough width for the visible image-1
-        /// direction label, including the longest mirror-plus-rotation label.
-        /// Rechecks only when column names, font or DPI change, avoiding repeated
-        /// text measurement during normal table repainting.
+        /// Calculates the minimum from the localized column header only.
+        /// Row values such as "第1張：水平翻轉＋270°" are allowed to be clipped
+        /// in a narrow column; their full explanation remains available by tooltip.
+        /// Using the longest possible row value here made the Transform column
+        /// unnecessarily wide and prevented users from reducing it.
         /// </summary>
         private void ApplyMinimumWidths(bool force)
         {
@@ -179,11 +169,8 @@ namespace AntiDupl.NET.WinForms
                         TextFormatFlags.SingleLine | TextFormatFlags.NoPadding);
                     int minimumWidth = Math.Max(32, textSize.Width + 28);
 
-                    // The vertical and horizontal layouts both place Transform at
-                    // the same column index. Keep its full label visible in either.
-                    if (i == (int)ResultsListView.ColumnsTypeVertical.Transform)
-                        minimumWidth = Math.Max(minimumWidth, GetTransformTextMinimumWidth(headerFont));
-
+                    // The header's measured width is the only automatic minimum.
+                    // Longer row contents stay available through the cell tooltip.
                     column.MinimumWidth = minimumWidth;
                     if (autoFit)
                         column.Width = minimumWidth;

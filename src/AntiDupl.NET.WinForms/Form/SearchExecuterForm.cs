@@ -81,12 +81,12 @@ namespace AntiDupl.NET.WinForms
             ThemeColors.Apply(this);
             UpdateStrings();
 
-            // Re-measure after localized captions have been assigned, then
-            // constrain the result to the monitor that owns this dialog.
-            InitFactory.Layout.GrowToFit(this, (TableLayoutPanel)Controls[0]);
+            // Use the same measured-content layout as operation progress dialogs.
+            // The main form is supplied as the monitor reference so the dialog
+            // opens on the monitor that actually contains the application.
+            Owner = m_mainForm;
             FitToWorkingArea();
 
-            Owner = m_mainForm;
             m_mainForm.Resize += new EventHandler(OnMainFormResize);
         }
 
@@ -145,11 +145,9 @@ namespace AntiDupl.NET.WinForms
             MinimizeBox = false;
             KeyPreview = true;
 
-            int buttonHeight = Math.Max(
-                m_stopButton.PreferredSize.Height,
-                Math.Max(m_minimizeToTaskbarButton.PreferredSize.Height, m_minimizeToSystrayButton.PreferredSize.Height));
-            int height = m_progressPanel.Height + buttonHeight + mainTableLayoutPanel.Padding.Vertical + 20;
-            ClientSize = new Size(860, Math.Max(100, height));
+            // The shared layout helper measures the child controls from a clean
+            // one-pixel starting size. Do not retain the former fixed 860px width.
+            ClientSize = new Size(1, 1);
 
             m_timer = new System.Windows.Forms.Timer();
             m_timer.Interval = 100;
@@ -161,16 +159,10 @@ namespace AntiDupl.NET.WinForms
 
         private void FitToWorkingArea()
         {
-            Rectangle workingArea = Screen.FromControl(this).WorkingArea;
-            int nonClientWidth = Math.Max(0, Width - ClientSize.Width);
-            int nonClientHeight = Math.Max(0, Height - ClientSize.Height);
-            int maxClientWidth = Math.Max(1, workingArea.Width - nonClientWidth - 24);
-            int maxClientHeight = Math.Max(1, workingArea.Height - nonClientHeight - 24);
-
-            ClientSize = new Size(
-                Math.Min(ClientSize.Width, maxClientWidth),
-                Math.Min(ClientSize.Height, maxClientHeight));
-            PerformLayout();
+            ProgressDialogLayout.FitToWorkingArea(
+                this,
+                (TableLayoutPanel)Controls[0],
+                m_mainForm);
         }
 
         private void CoreThreadTask()
