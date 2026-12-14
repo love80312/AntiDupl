@@ -10,14 +10,28 @@ function Read-RepositoryText([string]$relativePath) {
     return Get-Content -LiteralPath $path -Raw
 }
 
+function New-ContractRegex([string]$pattern, [string]$message) {
+    try {
+        return [System.Text.RegularExpressions.Regex]::new(
+            $pattern,
+            [System.Text.RegularExpressions.RegexOptions]::IgnoreCase
+        )
+    }
+    catch {
+        throw "Invalid .NET regular expression in UI layout contract: $pattern. Context: $message. $($_.Exception.Message)"
+    }
+}
+
 function Assert-Contains([string]$text, [string]$pattern, [string]$message) {
-    if ($text -notmatch $pattern) {
+    $regex = New-ContractRegex $pattern $message
+    if (-not $regex.IsMatch($text)) {
         throw $message
     }
 }
 
 function Assert-NotContains([string]$text, [string]$pattern, [string]$message) {
-    if ($text -match $pattern) {
+    $regex = New-ContractRegex $pattern $message
+    if ($regex.IsMatch($text)) {
         throw $message
     }
 }
@@ -120,7 +134,7 @@ Assert-Contains $settingsLayout 'workingArea\.Height\s*\*\s*0\.84' `
     'Options dialog must be capped to 84 percent of the current working-area height.'
 Assert-Contains $settingsLayout 'FormatDescriptionForReading' `
     'Options descriptions must receive readable paragraph spacing.'
-Assert-Contains $settingsLayout 'TextChanged\s*+=' `
+Assert-Contains $settingsLayout 'TextChanged\s*\+=' `
     'Algorithm description spacing must be reapplied when the selected algorithm changes.'
 Assert-Contains $settingsLayout 'new\s+Padding\(8,\s*10,\s*8,\s*14\)' `
     'Option description labels must retain readable outer paragraph spacing.'
@@ -330,6 +344,34 @@ if (-not $?) {
 if (-not $?) {
     throw 'Native comparison core scope contract failed.'
 }
+
+# The extended dataset supplements existing rotation/quality suites without
+# changing production thresholds or making Kornia/PyTorch a default dependency.
+$qualityWorkflow = Read-RepositoryText '.github/workflows/A_ImageQualityTest.yml'
+$extendedQualityGenerator = Read-RepositoryText 'tests/image_quality_dataset/augment_extended_quality_cases.py'
+$korniaReferenceMetrics = Read-RepositoryText 'tests/image_quality_dataset/kornia_reference_metrics.py'
+$korniaRequirements = Read-RepositoryText 'tests/image_quality_dataset/requirements-kornia.txt'
+Assert-Contains $qualityWorkflow 'augment_extended_quality_cases\.py' `
+    'Image-quality workflow must generate and validate the extended deterministic fixtures before artifact upload.'
+Assert-Contains $extendedQualityGenerator 'block_boundary8_phase_x1_y3' `
+    'Extended image-quality fixtures must cover phase-shifted 8-pixel block boundaries.'
+Assert-Contains $extendedQualityGenerator 'blur_motion_diag45_l13|blur_motion_diag135_l13' `
+    'Extended image-quality fixtures must cover both diagonal motion-blur orientations.'
+Assert-Contains $extendedQualityGenerator 'content_mosaic_cell8|content_inpaint_constant_patch' `
+    'Extended image-quality fixtures must separate mosaic and deterministic repair changes.'
+Assert-Contains $extendedQualityGenerator 'container_png_bytes_jpg_ext|container_jpeg_bytes_png_ext|container_webp_bytes_png_ext' `
+    'Extended image-quality fixtures must exercise signature/extension mismatches.'
+Assert-Contains $korniaReferenceMetrics 'kornia\.metrics\.psnr' `
+    'Optional Kornia reference report must include PSNR.'
+Assert-Contains $korniaReferenceMetrics 'kornia\.metrics\.ssim' `
+    'Optional Kornia reference report must include SSIM.'
+Assert-Contains $korniaReferenceMetrics 'kornia\.filters\.sobel|kornia\.filters\.laplacian' `
+    'Optional Kornia reference report must include independent edge-response metrics.'
+Assert-Contains $korniaRequirements 'kornia\s*>=' `
+    'Optional Kornia requirements must declare the external package explicitly.'
+Assert-NotContains $qualityWorkflow 'requirements-kornia\.txt|kornia_reference_metrics\.py' `
+    'PyTorch/Kornia must remain outside the default Windows CI and production dependency path.'
+Write-Output 'PASS extended image-quality fixture coverage is wired into CI; Kornia remains an optional offline reference.'
 
 Write-Output 'ALL WINFORMS UI, IMAGE QUALITY AND DIFFERENCE REGION CONTRACTS PASSED'
 Write-Output 'NOTE: These source-contract tests do not replace interactive screenshot tests at real Windows DPI settings or native positive/negative image-quality calibration.'
