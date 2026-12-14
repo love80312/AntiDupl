@@ -23,21 +23,21 @@
 */
 using System;
 using System.Drawing;
-using System.Text;
 using System.Windows.Forms;
 
 namespace AntiDupl.NET.WinForms
 {
     /// <summary>
     /// Displays labelled progress counters, progress segments, and the complete
-    /// current path. Long paths are wrapped without dropping characters; a
-    /// read-only multiline field keeps the remaining lines accessible by scrolling.
+    /// current path. The path remains on one line; the dialog grows to a useful
+    /// width and the read-only field scrolls horizontally for longer paths.
     /// </summary>
     public class ProgressPanel : Panel
     {
         private const int MINIMUM_PROGRESS_WIDTH = 200;
-        private const int MINIMUM_PATH_DISPLAY_WIDTH = 480;
-        private const int MAX_VISIBLE_PATH_LINES = 4;
+        private const int MINIMUM_PATH_DISPLAY_WIDTH = 600;
+        private const double MAX_DIALOG_WORK_AREA_RATIO = 0.88;
+        private int m_observedPathTextWidth;
 
         private readonly Label m_totalLabel;
         private readonly Label m_processedLabel;
@@ -89,11 +89,14 @@ namespace AntiDupl.NET.WinForms
             m_tableLayoutPanel.Controls.Add(m_complexProgressBar, 2, 0);
 
             m_pathTextBox = new TextBox();
+            // A single visual line avoids the previous double-wrapping effect:
+            // WinForms and our own path formatter were both inserting line breaks.
+            // Long paths remain available through the native horizontal scrollbar.
             m_pathTextBox.Multiline = true;
             m_pathTextBox.ReadOnly = true;
-            m_pathTextBox.WordWrap = true;
-            m_pathTextBox.ScrollBars = ScrollBars.Vertical;
-            m_pathTextBox.AcceptsReturn = true;
+            m_pathTextBox.WordWrap = false;
+            m_pathTextBox.ScrollBars = ScrollBars.Horizontal;
+            m_pathTextBox.AcceptsReturn = false;
             m_pathTextBox.TabStop = false;
             m_pathTextBox.BorderStyle = BorderStyle.FixedSingle;
             m_pathTextBox.Dock = DockStyle.Fill;
@@ -199,24 +202,30 @@ namespace AntiDupl.NET.WinForms
 
                 int margins = m_totalLabel.Margin.Horizontal + m_processedLabel.Margin.Horizontal +
                     m_complexProgressBar.Margin.Horizontal;
-                int contentWidth = Math.Max(
+                int minimumContentWidth = Math.Max(
                     m_counterWidth * 2 + minimumProgressWidth + margins,
                     ScaleForDpi(MINIMUM_PATH_DISPLAY_WIDTH));
 
-                int pathWidth = Math.Max(ScaleForDpi(160),
-                    contentWidth - m_pathTextBox.Margin.Horizontal - m_pathTextBox.Padding.Horizontal - ScaleForDpi(4));
-                string wrappedPath = WrapPathToLines(m_fullPath, pathWidth, m_pathTextBox.Font);
-                int lineCount = CountLines(wrappedPath);
-                int visibleLines = Math.Min(MAX_VISIBLE_PATH_LINES, Math.Max(1, lineCount));
+                int maximumContentWidth = GetMaximumContentWidth();
+                int measuredPathWidth = MeasurePathTextWidth(m_fullPath, m_pathTextBox.Font);
+                m_observedPathTextWidth = Math.Max(m_observedPathTextWidth, measuredPathWidth);
+                int pathPreferredWidth = m_observedPathTextWidth > 0
+                    ? Math.Min(maximumContentWidth, m_observedPathTextWidth +
+                        m_pathTextBox.Margin.Horizontal + m_pathTextBox.Padding.Horizontal + ScaleForDpi(12))
+                    : minimumContentWidth;
+                int contentWidth = Math.Min(maximumContentWidth,
+                    Math.Max(minimumContentWidth, pathPreferredWidth));
+
                 int lineHeight = Math.Max(sample.Height, TextRenderer.MeasureText(
                     "國Ag", m_pathTextBox.Font, Size.Empty,
                     TextFormatFlags.SingleLine | TextFormatFlags.NoPadding).Height);
                 int pathHeight = m_pathTextBox.Visible
-                    ? visibleLines * lineHeight + m_pathTextBox.Padding.Vertical + ScaleForDpi(8)
+                    ? Math.Max(ScaleForDpi(34), lineHeight + SystemInformation.HorizontalScrollBarHeight +
+                        m_pathTextBox.Padding.Vertical + ScaleForDpi(6))
                     : 0;
 
-                m_pathTextBox.Text = wrappedPath;
-                m_pathTextBox.Height = Math.Max(ScaleForDpi(24), pathHeight);
+                m_pathTextBox.Text = m_fullPath;
+                m_pathTextBox.Height = Math.Max(ScaleForDpi(34), pathHeight);
                 m_pathTextBox.MinimumSize = new Size(0, m_pathTextBox.Height);
 
                 Size clientContentSize = new Size(
@@ -263,106 +272,32 @@ namespace AntiDupl.NET.WinForms
             return Math.Max(1, (int)Math.Round(logicalPixels * dpi / 96.0));
         }
 
-        private static int CountLines(string value)
+        private int GetMaximumContentWidth()
         {
-            if (string.IsNullOrEmpty(value))
+            // Do not access this.Handle during construction: that would create
+            // the native handle before the panel is attached to its owner form.
+            Form owner = FindForm();
+            Rectangle workingArea;
+            if (owner != null && owner.IsHandleCreated)
+                workingArea = Screen.FromControl(owner).WorkingArea;
+            else if (IsHandleCreated)
+                workingArea = Screen.FromControl(this).WorkingArea;
+            else
+                workingArea = Screen.PrimaryScreen.WorkingArea;
+
+            int workAreaLimit = (int)Math.Floor(workingArea.Width * MAX_DIALOG_WORK_AREA_RATIO);
+            int maxContentWidth = workAreaLimit - ScaleForDpi(72);
+            return Math.Max(1, maxContentWidth);
+        }
+
+        private static int MeasurePathTextWidth(string fullPath, Font font)
+        {
+            if (string.IsNullOrEmpty(fullPath) || font == null)
                 return 0;
 
-            int lines = 1;
-            for (int i = 0; i < value.Length; ++i)
-            {
-                if (value[i] == '\n')
-                    ++lines;
-            }
-            return lines;
-        }
-
-        /// <summary>
-        /// Inserts line breaks into the displayed copy only. Every character from
-        /// the supplied path is retained, including the drive/share root and filename.
-        /// </summary>
-        private static string WrapPathToLines(string fullPath, int availableWidth, Font font)
-        {
-            if (string.IsNullOrEmpty(fullPath))
-                return string.Empty;
-
-            availableWidth = Math.Max(160, availableWidth);
-            StringBuilder result = new StringBuilder(fullPath.Length + 16);
-            int offset = 0;
-
-            while (offset < fullPath.Length)
-            {
-                int fitEnd = FindLargestFittingEnd(fullPath, offset, availableWidth, font);
-                if (fitEnd < fullPath.Length)
-                {
-                    int fittedLength = fitEnd - offset;
-                    int separatorSearchLength = Math.Max(0, fittedLength);
-                    if (separatorSearchLength > 0)
-                    {
-                        int separator = fullPath.LastIndexOfAny(
-                            new char[] { '\\', '/' }, fitEnd - 1, separatorSearchLength);
-                        int minimumSeparator = offset + Math.Max(1, fittedLength / 3);
-                        if (separator >= minimumSeparator)
-                            fitEnd = separator + 1;
-                    }
-                }
-
-                if (fitEnd <= offset)
-                    fitEnd = NextTextElementEnd(fullPath, offset);
-
-                if (result.Length > 0)
-                    result.Append(Environment.NewLine);
-                result.Append(fullPath, offset, fitEnd - offset);
-                offset = fitEnd;
-            }
-
-            return result.ToString();
-        }
-
-        private static int FindLargestFittingEnd(string value, int start, int width, Font font)
-        {
-            int low = start + 1;
-            int high = value.Length;
-            int best = start;
-
-            while (low <= high)
-            {
-                int middle = low + (high - low) / 2;
-                middle = AvoidSurrogateSplit(value, start, middle);
-                if (middle <= start)
-                    middle = NextTextElementEnd(value, start);
-
-                string candidate = value.Substring(start, middle - start);
-                int measuredWidth = TextRenderer.MeasureText(candidate, font, Size.Empty,
-                    TextFormatFlags.SingleLine | TextFormatFlags.NoPadding).Width;
-                if (measuredWidth <= width)
-                {
-                    best = middle;
-                    low = middle + 1;
-                }
-                else
-                {
-                    high = middle - 1;
-                }
-            }
-
-            return best;
-        }
-
-        private static int AvoidSurrogateSplit(string value, int start, int end)
-        {
-            if (end > start && end < value.Length &&
-                char.IsHighSurrogate(value[end - 1]) && char.IsLowSurrogate(value[end]))
-                return end - 1;
-            return end;
-        }
-
-        private static int NextTextElementEnd(string value, int start)
-        {
-            if (start + 1 < value.Length && char.IsHighSurrogate(value[start]) &&
-                char.IsLowSurrogate(value[start + 1]))
-                return start + 2;
-            return Math.Min(value.Length, start + 1);
+            Size measured = TextRenderer.MeasureText(fullPath, font, Size.Empty,
+                TextFormatFlags.SingleLine | TextFormatFlags.NoPadding | TextFormatFlags.TextBoxControl);
+            return Math.Max(0, measured.Width);
         }
 
         private void UpdateDisplayedPath()
@@ -374,22 +309,9 @@ namespace AntiDupl.NET.WinForms
             if (m_pathTextBox.Visible != hasPath)
                 m_pathTextBox.Visible = hasPath;
 
-            if (!hasPath)
-            {
-                m_pathTextBox.Text = string.Empty;
-                m_pathToolTip.SetToolTip(m_pathTextBox, string.Empty);
-                return;
-            }
-
-            int availableWidth = m_pathTextBox.ClientSize.Width;
-            if (availableWidth <= 0)
-                availableWidth = Math.Max(ScaleForDpi(160), ScaleForDpi(MINIMUM_PATH_DISPLAY_WIDTH) - ScaleForDpi(24));
-
-            // Reserve scrollbar width for stable wrapping when the full path needs scrolling.
-            availableWidth = Math.Max(ScaleForDpi(120), availableWidth - SystemInformation.VerticalScrollBarWidth);
-            string wrapped = WrapPathToLines(m_fullPath, availableWidth, m_pathTextBox.Font);
-            if (!string.Equals(m_pathTextBox.Text, wrapped, StringComparison.Ordinal))
-                m_pathTextBox.Text = wrapped;
+            string display = hasPath ? m_fullPath : string.Empty;
+            if (!string.Equals(m_pathTextBox.Text, display, StringComparison.Ordinal))
+                m_pathTextBox.Text = display;
             m_pathToolTip.SetToolTip(m_pathTextBox, m_fullPath);
         }
 
@@ -454,12 +376,14 @@ namespace AntiDupl.NET.WinForms
         protected override void OnFontChanged(EventArgs e)
         {
             base.OnFontChanged(e);
+            m_observedPathTextWidth = MeasurePathTextWidth(m_fullPath, m_pathTextBox?.Font);
             UpdateLayoutMetrics();
         }
 
         protected override void OnDpiChangedAfterParent(EventArgs e)
         {
             base.OnDpiChangedAfterParent(e);
+            m_observedPathTextWidth = MeasurePathTextWidth(m_fullPath, m_pathTextBox?.Font);
             UpdateLayoutMetrics();
         }
 

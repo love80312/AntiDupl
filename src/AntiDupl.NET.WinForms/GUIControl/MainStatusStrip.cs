@@ -1,4 +1,4 @@
-﻿/*
+/*
 * AntiDupl.NET Program (http://ermig1979.github.io/AntiDupl).
 *
 * Copyright (c) 2002-2018 Yermalayeu Ihar.
@@ -28,11 +28,6 @@ using System.Drawing;
 
 namespace AntiDupl.NET.WinForms
 {
-    /// <summary>
-    /// Compact status information for result count, current row and selection.
-    /// Each item sizes to its own text and moves into overflow when the window
-    /// becomes narrow instead of compressing every status field equally.
-    /// </summary>
     class MainStatusStrip : StatusStrip
     {
         private MainSplitContainer m_mainSplitContainer;
@@ -62,10 +57,16 @@ namespace AntiDupl.NET.WinForms
             LayoutStyle = ToolStripLayoutStyle.HorizontalStackWithOverflow;
             CanOverflow = true;
             ShowItemToolTips = true;
-            GripStyle = ToolStripGripStyle.Hidden;
-            Padding = new Padding(7, 2, 7, 2);
-            BackColor = ThemeColors.ToolStripBackground;
-            ForeColor = ThemeColors.Text;
+
+            // Preserve the native Windows status strip in the ordinary light
+            // theme. The custom palette only needs its compact themed metrics.
+            if (ThemeColors.IsCustomRendererEnabled)
+            {
+                GripStyle = ToolStripGripStyle.Hidden;
+                Padding = new Padding(7, 2, 7, 2);
+                BackColor = ThemeColors.ToolStripBackground;
+                ForeColor = ThemeColors.Text;
+            }
 
             m_totalLabel = CreateStatusLabel();
             m_currentLabel = CreateStatusLabel();
@@ -88,9 +89,10 @@ namespace AntiDupl.NET.WinForms
         private static ToolStripStatusLabel CreateStatusLabel()
         {
             ToolStripStatusLabel label = new ToolStripStatusLabel();
+            bool themed = ThemeColors.IsCustomRendererEnabled;
             ThemeColors.SetBorder(label);
-            label.Margin = new Padding(3, 1, 3, 1);
-            label.Padding = new Padding(7, 1, 7, 1);
+            label.Margin = themed ? new Padding(3, 1, 3, 1) : new Padding(0, 2, 2, 0);
+            label.Padding = themed ? new Padding(7, 1, 7, 1) : Padding.Empty;
             label.TextAlign = ContentAlignment.MiddleLeft;
             label.AutoSize = true;
             label.Overflow = ToolStripItemOverflow.AsNeeded;

@@ -1,4 +1,4 @@
-$ErrorActionPreference = 'Stop'
+﻿$ErrorActionPreference = 'Stop'
 $repositoryRoot = Split-Path -Parent $PSScriptRoot
 
 function Read-RepositoryText([string]$relativePath) {
@@ -35,17 +35,27 @@ Assert-Contains $progressPanel 'm_totalLabel\.Text\s*=\s*m_totalPrefix\s*\+' `
 Assert-Contains $progressPanel 'm_processedLabel\.Text\s*=\s*m_processedPrefix\s*\+' `
     'The processed number is displayed with its explanatory label.'
 Assert-Contains $progressPanel 'm_pathTextBox\.Multiline\s*=\s*true' `
-    'The full path uses a multiline display instead of a single clipped line.'
-Assert-Contains $progressPanel 'm_pathTextBox\.ScrollBars\s*=\s*ScrollBars\.Vertical' `
-    'Remaining path lines stay accessible when a path exceeds the dialog height.'
-Assert-Contains $progressPanel 'm_pathTextBox\.WordWrap\s*=\s*true' `
-    'The full path wraps to the available width.'
-Assert-Contains $progressPanel 'WrapPathToLines\(string fullPath, int availableWidth, Font font\)' `
-    'Long paths are wrapped by measured text width.'
-Assert-Contains $progressPanel 'result\.Append\(fullPath, offset, fitEnd - offset\)' `
-    'Path wrapping retains every source character rather than deleting filename characters.'
+    'The path field reserves one horizontal-scrollable text row.'
+Assert-Contains $progressPanel 'm_pathTextBox\.ScrollBars\s*=\s*ScrollBars\.Horizontal' `
+    'Long paths remain accessible through horizontal scrolling.'
+Assert-Contains $progressPanel 'm_pathTextBox\.WordWrap\s*=\s*false' `
+    'The path is never wrapped a second time by WinForms.'
+Assert-Contains $progressPanel 'MeasurePathTextWidth\(string fullPath, Font font\)' `
+    'The dialog width is based on the measured full path text.'
+Assert-Contains $progressPanel 'GetMaximumContentWidth\(' `
+    'The path can expand the dialog without exceeding the monitor work area.'
+Assert-Contains $progressPanel 'Math\.Floor\(workingArea\.Width \* MAX_DIALOG_WORK_AREA_RATIO\)' `
+    'The expansion limit is measured from the screen containing the owner form.'
+Assert-Contains $progressPanel 'MAX_DIALOG_WORK_AREA_RATIO = 0\.88' `
+    'Path-driven dialog growth remains capped at 88 percent of the work area.'
+Assert-NotContains $progressPanel 'WrapPathToLines|CountLines\(' `
+    'Manual path wrapping is removed to prevent accidental double-line display.'
 Assert-Contains $progressPanel 'm_pathToolTip\.SetToolTip\(m_pathTextBox, m_fullPath\)' `
     'The exact original path remains available through the tooltip.'
+Assert-Contains $progressPanel 'm_observedPathTextWidth = Math\.Max\(m_observedPathTextWidth, measuredPathWidth\)' `
+    'The dialog only expands to longer paths and does not bounce between file names.'
+Assert-Contains $progressPanel 'm_pathTextBox\.Text = display' `
+    'The complete path is shown without deleting or abbreviating characters.'
 Assert-NotContains $progressPanel 'fileName\s*=\s*fileName\.Substring\(1\)' `
     'The old filename-truncation loop is removed.'
 Assert-NotContains $progressPanel 'AutoEllipsis\s*=\s*true' `

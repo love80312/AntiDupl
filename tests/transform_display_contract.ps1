@@ -1,4 +1,4 @@
-$ErrorActionPreference = 'Stop'
+﻿$ErrorActionPreference = 'Stop'
 $repositoryRoot = Split-Path -Parent $PSScriptRoot
 
 function Read-Source([string] $relativePath) {
@@ -103,25 +103,27 @@ Require-Source $orientationTests 'actual == AD_TRANSFORM_UNCERTAIN' 'The geometr
 Require-Source $orientationTests 'AD_COMPARING_BLOCK_SSIM, 5.0' 'Real sample self-rotation coverage remains enabled at its previous threshold.'
 Require-Source $orientationTests 'AD_COMPARING_BLOCK_SSIM, 20.0' 'The original distinct-page negative test remains enabled.'
 
-# Progress path display now preserves every character in a multiline field.
-# The complete path remains available through scrolling and the tooltip.
-Require-Source $progressPanel 'WrapPathToLines(string fullPath, int availableWidth, Font font)' 'Progress paths wrap to measured lines rather than being shortened by deleting filename characters.'
-Require-Source $progressPanel 'result.Append(fullPath, offset, fitEnd - offset)' 'Every original path character is retained in the displayed text.'
-Require-Source $progressPanel 'm_pathTextBox.Multiline = true;' 'The progress path control supports multiple visible lines.'
-Require-Source $progressPanel 'm_pathTextBox.ScrollBars = ScrollBars.Vertical;' 'Long paths remain accessible through vertical scrolling.'
+# Progress path remains a single line and the dialog expands to a screen-safe width.
+Require-Source $progressPanel 'm_pathTextBox.Multiline = true;' 'The path text box uses a single non-wrapping edit row.'
+Require-Source $progressPanel 'm_pathTextBox.WordWrap = false;' 'The path field must not wrap into a second visual line.'
+Require-Source $progressPanel 'm_pathTextBox.ScrollBars = ScrollBars.Horizontal;' 'Long paths remain accessible through horizontal scrolling.'
+Require-Source $progressPanel 'm_pathTextBox.Text = m_fullPath;' 'The path text box receives the complete unmodified source path.'
 Require-Source $progressPanel 'm_pathToolTip.SetToolTip(m_pathTextBox, m_fullPath)' 'The exact original path remains available through the tooltip.'
-Require-Source $progressPanel 'm_fullPath = nextPath;' 'The full source path is retained separately from the wrapped display copy.'
+Require-Source $progressPanel 'm_fullPath = nextPath;' 'The full source path is retained independently from the display control.'
+Require-Source $progressPanel 'MeasurePathTextWidth(string fullPath, Font font)' 'The preferred dialog width is based on measured path text.'
+Require-Source $progressPanel 'GetMaximumContentWidth()' 'Path-driven width growth is capped against the monitor work area.'
+Require-Source $progressPanel 'MAX_DIALOG_WORK_AREA_RATIO = 0.88;' 'The progress dialog is kept within 88 percent of the monitor work-area width.'
+Forbid-Source $progressPanel 'WrapPathToLines|CountLines\(' 'The former manual multi-line path formatting is removed.'
 Require-Source $progressPanel 'm_totalLabel.Text = m_totalPrefix + m_totalCount.ToString();' 'The total counter value is displayed with its meaning.'
 Require-Source $progressPanel 'm_processedLabel.Text = m_processedPrefix + m_processedCount.ToString();' 'The processed counter value is displayed with its meaning.'
 Require-Source $progressPanel 'ColumnStyle(SizeType.Percent, 100F)' 'The progress bar receives all remaining row width.'
 Require-Source $progressPanel 'ColumnStyle(SizeType.AutoSize)' 'The two progress counters use content-based columns.'
 Forbid-Source $progressPanel 'ColumnStyle(SizeType.Percent, 40F)' 'The old arbitrary 40-percent progress split must not return.'
 Require-Source $progressPanel 'private const int MINIMUM_PROGRESS_WIDTH = 200;' 'The progress bar retains a readable 200-pixel logical minimum.'
-Require-Source $progressPanel 'private const int MINIMUM_PATH_DISPLAY_WIDTH = 480;' 'The path field has a bounded baseline width independent of path length.'
-Require-Source $progressPanel 'm_complexProgressBar.MinimumSize = new Size(minimumProgressWidth, ScaleForDpi(12));' 'The progress bar applies its DPI-scaled minimum width and height.'
-Require-Source $progressPanel 'm_pathTextBox.MinimumSize = new Size(0, m_pathTextBox.Height);' 'The path field enforces height without forcing a path-derived dialog width.'
+Require-Source $progressPanel 'private const int MINIMUM_PATH_DISPLAY_WIDTH = 600;' 'The progress panel has a wider baseline before measuring path length.'
+Require-Source $progressPanel 'm_pathTextBox.MinimumSize = new Size(0, m_pathTextBox.Height);' 'The path row enforces its height without forcing an unlimited width.'
 Require-Source $progressPanel 'm_tableLayoutPanel.SetColumnSpan(m_pathTextBox, 3);' 'The path occupies the full row beneath the counters and progress bar.'
-Require-Source $progressPanel 'int contentWidth = Math.Max(' 'The progress panel has a content-based stable baseline width.'
+Require-Source $progressPanel 'm_observedPathTextWidth = Math.Max(m_observedPathTextWidth, measuredPathWidth);' 'Progress dialog width grows for longer paths without shrinking between files.'
 
 $configuration = Read-Source 'src/AntiDupl/adConfig.h'
 Require-Source $configuration 'TRANSFORM_DIFFERENCE_TIE_TOLERANCE = MIN_DIFFERENCE_OF_DIFFERENT_PIXELS' 'Direction tie tolerance is derived from the existing minimum-difference floor, not an arbitrary score threshold.'

@@ -1,4 +1,4 @@
-$ErrorActionPreference = 'Stop'
+﻿$ErrorActionPreference = 'Stop'
 $repositoryRoot = Split-Path -Parent $PSScriptRoot
 
 function Read-RepositoryText([string]$relativePath) {
@@ -71,9 +71,17 @@ Assert-Contains $progressPanel 'SetAbsoluteColumnWidth\(0,\s*counterWidth\)' `
 Assert-Contains $progressPanel 'SetAbsoluteColumnWidth\(1,\s*counterWidth\)' `
     'The processed counter column must use the measured counter width.'
 Assert-Contains $progressPanel 'm_pathTextBox\.Multiline\s*=\s*true' `
-    'The separate path field must display multiple lines.'
-Assert-Contains $progressPanel 'm_pathTextBox\.ScrollBars\s*=\s*ScrollBars\.Vertical' `
-    'The complete path remains accessible when it exceeds the visible field height.'
+    'The separate path field reserves one horizontal-scrollable text row.'
+Assert-Contains $progressPanel 'm_pathTextBox\.ScrollBars\s*=\s*ScrollBars\.Horizontal' `
+    'The complete path remains accessible through a horizontal scrollbar.'
+Assert-Contains $progressPanel 'm_pathTextBox\.WordWrap\s*=\s*false' `
+    'The path row remains visually single-line.'
+Assert-Contains $progressPanel 'm_pathTextBox\.Text = m_fullPath' `
+    'The field displays the entire path without manual line breaks.'
+Assert-Contains $progressPanel 'GetMaximumContentWidth\(' `
+    'Path-based width expansion is limited to the available screen area.'
+Assert-Contains $progressPanel 'Math\.Floor\(workingArea\.Width \* MAX_DIALOG_WORK_AREA_RATIO\)' `
+    'The expanded dialog width is based on the active monitor work area.'
 Assert-Contains $progressPanel 'm_pathTextBox\.MinimumSize\s*=\s*new Size\(0,\s*m_pathTextBox\.Height\)' `
     'The path row must enforce only its height, never a path-derived minimum width.'
 Assert-Contains $progressPanel 'm_pathTextBox\.Visible\s*=\s*false' `

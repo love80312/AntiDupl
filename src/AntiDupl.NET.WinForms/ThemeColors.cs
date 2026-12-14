@@ -29,32 +29,17 @@ using System.Windows.Forms;
 namespace AntiDupl.NET.WinForms
 {
     /// <summary>
-    /// Central palette and lightweight control styling for every WinForms view.
-    /// The default light palette uses a quiet neutral workspace, white content
-    /// surfaces, clear text contrast and restrained selection accents. Dark and
-    /// soft-green eye-care modes remain available without changing app settings.
+    /// Central palette and lightweight control styling for the themed views.
+    /// The ordinary light theme deliberately keeps native Windows control styles.
     /// </summary>
     static public class ThemeColors
     {
         static private bool m_eyeCareMode;
         static private bool Dark { get { return Application.IsDarkModeEnabled; } }
         static private bool EyeCare { get { return m_eyeCareMode && !Dark; } }
+        static private bool Themed { get { return Dark || EyeCare; } }
 
-        // Modern light surfaces.
-        static private readonly Color LightWindow = Color.FromArgb(0xF3, 0xF5, 0xF8);
-        static private readonly Color LightSurface = Color.FromArgb(0xFF, 0xFF, 0xFF);
-        static private readonly Color LightInput = Color.FromArgb(0xFF, 0xFF, 0xFF);
-        static private readonly Color LightText = Color.FromArgb(0x1F, 0x29, 0x37);
-        static private readonly Color LightMutedText = Color.FromArgb(0x5F, 0x6B, 0x7A);
-        static private readonly Color LightBorder = Color.FromArgb(0xD8, 0xDE, 0xE8);
-        static private readonly Color LightSelection = Color.FromArgb(0xE4, 0xEE, 0xFF);
-        static private readonly Color LightSelectionText = Color.FromArgb(0x18, 0x3D, 0x73);
-        static private readonly Color LightPreview = Color.FromArgb(0xED, 0xF1, 0xF5);
-        static private readonly Color LightToolStrip = Color.FromArgb(0xF8, 0xFA, 0xFC);
-        static private readonly Color LightAlternateRow = Color.FromArgb(0xF7, 0xF9, 0xFC);
-        static private readonly Color LightAccent = Color.FromArgb(0x25, 0x63, 0xEB);
 
-        // Existing eye-care palette.
         static private readonly Color EyeCareWindow = Color.FromArgb(0xE9, 0xEF, 0xE4);
         static private readonly Color EyeCareSurface = Color.FromArgb(0xE3, 0xEB, 0xDE);
         static private readonly Color EyeCareInput = Color.FromArgb(0xF6, 0xF8, 0xF2);
@@ -70,116 +55,112 @@ namespace AntiDupl.NET.WinForms
             {
                 if (EyeCare) return EyeCareBorder;
                 if (Dark) return Color.FromArgb(0x4B, 0x55, 0x63);
-                return LightBorder;
+                return SystemColors.ControlDark;
             }
         }
 
-        /// <summary>True when the soft-green eye-care palette is active.</summary>
         static public bool IsEyeCareModeEnabled { get { return EyeCare; } }
+        static public bool IsCustomRendererEnabled { get { return Themed; } }
 
-        /// <summary>True when the application uses its shared palette renderer.</summary>
-        static public bool IsCustomRendererEnabled { get { return true; } }
-
-        /// <summary>Choose the application palette before the first Form is created.</summary>
         static public void SetEyeCareMode(bool enabled)
         {
             m_eyeCareMode = enabled;
         }
 
-        /// <summary>Background used by menus and toolbars.</summary>
         static public Color ToolStripBackground
         {
             get
             {
                 if (EyeCare) return EyeCareToolStrip;
                 if (Dark) return Color.FromArgb(0x26, 0x2B, 0x33);
-                return LightToolStrip;
+                return SystemColors.Control;
             }
         }
 
-        /// <summary>Primary foreground colour for application controls.</summary>
         static public Color Text
         {
             get
             {
                 if (EyeCare) return EyeCareText;
                 if (Dark) return Color.FromArgb(0xF3, 0xF4, 0xF6);
-                return LightText;
+                return SystemColors.ControlText;
             }
         }
 
-        /// <summary>Secondary text colour for subdued status information.</summary>
         static public Color MutedText
         {
             get
             {
                 if (EyeCare) return Color.FromArgb(0x5B, 0x6A, 0x5C);
                 if (Dark) return Color.FromArgb(0xB6, 0xC0, 0xCE);
-                return LightMutedText;
+                return SystemColors.GrayText;
             }
         }
 
-        /// <summary>Default content surface for panels, tabs and groups.</summary>
         static public Color SurfaceBackground
         {
             get
             {
                 if (EyeCare) return EyeCareSurface;
                 if (Dark) return Color.FromArgb(0x2D, 0x34, 0x3F);
-                return LightSurface;
+                return SystemColors.Control;
             }
         }
 
-        /// <summary>Input control background.</summary>
         static public Color InputBackground
         {
             get
             {
                 if (EyeCare) return EyeCareInput;
                 if (Dark) return Color.FromArgb(0x20, 0x25, 0x2D);
-                return LightInput;
+                return SystemColors.Window;
             }
         }
 
-        /// <summary>Selected rows and controls.</summary>
         static public Color Selection
         {
             get
             {
                 if (EyeCare) return EyeCareSelection;
                 if (Dark) return Color.FromArgb(0x1E, 0x4C, 0x8A);
-                return LightSelection;
+                return SystemColors.Highlight;
             }
         }
 
-        /// <summary>Text colour used on selected controls.</summary>
         static public Color SelectionText
         {
             get
             {
                 if (EyeCare) return EyeCareText;
                 if (Dark) return Text;
-                return LightSelectionText;
+                return SystemColors.HighlightText;
             }
         }
 
-        /// <summary>Selected rows in the results table.</summary>
-        static public Color GridSelection { get { return Selection; } }
+        // Keep the original results-grid selection colours used before the
+        // newer light palette was introduced. They are intentionally distinct
+        // from the Windows-native selection colours used by other controls.
+        static public Color GridSelection
+        {
+            get
+            {
+                return EyeCare ? EyeCareSelection : Color.FromArgb(0x1E, 0x4C, 0x8A);
+            }
+        }
 
-        /// <summary>Selected row text in the results table.</summary>
-        static public Color GridSelectionText { get { return SelectionText; } }
-
-        /// <summary>Draw a subtle outline around the current row in light themes.</summary>
+        static public Color GridSelectionText
+        {
+            get
+            {
+                return EyeCare ? EyeCareText : Color.FromArgb(0xF8, 0xF8, 0xF8);
+            }
+        }
         static public bool CurrentRowOutline { get { return !Dark; } }
 
-        /// <summary>
-        /// Applies the shared palette after a form has constructed its controls.
-        /// Styling is performed once per form and uses native WinForms controls;
-        /// no animation, timer or per-frame drawing is introduced.
-        /// </summary>
+        /// <summary>Apply custom colours only for dark and eye-care themes.</summary>
         static public void Apply(Form form)
         {
-            if (form == null || form.IsDisposed)
+            if (form == null || form.IsDisposed || !Themed)
                 return;
 
             form.BackColor = WindowBackground;
@@ -196,7 +177,7 @@ namespace AntiDupl.NET.WinForms
             {
                 if (EyeCare) return EyeCareWindow;
                 if (Dark) return Color.FromArgb(0x20, 0x25, 0x2D);
-                return LightWindow;
+                return SystemColors.Control;
             }
         }
 
@@ -205,11 +186,8 @@ namespace AntiDupl.NET.WinForms
             foreach (Control control in parent.Controls)
             {
                 control.ForeColor = Text;
-
                 if (control.ContextMenuStrip != null)
-                {
                     ApplyToolStrip(control.ContextMenuStrip);
-                }
 
                 if (control is ToolStrip toolStrip)
                 {
@@ -237,8 +215,7 @@ namespace AntiDupl.NET.WinForms
                     grid.DefaultCellStyle.ForeColor = Text;
                     grid.DefaultCellStyle.SelectionBackColor = GridSelection;
                     grid.DefaultCellStyle.SelectionForeColor = GridSelectionText;
-                    grid.AlternatingRowsDefaultCellStyle.BackColor = EyeCare ? EyeCareWindow :
-                        (Dark ? Color.FromArgb(0x27, 0x2E, 0x38) : LightAlternateRow);
+                    grid.AlternatingRowsDefaultCellStyle.BackColor = EyeCare ? EyeCareWindow : Color.FromArgb(0x27, 0x2E, 0x38);
                     grid.ColumnHeadersDefaultCellStyle.BackColor = SurfaceBackground;
                     grid.ColumnHeadersDefaultCellStyle.ForeColor = Text;
                     grid.ColumnHeadersDefaultCellStyle.SelectionBackColor = SurfaceBackground;
@@ -305,7 +282,6 @@ namespace AntiDupl.NET.WinForms
                 ToolStripControlHost host = item as ToolStripControlHost;
                 if (host == null || host.Control == null)
                     continue;
-
                 host.Control.BackColor = InputBackground;
                 host.Control.ForeColor = Text;
                 ComboBox comboBox = host.Control as ComboBox;
@@ -316,8 +292,6 @@ namespace AntiDupl.NET.WinForms
                 }
             }
 
-            // Preserve per-toolbar renderer state, such as the checked-state
-            // frame used by the difference-highlight command button.
             if (!(toolStrip.Renderer is ThemedToolStripRenderer))
                 ThemedToolStripRenderer.Set(toolStrip);
         }
@@ -330,7 +304,6 @@ namespace AntiDupl.NET.WinForms
             TabControl tabControl = sender as TabControl;
             if (tabControl == null || tabControl.IsDisposed || !tabControl.IsHandleCreated)
                 return;
-
             try
             {
                 tabControl.BeginInvoke(new Action(() => SetComboBoxTheme(tabControl)));
@@ -345,7 +318,6 @@ namespace AntiDupl.NET.WinForms
         {
             if (parent == null || parent.IsDisposed)
                 return;
-
             foreach (Control control in parent.Controls)
             {
                 ComboBox comboBox = control as ComboBox;
@@ -356,14 +328,8 @@ namespace AntiDupl.NET.WinForms
                         SetWindowTheme(comboBox.Handle, "DarkMode_CFD", null);
                         comboBox.Invalidate();
                     }
-                    catch (DllNotFoundException)
-                    {
-                        // Keep controls usable where the native theme API is unavailable.
-                    }
-                    catch (EntryPointNotFoundException)
-                    {
-                        // Keep controls usable where the native theme API is unavailable.
-                    }
+                    catch (DllNotFoundException) { }
+                    catch (EntryPointNotFoundException) { }
                 }
                 if (control.HasChildren)
                     SetComboBoxTheme(control);
@@ -372,14 +338,12 @@ namespace AntiDupl.NET.WinForms
 
         [DllImport("dwmapi.dll")]
         static private extern int DwmSetWindowAttribute(IntPtr hwnd, int attribute, ref int value, int size);
-
         [DllImport("user32.dll")]
         static private extern bool RedrawWindow(IntPtr hwnd, IntPtr rect, IntPtr region, uint flags);
 
         private const int DWMWA_CLOAK = 13;
         private const uint RDW_INVALIDATE = 0x0001, RDW_ALLCHILDREN = 0x0080, RDW_UPDATENOW = 0x0100;
 
-        // Avoid a white flash before a dark window and its child controls paint.
         static private void HideUntilPainted(Form form)
         {
             bool shown = false;
@@ -404,10 +368,7 @@ namespace AntiDupl.NET.WinForms
                             SetCloak(form, false);
                         }));
                     }
-                    catch (InvalidOperationException)
-                    {
-                        // The form may be closing while its first paint is queued.
-                    }
+                    catch (InvalidOperationException) { }
                 }
             };
         }
@@ -421,14 +382,8 @@ namespace AntiDupl.NET.WinForms
                 int value = cloak ? 1 : 0;
                 DwmSetWindowAttribute(form.Handle, DWMWA_CLOAK, ref value, sizeof(int));
             }
-            catch (DllNotFoundException)
-            {
-                // DWM is not available in some remote/legacy desktop sessions.
-            }
-            catch (EntryPointNotFoundException)
-            {
-                // Keep the form usable when a desktop compositor API is absent.
-            }
+            catch (DllNotFoundException) { }
+            catch (EntryPointNotFoundException) { }
         }
 
         static public Color Worse
@@ -437,11 +392,10 @@ namespace AntiDupl.NET.WinForms
             {
                 if (EyeCare) return Color.FromArgb(0xB4, 0x4F, 0x48);
                 if (Dark) return Color.FromArgb(0xFF, 0x70, 0x70);
-                return Color.FromArgb(0xC4, 0x2B, 0x32);
+                return Color.Red;
             }
         }
 
-        /// <summary>Returns a selection-safe version of a diagnostic colour.</summary>
         static public Color OnSelection(Color color)
         {
             if (color.IsEmpty || color.GetSaturation() < 0.25f || IsGreyish(color))
@@ -457,12 +411,13 @@ namespace AntiDupl.NET.WinForms
             if (Contrast(color, back) >= SELECTION_CONTRAST)
                 return color;
             bool darken = Contrast(Color.Black, back) >= Contrast(Color.White, back);
-            float h = color.GetHue(), s = color.GetSaturation(), l = color.GetBrightness();
+            float h = color.GetHue(), saturation = color.GetSaturation(), lightness = color.GetBrightness();
             Color candidate = color;
             for (int step = 1; step <= 100; ++step)
             {
-                float l2 = darken ? l * (1 - step / 100f) : l + (1 - l) * step / 100f;
-                candidate = FromHsl(h, s, l2);
+                float nextLightness = darken ? lightness * (1 - step / 100f) :
+                    lightness + (1 - lightness) * step / 100f;
+                candidate = FromHsl(h, saturation, nextLightness);
                 if (Contrast(candidate, back) >= SELECTION_CONTRAST)
                     break;
             }
@@ -471,41 +426,46 @@ namespace AntiDupl.NET.WinForms
 
         const double SELECTION_CONTRAST = 3.0;
 
-        static bool IsGreyish(Color c)
+        static bool IsGreyish(Color color)
         {
-            return Math.Max(c.R, Math.Max(c.G, c.B)) - Math.Min(c.R, Math.Min(c.G, c.B)) < 32;
+            return Math.Max(color.R, Math.Max(color.G, color.B)) -
+                Math.Min(color.R, Math.Min(color.G, color.B)) < 32;
         }
 
-        static double Luminance(Color c)
+        static double Luminance(Color color)
         {
-            Func<int, double> lin = v =>
+            Func<int, double> linearize = value =>
             {
-                double x = v / 255.0;
-                return x <= 0.04045 ? x / 12.92 : Math.Pow((x + 0.055) / 1.055, 2.4);
+                double component = value / 255.0;
+                return component <= 0.04045 ? component / 12.92 :
+                    Math.Pow((component + 0.055) / 1.055, 2.4);
             };
-            return 0.2126 * lin(c.R) + 0.7152 * lin(c.G) + 0.0722 * lin(c.B);
+            return 0.2126 * linearize(color.R) + 0.7152 * linearize(color.G) +
+                0.0722 * linearize(color.B);
         }
 
-        static double Contrast(Color a, Color b)
+        static double Contrast(Color first, Color second)
         {
-            double la = Luminance(a), lb = Luminance(b);
-            return (Math.Max(la, lb) + 0.05) / (Math.Min(la, lb) + 0.05);
+            double firstLuminance = Luminance(first), secondLuminance = Luminance(second);
+            return (Math.Max(firstLuminance, secondLuminance) + 0.05) /
+                (Math.Min(firstLuminance, secondLuminance) + 0.05);
         }
 
-        static Color FromHsl(float h, float s, float l)
+        static Color FromHsl(float hue, float saturation, float lightness)
         {
-            float c = (1 - Math.Abs(2 * l - 1)) * s;
-            float x = c * (1 - Math.Abs(h / 60f % 2 - 1));
-            float m = l - c / 2;
-            float r, g, b;
-            if (h < 60) { r = c; g = x; b = 0; }
-            else if (h < 120) { r = x; g = c; b = 0; }
-            else if (h < 180) { r = 0; g = c; b = x; }
-            else if (h < 240) { r = 0; g = x; b = c; }
-            else if (h < 300) { r = x; g = 0; b = c; }
-            else { r = c; g = 0; b = x; }
-            Func<float, int> to = v => Math.Max(0, Math.Min(255, (int)Math.Round((v + m) * 255)));
-            return Color.FromArgb(to(r), to(g), to(b));
+            float chroma = (1 - Math.Abs(2 * lightness - 1)) * saturation;
+            float x = chroma * (1 - Math.Abs(hue / 60f % 2 - 1));
+            float m = lightness - chroma / 2;
+            float red, green, blue;
+            if (hue < 60) { red = chroma; green = x; blue = 0; }
+            else if (hue < 120) { red = x; green = chroma; blue = 0; }
+            else if (hue < 180) { red = 0; green = chroma; blue = x; }
+            else if (hue < 240) { red = 0; green = x; blue = chroma; }
+            else if (hue < 300) { red = x; green = 0; blue = chroma; }
+            else { red = chroma; green = 0; blue = x; }
+            Func<float, int> toByte = value => Math.Max(0, Math.Min(255,
+                (int)Math.Round((value + m) * 255)));
+            return Color.FromArgb(toByte(red), toByte(green), toByte(blue));
         }
 
         static public Color PreviewBackground
@@ -514,7 +474,7 @@ namespace AntiDupl.NET.WinForms
             {
                 if (EyeCare) return EyeCarePreview;
                 if (Dark) return Color.FromArgb(0x1B, 0x20, 0x27);
-                return LightPreview;
+                return Color.DarkGray;
             }
         }
 
@@ -524,7 +484,7 @@ namespace AntiDupl.NET.WinForms
             {
                 if (EyeCare) return EyeCareBorder;
                 if (Dark) return Color.FromArgb(0x4B, 0x55, 0x63);
-                return LightBorder;
+                return Color.LightGray;
             }
         }
 
@@ -534,29 +494,44 @@ namespace AntiDupl.NET.WinForms
             {
                 if (EyeCare) return Color.FromArgb(0x4C, 0x70, 0x53);
                 if (Dark) return Color.FromArgb(0x67, 0xB0, 0xFF);
-                return LightAccent;
+                return Color.Empty;
             }
         }
 
         static public void SetBorder(Label label)
         {
             if (label == null) return;
-            label.BorderStyle = BorderStyle.None;
-            SetLine(label);
+            if (Themed)
+            {
+                label.BorderStyle = BorderStyle.None;
+                SetLine(label);
+            }
+            else
+                label.BorderStyle = BorderStyle.Fixed3D;
         }
 
         static public void SetBorder(Panel panel)
         {
             if (panel == null) return;
-            panel.Padding = new Padding(1);
-            SetLine(panel);
+            if (Themed)
+            {
+                panel.Padding = new Padding(1);
+                SetLine(panel);
+            }
+            else
+                panel.BorderStyle = BorderStyle.Fixed3D;
         }
 
         static public void SetBorder(PictureBox pictureBox)
         {
             if (pictureBox == null) return;
-            pictureBox.BorderStyle = BorderStyle.None;
-            SetLine(pictureBox);
+            if (Themed)
+            {
+                pictureBox.BorderStyle = BorderStyle.None;
+                SetLine(pictureBox);
+            }
+            else
+                pictureBox.BorderStyle = BorderStyle.Fixed3D;
         }
 
         static private void SetLine(Control control)
@@ -579,15 +554,23 @@ namespace AntiDupl.NET.WinForms
             ((Control)sender).Invalidate();
         }
 
-        static public BorderStyle SplitContainerBorder { get { return BorderStyle.None; } }
-        static public BorderStyle ResultsTableBorder { get { return BorderStyle.FixedSingle; } }
+        static public BorderStyle SplitContainerBorder { get { return Themed ? BorderStyle.None : BorderStyle.Fixed3D; } }
+        static public BorderStyle ResultsTableBorder { get { return Themed ? BorderStyle.None : BorderStyle.FixedSingle; } }
 
         static public void SetBorder(ToolStripStatusLabel label)
         {
             if (label == null) return;
-            label.BorderSides = ToolStripStatusLabelBorderSides.None;
-            label.DisplayStyle = ToolStripItemDisplayStyle.None;
-            label.Paint += new PaintEventHandler(OnPaintStatusLabel);
+            if (Themed)
+            {
+                label.BorderSides = ToolStripStatusLabelBorderSides.None;
+                label.DisplayStyle = ToolStripItemDisplayStyle.None;
+                label.Paint += new PaintEventHandler(OnPaintStatusLabel);
+            }
+            else
+            {
+                label.BorderStyle = Border3DStyle.SunkenOuter;
+                label.BorderSides = ToolStripStatusLabelBorderSides.All;
+            }
         }
 
         static private void OnPaintStatusLabel(object sender, PaintEventArgs e)
@@ -595,7 +578,8 @@ namespace AntiDupl.NET.WinForms
             ToolStripItem item = (ToolStripItem)sender;
             Rectangle text = new Rectangle(2, 0, Math.Max(0, item.Width - 5), item.Height);
             TextRenderer.DrawText(e.Graphics, item.Text, item.Font, text, Text,
-                TextFormatFlags.Left | TextFormatFlags.VerticalCenter | TextFormatFlags.SingleLine | TextFormatFlags.EndEllipsis);
+                TextFormatFlags.Left | TextFormatFlags.VerticalCenter |
+                TextFormatFlags.SingleLine | TextFormatFlags.EndEllipsis);
             using (Pen pen = new Pen(BorderColor))
                 e.Graphics.DrawLine(pen, item.Width - 1, 3, item.Width - 1, item.Height - 4);
         }

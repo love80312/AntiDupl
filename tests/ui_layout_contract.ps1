@@ -66,6 +66,12 @@ Assert-Contains $statusStrip 'label\.Overflow\s*=\s*ToolStripItemOverflow\.AsNee
 Assert-Contains $statusStrip 'ShowItemToolTips\s*=\s*true' `
     'MainStatusStrip must expose full text through tooltips when space is limited.'
 Write-Output 'PASS status labels auto-size and retain full text through ToolTips/overflow.'
+Assert-Contains $statusStrip 'bool themed = ThemeColors\.IsCustomRendererEnabled' `
+    'Status-strip metrics must switch between native light and custom themed layouts.'
+Assert-Contains $statusStrip 'new Padding\(0, 2, 2, 0\)' `
+    'The light status strip must retain the original compact left-bottom text spacing.'
+Assert-Contains $statusStrip 'label\.Padding = themed \? new Padding\(7, 1, 7, 1\) : Padding\.Empty' `
+    'The light status text must not be squeezed by custom-theme padding.'
 
 # The main window restores its saved normal bounds, limiting only to the real
 # monitor work area rather than imposing an arbitrary percentage cap.
@@ -114,7 +120,7 @@ Assert-Contains $settingsLayout 'workingArea\.Height\s*\*\s*0\.84' `
     'Options dialog must be capped to 84 percent of the current working-area height.'
 Assert-Contains $settingsLayout 'FormatDescriptionForReading' `
     'Options descriptions must receive readable paragraph spacing.'
-Assert-Contains $settingsLayout 'TextChanged\s*+=' `
+Assert-Contains $settingsLayout 'TextChanged\s*\+=' `
     'Algorithm description spacing must be reapplied when the selected algorithm changes.'
 Assert-Contains $settingsLayout 'new\s+Padding\(8,\s*10,\s*8,\s*14\)' `
     'Option description labels must retain readable outer paragraph spacing.'
@@ -312,6 +318,11 @@ if (-not $?) {
 & (Join-Path $PSScriptRoot 'image_quality_contract.ps1')
 if (-not $?) {
     throw 'Image-quality source-contract tests failed.'
+}
+
+& (Join-Path $PSScriptRoot 'native_core_scope_contract.ps1')
+if (-not $?) {
+    throw 'Native comparison core scope contract failed.'
 }
 
 Write-Output 'ALL WINFORMS UI, IMAGE QUALITY AND DIFFERENCE REGION CONTRACT TESTS PASSED'
