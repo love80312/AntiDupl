@@ -29,14 +29,14 @@ using System.Drawing;
 namespace AntiDupl.NET.WinForms
 {
     /// <summary>
-    /// Displays counters, progress and the current path in a DPI-aware compact row.
-    /// Counter columns are measured explicitly so their labels cannot collapse in
-    /// an AutoSize/Dock.Fill table-layout combination.
+    /// Displays progress counters and the progress bar on the first row, with
+    /// the current path on a separate row. The path therefore never competes
+    /// with the progress bar for horizontal space or determines dialog width.
     /// </summary>
     public class ProgressPanel : Panel
     {
-        private const int MINIMUM_PROGRESS_WIDTH = 160;
-        private const int MAXIMUM_PATH_DISPLAY_WIDTH = 280;
+        private const int MINIMUM_PROGRESS_WIDTH = 200;
+        private const int MAXIMUM_PATH_DISPLAY_WIDTH = 480;
 
         private Label m_totalLabel;
         private Label m_currentLabel;
@@ -48,6 +48,8 @@ namespace AntiDupl.NET.WinForms
         private int m_pathColumnWidth;
         private int m_counterWidth;
         private int m_rowHeight;
+        private int m_pathRowHeight;
+        private Size m_preferredOuterSize;
         private bool m_updatingMetrics;
 
         public ProgressPanel()
@@ -65,18 +67,15 @@ namespace AntiDupl.NET.WinForms
             AutoSize = true;
             AutoSizeMode = AutoSizeMode.GrowAndShrink;
 
-            m_tableLayoutPanel = InitFactory.Layout.Create(4, 1);
+            m_tableLayoutPanel = InitFactory.Layout.Create(3, 2);
             m_tableLayoutPanel.Dock = DockStyle.Fill;
             m_tableLayoutPanel.Margin = new Padding(0);
             m_tableLayoutPanel.Padding = new Padding(0);
             m_tableLayoutPanel.RowStyles.Add(new RowStyle(SizeType.AutoSize));
-
-            // Only the progress-bar cell is flexible. The counter and path cells
-            // receive explicit widths from the text measurements below.
+            m_tableLayoutPanel.RowStyles.Add(new RowStyle(SizeType.AutoSize));
             m_tableLayoutPanel.ColumnStyles.Add(new ColumnStyle(SizeType.AutoSize));
             m_tableLayoutPanel.ColumnStyles.Add(new ColumnStyle(SizeType.AutoSize));
             m_tableLayoutPanel.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 100F));
-            m_tableLayoutPanel.ColumnStyles.Add(new ColumnStyle(SizeType.AutoSize));
             Controls.Add(m_tableLayoutPanel);
 
             m_totalLabel = CreateCounterLabel();
@@ -97,9 +96,12 @@ namespace AntiDupl.NET.WinForms
             m_pathLabel.AutoEllipsis = true;
             m_pathLabel.Visible = false;
             m_pathLabel.TextAlign = ContentAlignment.MiddleLeft;
-            m_pathLabel.Margin = new Padding(4, 0, 0, 0);
+            m_pathLabel.Margin = new Padding(4, 4, 4, 0);
+            m_pathLabel.Padding = new Padding(4, 0, 4, 0);
+            m_pathLabel.Resize += new EventHandler(OnPathLabelResize);
             ThemeColors.SetBorder(m_pathLabel);
-            m_tableLayoutPanel.Controls.Add(m_pathLabel, 3, 0);
+            m_tableLayoutPanel.Controls.Add(m_pathLabel, 0, 1);
+            m_tableLayoutPanel.SetColumnSpan(m_pathLabel, 3);
 
             m_pathToolTip = new ToolTip();
             m_pathToolTip.ShowAlways = true;
@@ -122,8 +124,8 @@ namespace AntiDupl.NET.WinForms
         /// </summary>
         public override Size GetPreferredSize(Size proposedSize)
         {
-            if (MinimumSize.Width > 0 && MinimumSize.Height > 0)
-                return MinimumSize;
+            if (m_preferredOuterSize.Width > 0 && m_preferredOuterSize.Height > 0)
+                return m_preferredOuterSize;
             return base.GetPreferredSize(proposedSize);
         }
 
@@ -135,8 +137,9 @@ namespace AntiDupl.NET.WinForms
         }
 
         /// <summary>
-        /// Measures the counter labels and optional path with the active font and
-        /// DPI. The progress bar receives the width left after these fixed fields.
+        /// Measures the counter row using the active font and DPI. The progress
+        /// bar receives all remaining width; the path occupies a second row and
+        /// is deliberately excluded from the dialog's minimum width.
         /// </summary>
         private void UpdateLayoutMetrics()
         {
@@ -151,7 +154,8 @@ namespace AntiDupl.NET.WinForms
                 Size sampleTextSize = TextRenderer.MeasureText(
                     "國Ag", m_totalLabel.Font, Size.Empty,
                     TextFormatFlags.SingleLine | TextFormatFlags.NoPadding);
-                m_rowHeight = Math.Max(ScaleForDpi(26), sampleTextSize.Height + ScaleForDpi(8));
+                m_rowHeight = Math.Max(ScaleForDpi(28), sampleTextSize.Height + ScaleForDpi(8));
+                m_pathRowHeight = Math.Max(ScaleForDpi(24), sampleTextSize.Height + ScaleForDpi(4));
 
                 int counterWidth = MeasureCounterWidth();
                 m_counterWidth = counterWidth;
@@ -159,60 +163,37 @@ namespace AntiDupl.NET.WinForms
                 m_currentLabel.MinimumSize = new Size(counterWidth, m_rowHeight);
 
                 int minimumProgressWidth = MinimumProgressWidth();
-                m_complexProgressBar.MinimumSize = new Size(minimumProgressWidth, 0);
+                m_complexProgressBar.MinimumSize = new Size(minimumProgressWidth, ScaleForDpi(12));
 
                 if (m_pathLabel.Visible)
-                {
-                    // PreferredSize is retained as a secondary lower bound, but it
-                    // is not a text measurement for an AutoSize=false, Dock=Fill
-                    // label. Measure the actual displayed text as well, otherwise
-                    // the path cell can collapse to the label's old/default width.
-                    int preferredPathWidth = Math.Min(MaximumPathWidth(), m_pathLabel.PreferredSize.Width);
-                    int measuredTextWidth = TextRenderer.MeasureText(
-                        m_pathLabel.Text ?? string.Empty, m_pathLabel.Font, Size.Empty,
-                        TextFormatFlags.SingleLine | TextFormatFlags.NoPadding).Width;
-                    int measuredPathWidth = Math.Min(MaximumPathWidth(),
-                        Math.Max(preferredPathWidth, measuredTextWidth + ScaleForDpi(8)));
-
-                    // Keep the widest shortened path seen in this operation so
-                    // the window does not repeatedly grow and shrink per file.
-                    m_pathColumnWidth = Math.Max(m_pathColumnWidth, measuredPathWidth);
-                    m_pathLabel.MinimumSize = new Size(m_pathColumnWidth, 0);
-                    m_pathLabel.Size = new Size(m_pathColumnWidth, m_rowHeight);
-                }
+                    m_pathLabel.MinimumSize = new Size(0, m_pathRowHeight);
                 else
-                {
-                    m_pathColumnWidth = 0;
                     m_pathLabel.MinimumSize = Size.Empty;
-                    m_pathLabel.Size = Size.Empty;
-                }
 
                 SetAbsoluteColumnWidth(0, counterWidth);
                 SetAbsoluteColumnWidth(1, counterWidth);
-                // Column 2 stays Percent 100F and receives the remaining width.
-                SetAbsoluteColumnWidth(3, m_pathLabel.Visible
-                    ? m_pathColumnWidth + m_pathLabel.Margin.Horizontal
-                    : 0);
+                // Column 2 remains Percent 100F and gives the progress bar the
+                // remaining space after the two measured counter columns.
 
-                int pathWidth = m_pathColumnWidth;
-                int pathMargins = m_pathLabel.Visible ? m_pathLabel.Margin.Horizontal : 0;
                 int margins = m_totalLabel.Margin.Horizontal + m_currentLabel.Margin.Horizontal +
-                    m_complexProgressBar.Margin.Horizontal + pathMargins;
-                int minimumWidth = counterWidth * 2 + minimumProgressWidth + margins + pathWidth;
-
-                // ThemeColors may add panel padding or a native border. SizeFromClientSize
-                // accounts for the latter, while Padding is included explicitly so the
-                // auto-sized table never places the text row below the panel's client area.
+                    m_complexProgressBar.Margin.Horizontal;
+                int minimumWidth = counterWidth * 2 + minimumProgressWidth + margins;
+                int pathHeight = m_pathLabel.Visible
+                    ? m_pathRowHeight + m_pathLabel.Margin.Vertical
+                    : 0;
                 Size clientContentSize = new Size(
                     minimumWidth + Padding.Horizontal,
-                    m_rowHeight + Padding.Vertical);
-                Size nextMinimumSize = SizeFromClientSize(clientContentSize);
-                minimumSizeChanged = MinimumSize != nextMinimumSize;
-                MinimumSize = nextMinimumSize;
-                Size = nextMinimumSize;
+                    m_rowHeight + pathHeight + Padding.Vertical);
+                Size nextPreferredOuterSize = SizeFromClientSize(clientContentSize);
+                minimumSizeChanged = m_preferredOuterSize != nextPreferredOuterSize;
+                m_preferredOuterSize = nextPreferredOuterSize;
+                MinimumSize = nextPreferredOuterSize;
+                Size = nextPreferredOuterSize;
 
                 m_tableLayoutPanel.PerformLayout();
                 PerformLayout();
+                m_pathColumnWidth = Math.Max(0, m_pathLabel.Width + m_pathLabel.Margin.Horizontal);
+                UpdateDisplayedPath();
             }
             finally
             {
@@ -265,10 +246,30 @@ namespace AntiDupl.NET.WinForms
             base.OnHandleCreated(e);
             UpdateDisplayedPath();
             UpdateLayoutMetrics();
-            // The first measured size is normally unchanged here, so queue one
-            // initial fit after the control has a handle. Later metric changes
-            // request their own reflow from UpdateLayoutMetrics.
             RequestContainingDialogLayout();
+        }
+
+        protected override void OnSizeChanged(EventArgs e)
+        {
+            base.OnSizeChanged(e);
+            if (!m_updatingMetrics && m_pathLabel != null)
+            {
+                m_pathColumnWidth = Math.Max(0, m_pathLabel.Width + m_pathLabel.Margin.Horizontal);
+                UpdateDisplayedPath();
+            }
+        }
+
+        private void OnPathLabelResize(object sender, EventArgs e)
+        {
+            if (m_updatingMetrics || m_pathLabel == null)
+                return;
+
+            int nextWidth = Math.Max(0, m_pathLabel.Width + m_pathLabel.Margin.Horizontal);
+            if (nextWidth == m_pathColumnWidth)
+                return;
+
+            m_pathColumnWidth = nextWidth;
+            UpdateDisplayedPath();
         }
 
         private void RequestContainingDialogLayout()
@@ -299,8 +300,8 @@ namespace AntiDupl.NET.WinForms
         }
 
         /// <summary>
-        /// Returns the tail of a long path, retaining the drive/UNC root and the
-        /// final folders. The exact path remains available through the tooltip.
+        /// Shortens long paths from the middle so the drive/root and final
+        /// folders or filename remain visible. The full path is kept in a tooltip.
         /// </summary>
         private string GetDisplayPath(string fullPath)
         {
@@ -310,40 +311,44 @@ namespace AntiDupl.NET.WinForms
             string normalized = fullPath.Replace(Path.AltDirectorySeparatorChar,
                 Path.DirectorySeparatorChar);
             string root = Path.GetPathRoot(normalized) ?? string.Empty;
-            string pathWithoutTrailingSeparators = normalized.TrimEnd(Path.DirectorySeparatorChar);
-            if (pathWithoutTrailingSeparators.Length < root.Length)
-                pathWithoutTrailingSeparators = normalized;
+            string trimmedPath = normalized.TrimEnd(Path.DirectorySeparatorChar);
+            if (trimmedPath.Length < root.Length)
+                trimmedPath = normalized;
 
-            string remainder = pathWithoutTrailingSeparators.Length > root.Length
-                ? pathWithoutTrailingSeparators.Substring(root.Length)
+            string remainder = trimmedPath.Length > root.Length
+                ? trimmedPath.Substring(root.Length)
                 : string.Empty;
             string[] parts = remainder.Split(new[] { Path.DirectorySeparatorChar },
                 StringSplitOptions.RemoveEmptyEntries);
-
             string display = parts.Length <= 3
                 ? fullPath
                 : root + "…" + Path.DirectorySeparatorChar + string.Join(
                     Path.DirectorySeparatorChar.ToString(), parts, parts.Length - 3, 3);
 
-            int maximumWidth = MaximumPathWidth();
+            m_pathColumnWidth = Math.Max(0, m_pathLabel.Width + m_pathLabel.Margin.Horizontal);
+            int pathWidth = m_pathColumnWidth;
+            int pathMargins = m_pathLabel.Margin.Horizontal;
+            int availableWidth = Math.Max(0, pathWidth - pathMargins - m_pathLabel.Padding.Horizontal);
+            if (availableWidth <= 0)
+                availableWidth = MaximumPathWidth();
+
             if (TextRenderer.MeasureText(display, m_pathLabel.Font, Size.Empty,
-                TextFormatFlags.SingleLine | TextFormatFlags.NoPadding).Width <= maximumWidth)
+                TextFormatFlags.SingleLine | TextFormatFlags.NoPadding).Width <= availableWidth)
                 return display;
 
-            string tail = Path.GetFileName(pathWithoutTrailingSeparators);
-            if (string.IsNullOrEmpty(tail))
-                tail = pathWithoutTrailingSeparators;
-
-            display = root + "…" + tail;
+            string fileName = Path.GetFileName(trimmedPath);
+            if (string.IsNullOrEmpty(fileName))
+                fileName = trimmedPath;
+            display = root + "…" + fileName;
             if (TextRenderer.MeasureText(display, m_pathLabel.Font, Size.Empty,
-                TextFormatFlags.SingleLine | TextFormatFlags.NoPadding).Width > maximumWidth)
-                display = "…" + tail;
+                TextFormatFlags.SingleLine | TextFormatFlags.NoPadding).Width > availableWidth)
+                display = "…" + fileName;
 
-            while (tail.Length > 1 && TextRenderer.MeasureText(display, m_pathLabel.Font, Size.Empty,
-                TextFormatFlags.SingleLine | TextFormatFlags.NoPadding).Width > maximumWidth)
+            while (fileName.Length > 1 && TextRenderer.MeasureText(display, m_pathLabel.Font, Size.Empty,
+                TextFormatFlags.SingleLine | TextFormatFlags.NoPadding).Width > availableWidth)
             {
-                tail = tail.Substring(1);
-                display = "…" + tail;
+                fileName = fileName.Substring(1);
+                display = "…" + fileName;
             }
             return display;
         }
@@ -352,24 +357,28 @@ namespace AntiDupl.NET.WinForms
         {
             if (m_pathLabel == null)
                 return;
-            m_pathLabel.Text = GetDisplayPath(m_fullPath);
+
+            string displayPath = GetDisplayPath(m_fullPath);
+            if (!string.Equals(m_pathLabel.Text, displayPath, StringComparison.Ordinal))
+                m_pathLabel.Text = displayPath;
         }
 
         /// <summary>
-        /// Updates counter values, progress segments and the displayed path.
+        /// Updates counter values, progress segments and the current path.
         /// </summary>
         public void UpdateStatus(int total, int currentFirst, int currentSecond, string path)
         {
-            m_totalLabel.Text = Math.Max(0, total).ToString();
-            m_currentLabel.Text = Math.Max(0, currentFirst).ToString();
+            int safeTotal = Math.Max(0, total);
+            int safeCurrentFirst = Math.Max(0, currentFirst);
+            int safeCurrentSecond = Math.Max(0, currentSecond);
+            m_totalLabel.Text = safeTotal.ToString();
+            m_currentLabel.Text = safeCurrentFirst.ToString();
 
-            if (total > 0)
+            if (safeTotal > 0)
             {
                 long range = (long)m_complexProgressBar.Maximum - m_complexProgressBar.Minimum;
-                long firstValue = (long)Math.Max(0, currentFirst) * range / total +
-                    m_complexProgressBar.Minimum;
-                long secondValue = (long)Math.Max(0, currentSecond) * range / total +
-                    m_complexProgressBar.Minimum;
+                long firstValue = (long)safeCurrentFirst * range / safeTotal + m_complexProgressBar.Minimum;
+                long secondValue = (long)safeCurrentSecond * range / safeTotal + m_complexProgressBar.Minimum;
                 m_complexProgressBar.FirstValue = (int)Math.Max(m_complexProgressBar.Minimum,
                     Math.Min(m_complexProgressBar.Maximum, firstValue));
                 m_complexProgressBar.SecondValue = (int)Math.Max(m_complexProgressBar.Minimum,
@@ -381,12 +390,12 @@ namespace AntiDupl.NET.WinForms
                 m_complexProgressBar.SecondValue = m_complexProgressBar.Minimum;
             }
 
-            int nextCounterWidth = MeasureCounterWidth();
-            bool counterWidthChanged = nextCounterWidth != m_counterWidth;
+            bool counterWidthChanged = MeasureCounterWidth() != m_counterWidth;
             string nextPath = path ?? string.Empty;
             bool pathChanged = !string.Equals(m_fullPath, nextPath, StringComparison.Ordinal);
             bool visibilityChanged = m_pathLabel.Visible != (nextPath.Length != 0);
             m_fullPath = nextPath;
+
             if (pathChanged)
             {
                 UpdateDisplayedPath();
@@ -395,7 +404,7 @@ namespace AntiDupl.NET.WinForms
             if (visibilityChanged)
                 m_pathLabel.Visible = nextPath.Length != 0;
 
-            if (counterWidthChanged || pathChanged || visibilityChanged)
+            if (counterWidthChanged || visibilityChanged)
                 UpdateLayoutMetrics();
         }
 
@@ -409,7 +418,7 @@ namespace AntiDupl.NET.WinForms
                 string.IsNullOrEmpty(m_currentLabel.Text) ? "0" : m_currentLabel.Text,
                 m_currentLabel.Font, Size.Empty,
                 TextFormatFlags.SingleLine | TextFormatFlags.NoPadding);
-            return Math.Max(ScaleForDpi(32),
+            return Math.Max(ScaleForDpi(36),
                 Math.Max(totalTextSize.Width, currentTextSize.Width) + ScaleForDpi(12));
         }
     }

@@ -26,12 +26,11 @@ namespace AntiDupl.NET.WinForms
             root.AutoSize = true;
             root.AutoSizeMode = AutoSizeMode.GrowAndShrink;
             // InitFactory.Layout.Create defaults to Dock=Fill. A content-sized
-            // dialog must not measure a root whose size is being dictated by its
-            // parent form; detach it before asking TableLayoutPanel for PreferredSize.
+            // dialog must not measure a root whose size is dictated by its form.
             root.Dock = DockStyle.None;
             root.Anchor = AnchorStyles.Top | AnchorStyles.Left;
             root.Location = Point.Empty;
-            root.Padding = new Padding(1, 5, 1, 0);
+            root.Padding = new Padding(12, 10, 12, 8);
             root.RowStyles.Add(new RowStyle(SizeType.AutoSize));
             root.RowStyles.Add(new RowStyle(SizeType.AutoSize));
             root.ColumnStyles.Add(new ColumnStyle(SizeType.AutoSize));
@@ -45,7 +44,8 @@ namespace AntiDupl.NET.WinForms
             buttonLayout.Anchor = AnchorStyles.None;
             buttonLayout.AutoSize = true;
             buttonLayout.AutoSizeMode = AutoSizeMode.GrowAndShrink;
-            buttonLayout.Margin = new Padding(0, 6, 0, 5);
+            buttonLayout.Margin = new Padding(0, 8, 0, 2);
+            buttonLayout.Padding = new Padding(0);
             buttonLayout.RowStyles.Add(new RowStyle(SizeType.AutoSize));
             buttonLayout.ColumnStyles.Add(new ColumnStyle(SizeType.AutoSize));
 
@@ -57,6 +57,7 @@ namespace AntiDupl.NET.WinForms
 
                 button.AutoSize = true;
                 button.AutoSizeMode = AutoSizeMode.GrowAndShrink;
+                button.MinimumSize = new Size(ScaleForDpi(button, 84), ScaleForDpi(button, 30));
                 button.Anchor = AnchorStyles.None;
                 button.Margin = new Padding(4, 0, 4, 0);
                 buttonLayout.ColumnStyles.Add(new ColumnStyle(SizeType.AutoSize));
@@ -70,8 +71,8 @@ namespace AntiDupl.NET.WinForms
 
         /// <summary>
         /// Measures the child layout, then clamps it to the monitor work area.
-        /// The layout is kept independent from the form client size so a previous
-        /// window size cannot feed back into the next preferred-size measurement.
+        /// The layout remains independent from the form client size so an old
+        /// client height cannot feed unused space back into AutoSize measurement.
         /// </summary>
         public static void FitToWorkingArea(Form form, TableLayoutPanel layout, Control screenReference)
         {
@@ -85,22 +86,18 @@ namespace AntiDupl.NET.WinForms
             layout.Dock = DockStyle.None;
             layout.Anchor = AnchorStyles.Top | AnchorStyles.Left;
             layout.Location = Point.Empty;
+            layout.Padding = new Padding(12, 10, 12, 8);
             layout.AutoSize = true;
             layout.AutoSizeMode = AutoSizeMode.GrowAndShrink;
 
-            // Normalize nested content-sized tables as well. SearchExecuterForm
-            // builds its own button table (unlike ProgressForm.Create), and the
-            // factory initially docks it to Fill. Leaving that Dock setting in an
-            // AutoSize row can feed the form's old client height back into the
-            // preferred-size calculation.
+            // Content-sized button tables must not retain percentage spacer
+            // columns. Convert percentage rows/columns to AutoSize so the empty
+            // cells collapse and the actual button group can be centered as one unit.
             foreach (Control child in layout.Controls)
             {
                 TableLayoutPanel childLayout = child as TableLayoutPanel;
                 if (childLayout != null && childLayout.AutoSize)
-                {
-                    childLayout.Dock = DockStyle.None;
-                    childLayout.Anchor = AnchorStyles.None;
-                }
+                    NormalizeContentSizedChildLayout(childLayout);
             }
 
             if (!form.IsHandleCreated)
@@ -147,6 +144,47 @@ namespace AntiDupl.NET.WinForms
             y = Math.Max(workingArea.Top, Math.Min(workingArea.Bottom - form.Height, y));
             form.Location = new Point(x, y);
             form.PerformLayout();
+        }
+
+        private static void NormalizeContentSizedChildLayout(TableLayoutPanel layout)
+        {
+            layout.Dock = DockStyle.None;
+            layout.Anchor = AnchorStyles.None;
+            layout.Margin = new Padding(0, 8, 0, 2);
+            layout.Padding = new Padding(0);
+
+            foreach (ColumnStyle column in layout.ColumnStyles)
+            {
+                if (column.SizeType == SizeType.Percent)
+                    column.SizeType = SizeType.AutoSize;
+            }
+
+            foreach (RowStyle row in layout.RowStyles)
+            {
+                if (row.SizeType == SizeType.Percent)
+                    row.SizeType = SizeType.AutoSize;
+            }
+
+            foreach (Control child in layout.Controls)
+            {
+                Button button = child as Button;
+                if (button == null)
+                    continue;
+
+                button.AutoSize = true;
+                button.AutoSizeMode = AutoSizeMode.GrowAndShrink;
+                button.MinimumSize = new Size(ScaleForDpi(button, 84), ScaleForDpi(button, 30));
+                button.Anchor = AnchorStyles.None;
+                button.Margin = new Padding(4, 0, 4, 0);
+            }
+
+            layout.PerformLayout();
+        }
+
+        private static int ScaleForDpi(Control control, int logicalPixels)
+        {
+            int dpi = control != null && control.DeviceDpi > 0 ? control.DeviceDpi : 96;
+            return Math.Max(1, (int)Math.Round(logicalPixels * dpi / 96.0));
         }
     }
 }

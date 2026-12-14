@@ -22,8 +22,6 @@
 * SOFTWARE.
 */
 using System;
-using System.Collections.Generic;
-using System.Text;
 using System.Windows.Forms;
 using System.Drawing;
 
@@ -34,7 +32,9 @@ using AntiDupl.NET.Core.Enums;
 namespace AntiDupl.NET.WinForms
 {
     /// <summary>
-    /// Главная панель инструментов.
+    /// Main command bar. Frequently used search and comparison controls are
+    /// grouped together; result actions remain available when their view mode
+    /// supports them. Items overflow instead of being compressed or clipped.
     /// </summary>
     public class MainToolStrip : ToolStrip
     {
@@ -55,7 +55,6 @@ namespace AntiDupl.NET.WinForms
         private ToolStripComboBox m_thresholdDifferenceComboBox;
         private ToolStripComboBox m_algorithmComparingComboBox;
 
-        // The toolbar deliberately exposes every implemented native comparer.
         // Dinov2 keeps its enum slot for compatibility but is not an option in
         // this CPU-only branch.
         private static readonly AlgorithmComparing[] ALGORITHMS =
@@ -67,10 +66,7 @@ namespace AntiDupl.NET.WinForms
             AlgorithmComparing.Hybrid
         };
 
-        // The algorithm the threshold list was filled for.
         private AlgorithmComparing m_thresholdAlgorithm;
-        // Set while the lists are changed from code, whose selection events
-        // must not write back into the options.
         private bool m_settingItems;
 
         private ToolStripButton m_undoButton;
@@ -101,43 +97,60 @@ namespace AntiDupl.NET.WinForms
             SetViewMode(m_options.resultsOptions.viewMode);
         }
 
+        private int ScaleForDpi(int logicalPixels)
+        {
+            int dpi = DeviceDpi > 0 ? DeviceDpi : 96;
+            return Math.Max(1, (int)Math.Round(logicalPixels * dpi / 96.0));
+        }
+
         private void InitializeComponents()
         {
             Visible = m_options.mainFormOptions.toolStripView;
             RenderMode = ToolStripRenderMode.System;
             ThemedToolStripRenderer renderer = new ThemedToolStripRenderer();
             Renderer = renderer;
-            BackColor = SystemColors.Control;
+            BackColor = ThemeColors.ToolStripBackground;
+            ForeColor = ThemeColors.Text;
             GripStyle = ToolStripGripStyle.Hidden;
+            LayoutStyle = ToolStripLayoutStyle.HorizontalStackWithOverflow;
+            CanOverflow = true;
+            ShowItemToolTips = true;
+            AutoSize = true;
+            Padding = new Padding(8, 3, 8, 3);
+            ImageScalingSize = new Size(ScaleForDpi(20), ScaleForDpi(20));
+
             // Without it a ToolStrip only activates an inactive window on the
             // first click, and the button needs a second one.
             AllowClickThrough = true;
 
-            m_profileOpenButton = InitFactory.ToolButton.Create("ProfileOpenButton", null, m_mainMenu.ProfileOpenAction);
-            m_profileSaveAsButton = InitFactory.ToolButton.Create("ProfileSaveAsButton", null, m_mainMenu.ProfileSaveAsAction);
+            m_profileOpenButton = CreateCommandButton("ProfileOpenButton", m_mainMenu.ProfileOpenAction);
+            m_profileSaveAsButton = CreateCommandButton("ProfileSaveAsButton", m_mainMenu.ProfileSaveAsAction);
 
-            m_startButton = InitFactory.ToolButton.Create("StartButton", null, m_mainMenu.StartSearchAction);
-            m_refreshButton = InitFactory.ToolButton.Create("RefreshButton", null, m_mainMenu.RefreshResultsAction);
-            m_pathsButton = InitFactory.ToolButton.Create("PathsButton", null, m_mainMenu.PathsAction);
-            m_optionsButton = InitFactory.ToolButton.Create("OptionsButton", null, m_mainMenu.OptionsAction);
+            m_startButton = CreateCommandButton("StartButton", m_mainMenu.StartSearchAction);
+            m_refreshButton = CreateCommandButton("RefreshButton", m_mainMenu.RefreshResultsAction);
+            m_pathsButton = CreateCommandButton("PathsButton", m_mainMenu.PathsAction);
+            m_optionsButton = CreateCommandButton("OptionsButton", m_mainMenu.OptionsAction);
 
             m_thresholdDifferenceComboBox = new ToolStripComboBox();
             m_thresholdDifferenceComboBox.AutoSize = false;
-            m_thresholdDifferenceComboBox.Size = new System.Drawing.Size(60, 20);
+            m_thresholdDifferenceComboBox.Size = new Size(ScaleForDpi(78), ScaleForDpi(28));
+            m_thresholdDifferenceComboBox.Margin = new Padding(3, 2, 3, 2);
             m_thresholdDifferenceComboBox.DropDownStyle = ComboBoxStyle.DropDownList;
-            m_thresholdDifferenceComboBox.FlatStyle = FlatStyle.Popup;
+            m_thresholdDifferenceComboBox.FlatStyle = FlatStyle.Flat;
             m_thresholdDifferenceComboBox.SelectedIndexChanged += new EventHandler(OnThresholdDifferenceChanged);
             FillThresholds(m_coreOptions.compareOptions.algorithmComparing);
+            UpdateThresholdWidth();
 
             m_algorithmComparingComboBox = new ToolStripComboBox();
             m_algorithmComparingComboBox.AutoSize = false;
-            m_algorithmComparingComboBox.Size = new System.Drawing.Size(92, 20);
+            m_algorithmComparingComboBox.Size = new Size(ScaleForDpi(112), ScaleForDpi(28));
+            m_algorithmComparingComboBox.Margin = new Padding(3, 2, 3, 2);
             m_algorithmComparingComboBox.DropDownStyle = ComboBoxStyle.DropDownList;
-            m_algorithmComparingComboBox.FlatStyle = FlatStyle.Popup;
+            m_algorithmComparingComboBox.FlatStyle = FlatStyle.Flat;
             m_algorithmComparingComboBox.SelectedIndexChanged += new EventHandler(OnAlgorithmComparingChanged);
 
-            m_undoButton = InitFactory.ToolButton.Create("UndoButton", null, m_mainMenu.UndoAction);
-            m_redoButton = InitFactory.ToolButton.Create("RedoButton", null, m_mainMenu.RedoAction);
+            m_undoButton = CreateCommandButton("UndoButton", m_mainMenu.UndoAction);
+            m_redoButton = CreateCommandButton("RedoButton", m_mainMenu.RedoAction);
 
             m_mistakeButton = InitFactory.ToolButton.Create("MistakesButton", CoreDll.LocalActionType.Mistake, MakeAction);
             m_performHintButton = InitFactory.ToolButton.Create("PerformHintButton", CoreDll.LocalActionType.PerformHint, MakeAction);
@@ -145,10 +158,15 @@ namespace AntiDupl.NET.WinForms
             m_deleteFirstButton = InitFactory.ToolButton.Create("DeleteFirstsVerticalButton", CoreDll.LocalActionType.DeleteFirst, MakeAction);
             m_deleteSecondButton = InitFactory.ToolButton.Create("DeleteSecondsVerticalButton", CoreDll.LocalActionType.DeleteSecond, MakeAction);
             m_deleteBothButton = InitFactory.ToolButton.Create("DeleteBothesVerticalButton", CoreDll.LocalActionType.DeleteBoth, MakeAction);
-
             m_deleteDefectButton = InitFactory.ToolButton.Create("DeleteDefectsVerticalButton", CoreDll.LocalActionType.DeleteDefect, MakeAction);
+            ConfigureCommandButton(m_mistakeButton);
+            ConfigureCommandButton(m_performHintButton);
+            ConfigureCommandButton(m_deleteFirstButton);
+            ConfigureCommandButton(m_deleteSecondButton);
+            ConfigureCommandButton(m_deleteBothButton);
+            ConfigureCommandButton(m_deleteDefectButton);
 
-            m_highlightButton = InitFactory.ToolButton.Create("HighlightButton.png", null, OnHighlightButtonClicked);
+            m_highlightButton = CreateCommandButton("HighlightButton.png", OnHighlightButtonClicked);
             m_highlightButton.CheckOnClick = true;
             renderer.FramedWhenChecked = m_highlightButton;
             m_highlightButton.Checked = m_options.resultsOptions.HighlightDifference;
@@ -157,7 +175,7 @@ namespace AntiDupl.NET.WinForms
                 m_highlightButton.Checked = m_options.resultsOptions.HighlightDifference;
             };
 
-            m_helpButton = InitFactory.ToolButton.Create("HelpButton", null, m_mainMenu.HelpAction);
+            m_helpButton = CreateCommandButton("HelpButton", m_mainMenu.HelpAction);
 
             Resources.Strings.OnCurrentChange += new Resources.Strings.CurrentChangeHandler(UpdateStrings);
             m_options.mainFormOptions.OnToolStripVisibleChange += new Options.VisibleChangeHandler(OnVisibleChanged);
@@ -165,6 +183,64 @@ namespace AntiDupl.NET.WinForms
             m_mainSplitContainer.OnUpdateResults += new MainSplitContainer.UpdateResultsHandler(UpdateResults);
             m_mainSplitContainer.OnSelectedResultsChanged += new MainSplitContainer.SelectedResultsChangedHandler(OnSelectedResultsChanged);
             m_options.resultsOptions.OnViewModeChange += new ResultsOptions.ViewModeChangeHandler(SetViewMode);
+
+            UpdateItemMetrics();
+        }
+
+        private ToolStripButton CreateCommandButton(string imageName, EventHandler action)
+        {
+            ToolStripButton button = InitFactory.ToolButton.Create(imageName, null, action);
+            ConfigureCommandButton(button);
+            return button;
+        }
+
+        private void ConfigureCommandButton(ToolStripButton button)
+        {
+            if (button == null)
+                return;
+            button.AutoSize = true;
+            button.DisplayStyle = ToolStripItemDisplayStyle.Image;
+            button.Margin = new Padding(2, 2, 2, 2);
+            button.Padding = new Padding(4, 3, 4, 3);
+            button.Overflow = ToolStripItemOverflow.AsNeeded;
+        }
+
+        private void UpdateItemMetrics()
+        {
+            ImageScalingSize = new Size(ScaleForDpi(20), ScaleForDpi(20));
+            int comboHeight = ScaleForDpi(28);
+            if (m_thresholdDifferenceComboBox != null)
+                m_thresholdDifferenceComboBox.Height = comboHeight;
+            if (m_algorithmComparingComboBox != null)
+                m_algorithmComparingComboBox.Height = comboHeight;
+            UpdateThresholdWidth();
+            if (m_algorithmComparingComboBox != null && m_algorithmComparingComboBox.Items.Count > 0)
+                RefreshAlgorithmItems(Resources.Strings.Current);
+            PerformLayout();
+        }
+
+        private void UpdateThresholdWidth()
+        {
+            if (m_thresholdDifferenceComboBox == null)
+                return;
+            ComboBox combo = m_thresholdDifferenceComboBox.ComboBox;
+            int textWidth = TextRenderer.MeasureText("100.00 %", combo.Font).Width;
+            int width = Math.Max(ScaleForDpi(76), textWidth + ScaleForDpi(22));
+            m_thresholdDifferenceComboBox.Size = new Size(width, ScaleForDpi(28));
+            combo.DropDownWidth = width;
+        }
+
+        protected override void OnDpiChangedAfterParent(EventArgs e)
+        {
+            base.OnDpiChangedAfterParent(e);
+            UpdateItemMetrics();
+        }
+
+        protected override void OnFontChanged(EventArgs e)
+        {
+            base.OnFontChanged(e);
+            if (m_thresholdDifferenceComboBox != null)
+                UpdateItemMetrics();
         }
 
         private void UpdateStrings()
@@ -217,12 +293,14 @@ namespace AntiDupl.NET.WinForms
         }
 
         /// <summary>
-        /// Rebuilds all implemented algorithm names and sizes the visible and
-        /// drop-down portions to the widest translated item. Selection is
-        /// restored by enum identity rather than a hard-coded list position.
+        /// Rebuilds the implemented algorithm names and measures the widest
+        /// translated item. The selected algorithm is restored by enum identity.
         /// </summary>
         private void RefreshAlgorithmItems(Strings strings)
         {
+            if (m_algorithmComparingComboBox == null)
+                return;
+
             AlgorithmComparing selectedAlgorithm = m_coreOptions.compareOptions.algorithmComparing;
             bool previousSettingState = m_settingItems;
             m_settingItems = true;
@@ -246,9 +324,9 @@ namespace AntiDupl.NET.WinForms
             foreach (object item in list.Items)
                 widest = Math.Max(widest, TextRenderer.MeasureText(item.ToString(), list.Font).Width);
 
-            int width = widest + SystemInformation.VerticalScrollBarWidth + 8;
+            int width = widest + SystemInformation.VerticalScrollBarWidth + ScaleForDpi(18);
             list.DropDownWidth = width;
-            m_algorithmComparingComboBox.Size = new Size(Math.Max(92, width), 20);
+            m_algorithmComparingComboBox.Size = new Size(Math.Max(ScaleForDpi(112), width), ScaleForDpi(28));
         }
 
         private void OnVisibleChanged(bool visible)
@@ -287,16 +365,13 @@ namespace AntiDupl.NET.WinForms
             m_redoButton.Enabled = m_core.CanApply(CoreDll.ActionEnableType.Redo);
         }
 
-        /// <summary>
-        /// Вызывается при изменение опций CoreOptions.
-        /// </summary>
         private void OnOptionsChanged()
         {
             m_mistakeButton.Enabled = m_coreOptions.advancedOptions.mistakeDataBase &&
                  m_core.CanApply(CoreDll.ActionEnableType.Any);
 
-            // The options keep their threshold: they were set elsewhere, and
-            // only a choice made in this tool bar starts from the default.
+            // Existing per-algorithm thresholds are retained. Only selecting a
+            // different algorithm from this bar chooses that algorithm's default.
             AlgorithmComparing algorithm = m_coreOptions.compareOptions.algorithmComparing;
             double threshold = m_coreOptions.compareOptions.thresholdDifference;
             m_settingItems = true;
@@ -307,7 +382,6 @@ namespace AntiDupl.NET.WinForms
             m_settingItems = false;
         }
 
-        // The threshold list for an algorithm's range.
         private void FillThresholds(AlgorithmComparing algorithm)
         {
             m_thresholdAlgorithm = algorithm;
@@ -318,16 +392,24 @@ namespace AntiDupl.NET.WinForms
         {
             Items.Clear();
 
+            // File/profile actions.
             Items.Add(m_profileOpenButton);
             Items.Add(m_profileSaveAsButton);
             Items.Add(new ToolStripSeparator());
+
+            // Primary search workflow.
             Items.Add(m_startButton);
             Items.Add(m_refreshButton);
             Items.Add(m_pathsButton);
             Items.Add(m_optionsButton);
-            Items.Add(m_thresholdDifferenceComboBox);
-            Items.Add(m_algorithmComparingComboBox);
             Items.Add(new ToolStripSeparator());
+
+            // The method and its threshold are adjacent and visually grouped.
+            Items.Add(m_algorithmComparingComboBox);
+            Items.Add(m_thresholdDifferenceComboBox);
+            Items.Add(new ToolStripSeparator());
+
+            // Result navigation and reversible actions.
             Items.Add(m_undoButton);
             Items.Add(m_redoButton);
             if (viewMode == ResultsOptions.ViewMode.VerticalPairTable || viewMode == ResultsOptions.ViewMode.HorizontalPairTable)
@@ -339,7 +421,6 @@ namespace AntiDupl.NET.WinForms
                 Items.Add(m_deleteFirstButton);
                 Items.Add(m_deleteSecondButton);
                 Items.Add(m_deleteBothButton);
-                Items.Add(new ToolStripSeparator());
                 Items.Add(m_deleteDefectButton);
             }
             Items.Add(new ToolStripSeparator());
@@ -360,6 +441,8 @@ namespace AntiDupl.NET.WinForms
                 m_deleteSecondButton.Image = Resources.Images.Get("DeleteSecondsHorizontalButton");
                 m_deleteBothButton.Image = Resources.Images.Get("DeleteBothesHorizontalButton");
             }
+
+            UpdateItemMetrics();
         }
 
         private void OnHighlightButtonClicked(object sender, EventArgs e)
@@ -370,7 +453,6 @@ namespace AntiDupl.NET.WinForms
 
         private void OnThresholdDifferenceChanged(object sender, EventArgs e)
         {
-            // Clearing the list selects nothing (-1) on its way.
             if (m_settingItems || m_thresholdDifferenceComboBox.SelectedIndex < 0)
                 return;
             m_coreOptions.compareOptions.thresholdDifference = CoreOptionsForm.SelectedThreshold(m_thresholdDifferenceComboBox.ComboBox);
@@ -384,8 +466,6 @@ namespace AntiDupl.NET.WinForms
             m_coreOptions.compareOptions.algorithmComparing = algorithm;
             if (algorithm != m_thresholdAlgorithm)
             {
-                // Another algorithm brings its own range and starting
-                // threshold: the same percentage means different things to each.
                 m_settingItems = true;
                 FillThresholds(algorithm);
                 m_settingItems = false;

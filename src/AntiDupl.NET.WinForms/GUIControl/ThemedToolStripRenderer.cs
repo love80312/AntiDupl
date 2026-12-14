@@ -29,25 +29,20 @@ using System.Windows.Forms;
 namespace AntiDupl.NET.WinForms
 {
     /// <summary>
-    /// Keeps the normal Windows renderer for system/light mode and applies
-    /// the application's selection and surface colours in dark/eye-care mode.
+    /// Uses the same restrained hover, selection and surface palette in light,
+    /// dark and eye-care modes. The renderer remains a lightweight GDI+ renderer.
     /// </summary>
     public class ThemedToolStripRenderer : ToolStripSystemRenderer
     {
         private const int FRAME_WIDTH = 3;
         private Rectangle m_frameDrawing;
 
-        /// <summary>Assign the shared renderer to a menu or toolbar.</summary>
         static public void Set(ToolStrip toolStrip)
         {
             if (toolStrip != null)
                 toolStrip.Renderer = new ThemedToolStripRenderer();
         }
 
-        /// <summary>
-        /// A menu item whose sub-menu is still open while the pointer has
-        /// moved to another item. Do not leave the old item highlighted.
-        /// </summary>
         static private bool Left(ToolStripItem item)
         {
             if (item == null || item.Selected || !item.Pressed || !item.IsOnDropDown || item.Owner == null)
@@ -63,7 +58,7 @@ namespace AntiDupl.NET.WinForms
 
         static private bool Themed
         {
-            get { return Application.IsDarkModeEnabled || ThemeColors.IsEyeCareModeEnabled; }
+            get { return ThemeColors.IsCustomRendererEnabled; }
         }
 
         static private bool Highlighted(ToolStripItem item)
@@ -78,9 +73,7 @@ namespace AntiDupl.NET.WinForms
                 graphics.FillRectangle(brush, bounds);
         }
 
-        /// <summary>
-        /// A button whose checked state lights only a frame around its image.
-        /// </summary>
+        /// <summary>A checked action uses a simple outline around its icon.</summary>
         public ToolStripButton FramedWhenChecked { get; set; }
 
         private static Rectangle DrawingBounds(Image image)
@@ -127,7 +120,7 @@ namespace AntiDupl.NET.WinForms
 
         protected override void OnRenderToolStripBackground(ToolStripRenderEventArgs e)
         {
-            if (ThemeColors.IsEyeCareModeEnabled)
+            if (Themed)
                 Fill(e.Graphics, e.AffectedBounds, ThemeColors.ToolStripBackground);
             else
                 base.OnRenderToolStripBackground(e);
@@ -145,7 +138,7 @@ namespace AntiDupl.NET.WinForms
 
             if (Highlighted(e.Item))
                 Fill(e.Graphics, new Rectangle(Point.Empty, e.Item.Size), ThemeColors.Selection);
-            else if (ThemeColors.IsEyeCareModeEnabled)
+            else if (Themed)
                 Fill(e.Graphics, new Rectangle(Point.Empty, e.Item.Size), ThemeColors.ToolStripBackground);
             else
                 base.OnRenderButtonBackground(e);
@@ -161,7 +154,7 @@ namespace AntiDupl.NET.WinForms
         {
             if (Highlighted(e.Item))
                 Fill(e.Graphics, new Rectangle(Point.Empty, e.Item.Size), ThemeColors.Selection);
-            else if (ThemeColors.IsEyeCareModeEnabled)
+            else if (Themed)
                 Fill(e.Graphics, new Rectangle(Point.Empty, e.Item.Size), ThemeColors.ToolStripBackground);
             else
                 base.OnRenderDropDownButtonBackground(e);
@@ -171,7 +164,7 @@ namespace AntiDupl.NET.WinForms
         {
             if (Highlighted(e.Item))
                 Fill(e.Graphics, new Rectangle(Point.Empty, e.Item.Size), ThemeColors.Selection);
-            else if (ThemeColors.IsEyeCareModeEnabled)
+            else if (Themed)
                 Fill(e.Graphics, new Rectangle(Point.Empty, e.Item.Size), ThemeColors.ToolStripBackground);
             else
                 base.OnRenderSplitButtonBackground(e);
@@ -186,7 +179,7 @@ namespace AntiDupl.NET.WinForms
                     bounds.Inflate(-2, 0);
                 Fill(e.Graphics, bounds, ThemeColors.Selection);
             }
-            else if (ThemeColors.IsEyeCareModeEnabled)
+            else if (Themed)
             {
                 Fill(e.Graphics, new Rectangle(Point.Empty, e.Item.Size), ThemeColors.ToolStripBackground);
             }
@@ -200,7 +193,7 @@ namespace AntiDupl.NET.WinForms
         {
             if (Highlighted(e.Item))
                 e.TextColor = ThemeColors.SelectionText;
-            else if (ThemeColors.IsEyeCareModeEnabled)
+            else if (Themed)
                 e.TextColor = ThemeColors.Text;
             else if (Left(e.Item))
                 e.TextColor = e.Item.ForeColor;
@@ -211,7 +204,7 @@ namespace AntiDupl.NET.WinForms
         {
             if (Highlighted(e.Item))
                 e.ArrowColor = ThemeColors.SelectionText;
-            else if (ThemeColors.IsEyeCareModeEnabled)
+            else if (Themed)
                 e.ArrowColor = ThemeColors.Text;
             else if (Left(e.Item))
                 e.ArrowColor = e.Item.ForeColor;

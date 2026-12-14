@@ -29,16 +29,32 @@ using System.Windows.Forms;
 namespace AntiDupl.NET.WinForms
 {
     /// <summary>
-    /// Colours with a meaning that the system colours don't cover, and
-    /// borders, for the light, dark and soft-green eye-care modes.
+    /// Central palette and lightweight control styling for every WinForms view.
+    /// The default light palette uses a quiet neutral workspace, white content
+    /// surfaces, clear text contrast and restrained selection accents. Dark and
+    /// soft-green eye-care modes remain available without changing app settings.
     /// </summary>
     static public class ThemeColors
     {
         static private bool m_eyeCareMode;
         static private bool Dark { get { return Application.IsDarkModeEnabled; } }
         static private bool EyeCare { get { return m_eyeCareMode && !Dark; } }
-        static private bool Themed { get { return Dark || EyeCare; } }
 
+        // Modern light surfaces.
+        static private readonly Color LightWindow = Color.FromArgb(0xF3, 0xF5, 0xF8);
+        static private readonly Color LightSurface = Color.FromArgb(0xFF, 0xFF, 0xFF);
+        static private readonly Color LightInput = Color.FromArgb(0xFF, 0xFF, 0xFF);
+        static private readonly Color LightText = Color.FromArgb(0x1F, 0x29, 0x37);
+        static private readonly Color LightMutedText = Color.FromArgb(0x5F, 0x6B, 0x7A);
+        static private readonly Color LightBorder = Color.FromArgb(0xD8, 0xDE, 0xE8);
+        static private readonly Color LightSelection = Color.FromArgb(0xE4, 0xEE, 0xFF);
+        static private readonly Color LightSelectionText = Color.FromArgb(0x18, 0x3D, 0x73);
+        static private readonly Color LightPreview = Color.FromArgb(0xED, 0xF1, 0xF5);
+        static private readonly Color LightToolStrip = Color.FromArgb(0xF8, 0xFA, 0xFC);
+        static private readonly Color LightAlternateRow = Color.FromArgb(0xF7, 0xF9, 0xFC);
+        static private readonly Color LightAccent = Color.FromArgb(0x25, 0x63, 0xEB);
+
+        // Existing eye-care palette.
         static private readonly Color EyeCareWindow = Color.FromArgb(0xE9, 0xEF, 0xE4);
         static private readonly Color EyeCareSurface = Color.FromArgb(0xE3, 0xEB, 0xDE);
         static private readonly Color EyeCareInput = Color.FromArgb(0xF6, 0xF8, 0xF2);
@@ -48,7 +64,21 @@ namespace AntiDupl.NET.WinForms
         static private readonly Color EyeCarePreview = Color.FromArgb(0xDB, 0xE4, 0xD7);
         static private readonly Color EyeCareToolStrip = Color.FromArgb(0xE0, 0xE9, 0xDB);
 
+        static private Color BorderColor
+        {
+            get
+            {
+                if (EyeCare) return EyeCareBorder;
+                if (Dark) return Color.FromArgb(0x4B, 0x55, 0x63);
+                return LightBorder;
+            }
+        }
+
+        /// <summary>True when the soft-green eye-care palette is active.</summary>
         static public bool IsEyeCareModeEnabled { get { return EyeCare; } }
+
+        /// <summary>True when the application uses its shared palette renderer.</summary>
+        static public bool IsCustomRendererEnabled { get { return true; } }
 
         /// <summary>Choose the application palette before the first Form is created.</summary>
         static public void SetEyeCareMode(bool enabled)
@@ -56,60 +86,134 @@ namespace AntiDupl.NET.WinForms
             m_eyeCareMode = enabled;
         }
 
-        static private Color BorderColor { get { return EyeCare ? EyeCareBorder : SystemColors.ControlDark; } }
-        static public Color ToolStripBackground { get { return EyeCare ? EyeCareToolStrip : (Dark ? Color.FromArgb(0x2B, 0x2B, 0x2B) : SystemColors.Control); } }
-
-        /// <summary>Text colour for themed controls.</summary>
-        static public Color Text { get { return EyeCare ? EyeCareText : (Dark ? Color.FromArgb(0xF8, 0xF8, 0xF8) : SystemColors.ControlText); } }
-
-        /// <summary>Selected rows and controls.</summary>
-        static public Color Selection { get { return EyeCare ? EyeCareSelection : (Dark ? Color.FromArgb(0x1E, 0x4C, 0x8A) : SystemColors.Highlight); } }
-        static public Color SelectionText { get { return EyeCare ? EyeCareText : (Dark ? Text : SystemColors.HighlightText); } }
-
-        /// <summary>Selected rows of the results table.</summary>
-        static public Color GridSelection { get { return EyeCare ? EyeCareSelection : Color.FromArgb(0x1E, 0x4C, 0x8A); } }
-        static public Color GridSelectionText { get { return EyeCare ? EyeCareText : Color.FromArgb(0xF8, 0xF8, 0xF8); } }
-
-        static public bool CurrentRowOutline { get { return !Dark; } }
-
-        /// <summary>Apply the selected app palette to a completed Form.</summary>
-        static public void Apply(Form form)
+        /// <summary>Background used by menus and toolbars.</summary>
+        static public Color ToolStripBackground
         {
-            if (EyeCare)
+            get
             {
-                form.BackColor = EyeCareWindow;
-                form.ForeColor = Text;
-                ApplyEyeCareToControls(form);
-                return;
+                if (EyeCare) return EyeCareToolStrip;
+                if (Dark) return Color.FromArgb(0x26, 0x2B, 0x33);
+                return LightToolStrip;
             }
-
-            if (!Dark)
-                return;
-            form.ForeColor = Text;
-            ApplyToControls(form);
-            HideUntilPainted(form);
         }
 
-        static private void ApplyEyeCareToControls(Control parent)
+        /// <summary>Primary foreground colour for application controls.</summary>
+        static public Color Text
+        {
+            get
+            {
+                if (EyeCare) return EyeCareText;
+                if (Dark) return Color.FromArgb(0xF3, 0xF4, 0xF6);
+                return LightText;
+            }
+        }
+
+        /// <summary>Secondary text colour for subdued status information.</summary>
+        static public Color MutedText
+        {
+            get
+            {
+                if (EyeCare) return Color.FromArgb(0x5B, 0x6A, 0x5C);
+                if (Dark) return Color.FromArgb(0xB6, 0xC0, 0xCE);
+                return LightMutedText;
+            }
+        }
+
+        /// <summary>Default content surface for panels, tabs and groups.</summary>
+        static public Color SurfaceBackground
+        {
+            get
+            {
+                if (EyeCare) return EyeCareSurface;
+                if (Dark) return Color.FromArgb(0x2D, 0x34, 0x3F);
+                return LightSurface;
+            }
+        }
+
+        /// <summary>Input control background.</summary>
+        static public Color InputBackground
+        {
+            get
+            {
+                if (EyeCare) return EyeCareInput;
+                if (Dark) return Color.FromArgb(0x20, 0x25, 0x2D);
+                return LightInput;
+            }
+        }
+
+        /// <summary>Selected rows and controls.</summary>
+        static public Color Selection
+        {
+            get
+            {
+                if (EyeCare) return EyeCareSelection;
+                if (Dark) return Color.FromArgb(0x1E, 0x4C, 0x8A);
+                return LightSelection;
+            }
+        }
+
+        /// <summary>Text colour used on selected controls.</summary>
+        static public Color SelectionText
+        {
+            get
+            {
+                if (EyeCare) return EyeCareText;
+                if (Dark) return Text;
+                return LightSelectionText;
+            }
+        }
+
+        /// <summary>Selected rows in the results table.</summary>
+        static public Color GridSelection { get { return Selection; } }
+
+        /// <summary>Selected row text in the results table.</summary>
+        static public Color GridSelectionText { get { return SelectionText; } }
+
+        /// <summary>Draw a subtle outline around the current row in light themes.</summary>
+        static public bool CurrentRowOutline { get { return !Dark; } }
+
+        /// <summary>
+        /// Applies the shared palette after a form has constructed its controls.
+        /// Styling is performed once per form and uses native WinForms controls;
+        /// no animation, timer or per-frame drawing is introduced.
+        /// </summary>
+        static public void Apply(Form form)
+        {
+            if (form == null || form.IsDisposed)
+                return;
+
+            form.BackColor = WindowBackground;
+            form.ForeColor = Text;
+            ApplyToControls(form);
+
+            if (Dark)
+                HideUntilPainted(form);
+        }
+
+        static private Color WindowBackground
+        {
+            get
+            {
+                if (EyeCare) return EyeCareWindow;
+                if (Dark) return Color.FromArgb(0x20, 0x25, 0x2D);
+                return LightWindow;
+            }
+        }
+
+        static private void ApplyToControls(Control parent)
         {
             foreach (Control control in parent.Controls)
             {
                 control.ForeColor = Text;
 
-                // ContextMenuStrip is a component associated with a control,
-                // not necessarily a child in Controls. Theme it explicitly.
                 if (control.ContextMenuStrip != null)
                 {
-                    control.ContextMenuStrip.BackColor = ToolStripBackground;
-                    control.ContextMenuStrip.ForeColor = Text;
-                    ThemedToolStripRenderer.Set(control.ContextMenuStrip);
+                    ApplyToolStrip(control.ContextMenuStrip);
                 }
 
                 if (control is ToolStrip toolStrip)
                 {
-                    toolStrip.BackColor = ToolStripBackground;
-                    toolStrip.ForeColor = Text;
-                    ThemedToolStripRenderer.Set(toolStrip);
+                    ApplyToolStrip(toolStrip);
                 }
                 else if (control is PictureBoxPanel)
                 {
@@ -117,69 +221,165 @@ namespace AntiDupl.NET.WinForms
                 }
                 else if (control is TextBoxBase || control is ComboBox || control is NumericUpDown || control is ListBox)
                 {
-                    control.BackColor = EyeCareInput;
+                    control.BackColor = InputBackground;
                     if (control is ComboBox comboBox)
+                    {
                         comboBox.FlatStyle = FlatStyle.Flat;
+                        comboBox.IntegralHeight = true;
+                    }
                 }
                 else if (control is DataGridView grid)
                 {
-                    grid.BackgroundColor = EyeCareSurface;
-                    grid.GridColor = EyeCareBorder;
-                    grid.DefaultCellStyle.BackColor = EyeCareInput;
+                    grid.BackgroundColor = SurfaceBackground;
+                    grid.GridColor = CellSeparator;
+                    grid.BorderStyle = ResultsTableBorder;
+                    grid.DefaultCellStyle.BackColor = InputBackground;
                     grid.DefaultCellStyle.ForeColor = Text;
-                    grid.DefaultCellStyle.SelectionBackColor = Selection;
-                    grid.DefaultCellStyle.SelectionForeColor = SelectionText;
-                    grid.AlternatingRowsDefaultCellStyle.BackColor = EyeCareWindow;
-                    grid.ColumnHeadersDefaultCellStyle.BackColor = EyeCareSurface;
+                    grid.DefaultCellStyle.SelectionBackColor = GridSelection;
+                    grid.DefaultCellStyle.SelectionForeColor = GridSelectionText;
+                    grid.AlternatingRowsDefaultCellStyle.BackColor = EyeCare ? EyeCareWindow :
+                        (Dark ? Color.FromArgb(0x27, 0x2E, 0x38) : LightAlternateRow);
+                    grid.ColumnHeadersDefaultCellStyle.BackColor = SurfaceBackground;
                     grid.ColumnHeadersDefaultCellStyle.ForeColor = Text;
-                    grid.RowHeadersDefaultCellStyle.BackColor = EyeCareSurface;
-                    grid.RowHeadersDefaultCellStyle.ForeColor = Text;
+                    grid.ColumnHeadersDefaultCellStyle.SelectionBackColor = SurfaceBackground;
+                    grid.ColumnHeadersDefaultCellStyle.SelectionForeColor = Text;
                     grid.EnableHeadersVisualStyles = false;
                 }
                 else if (control is ListView listView)
                 {
-                    listView.BackColor = EyeCareInput;
+                    listView.BackColor = InputBackground;
+                    listView.ForeColor = Text;
                 }
                 else if (control is Button button)
                 {
-                    button.BackColor = EyeCareSurface;
+                    button.BackColor = SurfaceBackground;
+                    button.ForeColor = Text;
                     button.FlatStyle = FlatStyle.Flat;
                     button.UseVisualStyleBackColor = false;
-                    button.FlatAppearance.BorderColor = EyeCareBorder;
+                    button.FlatAppearance.BorderColor = BorderColor;
+                    button.FlatAppearance.BorderSize = 1;
+                    button.FlatAppearance.MouseOverBackColor = Selection;
+                    button.FlatAppearance.MouseDownBackColor = Selection;
                 }
-                else if (control is CheckBox || control is RadioButton)
+                else if (control is CheckBox checkBox)
                 {
-                    control.BackColor = control.Parent == null ? EyeCareWindow : control.Parent.BackColor;
-                    if (control is CheckBox checkBox)
-                        checkBox.UseVisualStyleBackColor = false;
-                    if (control is RadioButton radioButton)
-                        radioButton.UseVisualStyleBackColor = false;
+                    checkBox.BackColor = control.Parent == null ? WindowBackground : control.Parent.BackColor;
+                    checkBox.UseVisualStyleBackColor = false;
                 }
-                else if (control is Form || control is Panel || control is TabPage ||
-                    control is TabControl || control is SplitContainer || control is UserControl || control is GroupBox)
+                else if (control is RadioButton radioButton)
                 {
-                    control.BackColor = EyeCareSurface;
+                    radioButton.BackColor = control.Parent == null ? WindowBackground : control.Parent.BackColor;
+                    radioButton.UseVisualStyleBackColor = false;
                 }
-                else if (control is Label && control.BackColor != Color.Transparent)
+                else if (control is TabPage || control is GroupBox || control is UserControl || control is Panel)
                 {
-                    control.BackColor = EyeCareSurface;
+                    control.BackColor = SurfaceBackground;
+                }
+                else if (control is TabControl tabControl)
+                {
+                    control.BackColor = WindowBackground;
+                    if (Dark)
+                        tabControl.HandleCreated += new EventHandler(OnTabControlHandleCreated);
+                }
+                else if (control is Form)
+                {
+                    control.BackColor = WindowBackground;
+                }
+                else if (control is Label label && label.BackColor != Color.Transparent)
+                {
+                    label.BackColor = control.Parent == null ? WindowBackground : control.Parent.BackColor;
                 }
 
                 if (control.HasChildren)
-                    ApplyEyeCareToControls(control);
+                    ApplyToControls(control);
+            }
+        }
+
+        static private void ApplyToolStrip(ToolStrip toolStrip)
+        {
+            toolStrip.BackColor = ToolStripBackground;
+            toolStrip.ForeColor = Text;
+            toolStrip.ShowItemToolTips = true;
+            foreach (ToolStripItem item in toolStrip.Items)
+            {
+                ToolStripControlHost host = item as ToolStripControlHost;
+                if (host == null || host.Control == null)
+                    continue;
+
+                host.Control.BackColor = InputBackground;
+                host.Control.ForeColor = Text;
+                ComboBox comboBox = host.Control as ComboBox;
+                if (comboBox != null)
+                {
+                    comboBox.FlatStyle = FlatStyle.Flat;
+                    comboBox.IntegralHeight = true;
+                }
+            }
+
+            // Preserve per-toolbar renderer state, such as the checked-state
+            // frame used by the difference-highlight command button.
+            if (!(toolStrip.Renderer is ThemedToolStripRenderer))
+                ThemedToolStripRenderer.Set(toolStrip);
+        }
+
+        [DllImport("uxtheme.dll", CharSet = CharSet.Unicode)]
+        static private extern int SetWindowTheme(IntPtr hwnd, string appName, string idList);
+
+        static private void OnTabControlHandleCreated(object sender, EventArgs e)
+        {
+            TabControl tabControl = sender as TabControl;
+            if (tabControl == null || tabControl.IsDisposed || !tabControl.IsHandleCreated)
+                return;
+
+            try
+            {
+                tabControl.BeginInvoke(new Action(() => SetComboBoxTheme(tabControl)));
+            }
+            catch (InvalidOperationException)
+            {
+                // The tab control can be disposed before the native theme pass is queued.
+            }
+        }
+
+        static private void SetComboBoxTheme(Control parent)
+        {
+            if (parent == null || parent.IsDisposed)
+                return;
+
+            foreach (Control control in parent.Controls)
+            {
+                ComboBox comboBox = control as ComboBox;
+                if (comboBox != null && comboBox.IsHandleCreated)
+                {
+                    try
+                    {
+                        SetWindowTheme(comboBox.Handle, "DarkMode_CFD", null);
+                        comboBox.Invalidate();
+                    }
+                    catch (DllNotFoundException)
+                    {
+                        // Keep controls usable where the native theme API is unavailable.
+                    }
+                    catch (EntryPointNotFoundException)
+                    {
+                        // Keep controls usable where the native theme API is unavailable.
+                    }
+                }
+                if (control.HasChildren)
+                    SetComboBoxTheme(control);
             }
         }
 
         [DllImport("dwmapi.dll")]
-        static private extern int DwmSetWindowAttribute(System.IntPtr hwnd, int attribute, ref int value, int size);
+        static private extern int DwmSetWindowAttribute(IntPtr hwnd, int attribute, ref int value, int size);
 
         [DllImport("user32.dll")]
-        static private extern bool RedrawWindow(System.IntPtr hwnd, System.IntPtr rect, System.IntPtr region, uint flags);
+        static private extern bool RedrawWindow(IntPtr hwnd, IntPtr rect, IntPtr region, uint flags);
 
         private const int DWMWA_CLOAK = 13;
         private const uint RDW_INVALIDATE = 0x0001, RDW_ALLCHILDREN = 0x0080, RDW_UPDATENOW = 0x0100;
 
-        // Avoid a white flash before a dark window and all its controls have painted.
+        // Avoid a white flash before a dark window and its child controls paint.
         static private void HideUntilPainted(Form form)
         {
             bool shown = false;
@@ -191,58 +391,57 @@ namespace AntiDupl.NET.WinForms
             form.Shown += delegate
             {
                 shown = true;
-                form.BeginInvoke(new System.Action(() =>
+                if (!form.IsDisposed && form.IsHandleCreated)
                 {
-                    if (form.IsDisposed || !form.IsHandleCreated)
-                        return;
-                    RedrawWindow(form.Handle, System.IntPtr.Zero, System.IntPtr.Zero, RDW_INVALIDATE | RDW_ALLCHILDREN | RDW_UPDATENOW);
-                    SetCloak(form, false);
-                }));
+                    try
+                    {
+                        form.BeginInvoke(new Action(() =>
+                        {
+                            if (form.IsDisposed || !form.IsHandleCreated)
+                                return;
+                            RedrawWindow(form.Handle, IntPtr.Zero, IntPtr.Zero,
+                                RDW_INVALIDATE | RDW_ALLCHILDREN | RDW_UPDATENOW);
+                            SetCloak(form, false);
+                        }));
+                    }
+                    catch (InvalidOperationException)
+                    {
+                        // The form may be closing while its first paint is queued.
+                    }
+                }
             };
         }
 
         static private void SetCloak(Form form, bool cloak)
         {
-            int value = cloak ? 1 : 0;
-            DwmSetWindowAttribute(form.Handle, DWMWA_CLOAK, ref value, sizeof(int));
-        }
-
-        static private void ApplyToControls(Control parent)
-        {
-            foreach (Control control in parent.Controls)
+            if (form == null || form.IsDisposed || !form.IsHandleCreated)
+                return;
+            try
             {
-                if (control is Button button)
-                    button.FlatStyle = FlatStyle.Flat;
-                if (control is TabControl tabControl)
-                    tabControl.HandleCreated += new System.EventHandler(OnTabControlHandleCreated);
-                ApplyToControls(control);
+                int value = cloak ? 1 : 0;
+                DwmSetWindowAttribute(form.Handle, DWMWA_CLOAK, ref value, sizeof(int));
+            }
+            catch (DllNotFoundException)
+            {
+                // DWM is not available in some remote/legacy desktop sessions.
+            }
+            catch (EntryPointNotFoundException)
+            {
+                // Keep the form usable when a desktop compositor API is absent.
             }
         }
 
-        [DllImport("uxtheme.dll", CharSet = CharSet.Unicode)]
-        static private extern int SetWindowTheme(System.IntPtr hwnd, string appName, string idList);
-
-        static private void OnTabControlHandleCreated(object sender, System.EventArgs e)
+        static public Color Worse
         {
-            TabControl tabControl = (TabControl)sender;
-            tabControl.BeginInvoke(new System.Action(() => SetComboBoxTheme(tabControl)));
-        }
-
-        static private void SetComboBoxTheme(Control parent)
-        {
-            foreach (Control control in parent.Controls)
+            get
             {
-                if (control is ComboBox && control.IsHandleCreated)
-                {
-                    SetWindowTheme(control.Handle, "DarkMode_CFD", null);
-                    control.Invalidate();
-                }
-                SetComboBoxTheme(control);
+                if (EyeCare) return Color.FromArgb(0xB4, 0x4F, 0x48);
+                if (Dark) return Color.FromArgb(0xFF, 0x70, 0x70);
+                return Color.FromArgb(0xC4, 0x2B, 0x32);
             }
         }
 
-        static public Color Worse { get { return EyeCare ? Color.FromArgb(0xB4, 0x4F, 0x48) : (Dark ? Color.FromArgb(0xFF, 0x70, 0x70) : Color.Red); } }
-
+        /// <summary>Returns a selection-safe version of a diagnostic colour.</summary>
         static public Color OnSelection(Color color)
         {
             if (color.IsEmpty || color.GetSaturation() < 0.25f || IsGreyish(color))
@@ -279,7 +478,11 @@ namespace AntiDupl.NET.WinForms
 
         static double Luminance(Color c)
         {
-            Func<int, double> lin = v => { double x = v / 255.0; return x <= 0.04045 ? x / 12.92 : Math.Pow((x + 0.055) / 1.055, 2.4); };
+            Func<int, double> lin = v =>
+            {
+                double x = v / 255.0;
+                return x <= 0.04045 ? x / 12.92 : Math.Pow((x + 0.055) / 1.055, 2.4);
+            };
             return 0.2126 * lin(c.R) + 0.7152 * lin(c.G) + 0.0722 * lin(c.B);
         }
 
@@ -305,86 +508,101 @@ namespace AntiDupl.NET.WinForms
             return Color.FromArgb(to(r), to(g), to(b));
         }
 
-        static public Color PreviewBackground { get { return EyeCare ? EyeCarePreview : (Dark ? Color.FromArgb(0x2B, 0x2B, 0x2B) : Color.DarkGray); } }
-        static public Color CellSeparator { get { return EyeCare ? EyeCareBorder : (Dark ? SystemColors.ControlDark : Color.LightGray); } }
-        static public Color Link { get { return EyeCare ? Color.FromArgb(0x4C, 0x70, 0x53) : (Dark ? Color.FromArgb(0x4D, 0xA3, 0xFF) : Color.Empty); } }
+        static public Color PreviewBackground
+        {
+            get
+            {
+                if (EyeCare) return EyeCarePreview;
+                if (Dark) return Color.FromArgb(0x1B, 0x20, 0x27);
+                return LightPreview;
+            }
+        }
+
+        static public Color CellSeparator
+        {
+            get
+            {
+                if (EyeCare) return EyeCareBorder;
+                if (Dark) return Color.FromArgb(0x4B, 0x55, 0x63);
+                return LightBorder;
+            }
+        }
+
+        static public Color Link
+        {
+            get
+            {
+                if (EyeCare) return Color.FromArgb(0x4C, 0x70, 0x53);
+                if (Dark) return Color.FromArgb(0x67, 0xB0, 0xFF);
+                return LightAccent;
+            }
+        }
 
         static public void SetBorder(Label label)
         {
-            if (Themed)
-                SetLine(label);
-            else
-                label.BorderStyle = BorderStyle.Fixed3D;
+            if (label == null) return;
+            label.BorderStyle = BorderStyle.None;
+            SetLine(label);
         }
 
         static public void SetBorder(Panel panel)
         {
-            if (Themed)
-            {
-                panel.Padding = new Padding(1);
-                SetLine(panel);
-            }
-            else
-                panel.BorderStyle = BorderStyle.Fixed3D;
+            if (panel == null) return;
+            panel.Padding = new Padding(1);
+            SetLine(panel);
         }
 
         static public void SetBorder(PictureBox pictureBox)
         {
-            if (Themed)
-                SetLine(pictureBox);
-            else
-                pictureBox.BorderStyle = BorderStyle.Fixed3D;
+            if (pictureBox == null) return;
+            pictureBox.BorderStyle = BorderStyle.None;
+            SetLine(pictureBox);
         }
 
         static private void SetLine(Control control)
         {
             control.Paint += new PaintEventHandler(OnPaintLine);
-            control.Resize += new System.EventHandler(OnResizeLine);
+            control.Resize += new EventHandler(OnResizeLine);
         }
 
         static private void OnPaintLine(object sender, PaintEventArgs e)
         {
             Control control = (Control)sender;
+            if (control.Width <= 1 || control.Height <= 1)
+                return;
             using (Pen pen = new Pen(BorderColor))
                 e.Graphics.DrawRectangle(pen, 0, 0, control.Width - 1, control.Height - 1);
         }
 
-        static private void OnResizeLine(object sender, System.EventArgs e)
+        static private void OnResizeLine(object sender, EventArgs e)
         {
             ((Control)sender).Invalidate();
         }
 
-        static public BorderStyle SplitContainerBorder { get { return Themed ? BorderStyle.None : BorderStyle.Fixed3D; } }
-        static public BorderStyle ResultsTableBorder { get { return Themed ? BorderStyle.None : BorderStyle.FixedSingle; } }
+        static public BorderStyle SplitContainerBorder { get { return BorderStyle.None; } }
+        static public BorderStyle ResultsTableBorder { get { return BorderStyle.FixedSingle; } }
 
         static public void SetBorder(ToolStripStatusLabel label)
         {
-            if (Themed)
-            {
-                label.BorderSides = ToolStripStatusLabelBorderSides.None;
-                label.DisplayStyle = ToolStripItemDisplayStyle.None;
-                label.Paint += new PaintEventHandler(OnPaintStatusLabel);
-            }
-            else
-            {
-                label.BorderStyle = Border3DStyle.SunkenOuter;
-                label.BorderSides = ToolStripStatusLabelBorderSides.All;
-            }
+            if (label == null) return;
+            label.BorderSides = ToolStripStatusLabelBorderSides.None;
+            label.DisplayStyle = ToolStripItemDisplayStyle.None;
+            label.Paint += new PaintEventHandler(OnPaintStatusLabel);
         }
 
         static private void OnPaintStatusLabel(object sender, PaintEventArgs e)
         {
             ToolStripItem item = (ToolStripItem)sender;
-            Rectangle text = new Rectangle(2, 0, item.Width - 5, item.Height);
+            Rectangle text = new Rectangle(2, 0, Math.Max(0, item.Width - 5), item.Height);
             TextRenderer.DrawText(e.Graphics, item.Text, item.Font, text, Text,
                 TextFormatFlags.Left | TextFormatFlags.VerticalCenter | TextFormatFlags.SingleLine | TextFormatFlags.EndEllipsis);
             using (Pen pen = new Pen(BorderColor))
-                e.Graphics.DrawLine(pen, item.Width - 1, 2, item.Width - 1, item.Height - 3);
+                e.Graphics.DrawLine(pen, item.Width - 1, 3, item.Width - 1, item.Height - 4);
         }
 
         static public Control Framed(TextBox textBox)
         {
-            if (!Themed)
+            if (textBox == null || !IsCustomRendererEnabled)
                 return textBox;
             int height = textBox.PreferredHeight;
             textBox.BorderStyle = BorderStyle.None;
@@ -393,7 +611,7 @@ namespace AntiDupl.NET.WinForms
 
         static public Control Framed(NumericUpDown numericUpDown)
         {
-            if (!Themed)
+            if (numericUpDown == null || !IsCustomRendererEnabled)
                 return numericUpDown;
             int height = numericUpDown.PreferredHeight;
             numericUpDown.BorderStyle = BorderStyle.None;
@@ -402,7 +620,7 @@ namespace AntiDupl.NET.WinForms
 
         static public Control Framed(ListBox listBox)
         {
-            if (!Themed)
+            if (listBox == null || !IsCustomRendererEnabled)
                 return listBox;
             listBox.BorderStyle = BorderStyle.None;
             return new FrameHost(listBox, listBox.Height);
@@ -424,16 +642,17 @@ namespace AntiDupl.NET.WinForms
                 Dock = inner.Dock;
                 Anchor = inner.Anchor;
                 Size = new Size(inner.Width, height);
-                BackColor = inner.BackColor;
+                BackColor = InputBackground;
                 ResizeRedraw = true;
                 inner.Margin = new Padding(0);
                 inner.Dock = DockStyle.None;
                 inner.Anchor = AnchorStyles.Left | AnchorStyles.Top;
-                inner.BackColorChanged += new System.EventHandler(OnInnerBackColorChanged);
+                inner.BackColor = InputBackground;
+                inner.BackColorChanged += new EventHandler(OnInnerBackColorChanged);
                 Controls.Add(inner);
             }
 
-            private void OnInnerBackColorChanged(object sender, System.EventArgs e)
+            private void OnInnerBackColorChanged(object sender, EventArgs e)
             {
                 BackColor = m_inner.BackColor;
             }
@@ -466,7 +685,7 @@ namespace AntiDupl.NET.WinForms
                 [StructLayout(LayoutKind.Sequential)]
                 private struct WINDOWPOS
                 {
-                    public System.IntPtr hwnd, hwndInsertAfter;
+                    public IntPtr hwnd, hwndInsertAfter;
                     public int x, y, cx, cy, flags;
                 }
 
@@ -511,8 +730,9 @@ namespace AntiDupl.NET.WinForms
             protected override void OnPaint(PaintEventArgs e)
             {
                 base.OnPaint(e);
-                using (Pen pen = new Pen(BorderColor))
-                    e.Graphics.DrawRectangle(pen, 0, 0, Width - 1, Height - 1);
+                if (Width > 1 && Height > 1)
+                    using (Pen pen = new Pen(BorderColor))
+                        e.Graphics.DrawRectangle(pen, 0, 0, Width - 1, Height - 1);
             }
         }
     }

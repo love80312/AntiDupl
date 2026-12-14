@@ -1,4 +1,4 @@
-/*
+﻿/*
 * AntiDupl.NET Program (http://ermig1979.github.io/AntiDupl).
 *
 * Copyright (c) 2002-2018 Yermalayeu Ihar.
@@ -22,12 +22,17 @@
 * SOFTWARE.
 */
 using System;
-using System.Collections.Generic;
 using System.Text;
 using System.Windows.Forms;
+using System.Drawing;
 
 namespace AntiDupl.NET.WinForms
 {
+    /// <summary>
+    /// Compact status information for result count, current row and selection.
+    /// Each item sizes to its own text and moves into overflow when the window
+    /// becomes narrow instead of compressing every status field equally.
+    /// </summary>
     class MainStatusStrip : StatusStrip
     {
         private MainSplitContainer m_mainSplitContainer;
@@ -57,6 +62,10 @@ namespace AntiDupl.NET.WinForms
             LayoutStyle = ToolStripLayoutStyle.HorizontalStackWithOverflow;
             CanOverflow = true;
             ShowItemToolTips = true;
+            GripStyle = ToolStripGripStyle.Hidden;
+            Padding = new Padding(7, 2, 7, 2);
+            BackColor = ThemeColors.ToolStripBackground;
+            ForeColor = ThemeColors.Text;
 
             m_totalLabel = CreateStatusLabel();
             m_currentLabel = CreateStatusLabel();
@@ -80,10 +89,13 @@ namespace AntiDupl.NET.WinForms
         {
             ToolStripStatusLabel label = new ToolStripStatusLabel();
             ThemeColors.SetBorder(label);
-            label.Margin = new System.Windows.Forms.Padding(0, 2, 2, 0);
-            label.TextAlign = System.Drawing.ContentAlignment.MiddleLeft;
+            label.Margin = new Padding(3, 1, 3, 1);
+            label.Padding = new Padding(7, 1, 7, 1);
+            label.TextAlign = ContentAlignment.MiddleLeft;
             label.AutoSize = true;
             label.Overflow = ToolStripItemOverflow.AsNeeded;
+            label.Spring = false;
+            label.TextDirection = ToolStripTextDirection.Horizontal;
             return label;
         }
 

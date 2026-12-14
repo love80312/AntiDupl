@@ -108,14 +108,15 @@ Require-Source $progressPanel 'Path.GetPathRoot(normalized)' 'Progress path disp
 Require-Source $progressPanel 'parts.Length - 3, 3' 'Progress path display keeps the last two folders and filename.'
 Require-Source $progressPanel 'm_pathToolTip.SetToolTip(m_pathLabel, m_fullPath)' 'The progress panel keeps the complete original path accessible through its tooltip.'
 Require-Source $progressPanel 'm_fullPath = nextPath;' 'The tooltip source is updated from the unshortened path supplied by the caller.'
-Require-Source $progressPanel 'm_tableLayoutPanel.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 100F));' 'The progress bar receives all remaining row width.'
-Require-Source $progressPanel 'm_tableLayoutPanel.ColumnStyles.Add(new ColumnStyle(SizeType.AutoSize));' 'Measured counters and the optional path begin with content-based column styles.'
+Require-Source $progressPanel 'ColumnStyle(SizeType.Percent, 100F)' 'The progress bar receives all remaining row width.'
+Require-Source $progressPanel 'ColumnStyle(SizeType.AutoSize)' 'The two progress counters use content-based columns.'
 Forbid-Source $progressPanel 'ColumnStyle(SizeType.Percent, 40F)' 'The old arbitrary 40-percent progress split must not return.'
-Require-Source $progressPanel 'private const int MINIMUM_PROGRESS_WIDTH = 160;' 'The progress bar retains its updated 160-pixel logical minimum.'
-Require-Source $progressPanel 'private const int MAXIMUM_PATH_DISPLAY_WIDTH = 280;' 'The path display has a bounded 280-pixel logical width before DPI scaling.'
-Require-Source $progressPanel 'm_complexProgressBar.MinimumSize = new Size(minimumProgressWidth, 0);' 'The progress bar applies its DPI-scaled minimum width.'
-Require-Source $progressPanel 'm_pathLabel.MinimumSize = new Size(m_pathColumnWidth, 0);' 'The path label applies the dynamically measured path-column width.'
-Require-Source $progressPanel 'Math.Min(MaximumPathWidth(), m_pathLabel.PreferredSize.Width)' 'The path column never exceeds its DPI-aware display-width limit.'
+Require-Source $progressPanel 'private const int MINIMUM_PROGRESS_WIDTH = 200;' 'The progress bar retains a readable 200-pixel logical minimum.'
+Require-Source $progressPanel 'private const int MAXIMUM_PATH_DISPLAY_WIDTH = 480;' 'The separate path row uses a bounded 480-pixel fallback width before DPI scaling.'
+Require-Source $progressPanel 'm_complexProgressBar.MinimumSize = new Size(minimumProgressWidth, ScaleForDpi(12));' 'The progress bar applies its DPI-scaled minimum width and height.'
+Require-Source $progressPanel 'm_pathLabel.MinimumSize = new Size(0, m_pathRowHeight);' 'The path row enforces height only and cannot widen the progress dialog.'
+Require-Source $progressPanel 'm_tableLayoutPanel.SetColumnSpan(m_pathLabel, 3);' 'The path row occupies the full width below the progress counters and bar.'
+Require-Source $progressPanel 'int minimumWidth = counterWidth * 2 + minimumProgressWidth + margins;' 'The dialog minimum width is independent of the current path length.'
 
 $configuration = Read-Source 'src/AntiDupl/adConfig.h'
 Require-Source $configuration 'TRANSFORM_DIFFERENCE_TIE_TOLERANCE = MIN_DIFFERENCE_OF_DIFFERENT_PIXELS' 'Direction tie tolerance is derived from the existing minimum-difference floor, not an arbitrary score threshold.'
@@ -127,4 +128,4 @@ if (-not $?) {
     throw 'Progress dialog and result column width contract tests failed.'
 }
 
-Write-Host 'ALL TRANSFORM DISPLAY AND DIRECTION CONTRACT TESTS PASSED'
+Write-Host 'ALL TRANSFORM DISPLAY AND DIRECTION CONTRACTS PASSED'
