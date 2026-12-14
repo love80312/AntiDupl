@@ -53,6 +53,15 @@ jobs:
             throw 'Image-quality dataset generation or contract verification failed.'
           }
 
+      - name: Add and verify extended image-quality fixtures
+        shell: pwsh
+        run: |
+          python "$env:GITHUB_WORKSPACE\tests\image_quality_dataset\augment_extended_quality_cases.py" `
+            --dataset-root "$env:GITHUB_WORKSPACE\AntiDupl_Image_Quality_Test_Dataset"
+          if ($LASTEXITCODE -ne 0) {
+            throw "Extended image-quality dataset generation failed with exit code $LASTEXITCODE."
+          }
+
       - name: Upload generated image-quality dataset
         uses: actions/upload-artifact@v7
         with:
