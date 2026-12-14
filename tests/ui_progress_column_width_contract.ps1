@@ -69,26 +69,28 @@ Assert-Contains $progressPanel 'ColumnStyle\(SizeType\.Percent,\s*100F\)' `
 Assert-Contains $progressPanel 'SetAbsoluteColumnWidth\(0,\s*counterWidth\)' `
     'The total counter column must use the measured counter width.'
 Assert-Contains $progressPanel 'SetAbsoluteColumnWidth\(1,\s*counterWidth\)' `
-    'The current counter column must use the measured counter width.'
-Assert-Contains $progressPanel 'm_pathLabel\.AutoEllipsis\s*=\s*true' `
-    'The separate path row must ellipsize long paths instead of forcing the dialog wider.'
-Assert-Contains $progressPanel 'm_pathLabel\.MinimumSize\s*=\s*new Size\(0,\s*m_pathRowHeight\)' `
+    'The processed counter column must use the measured counter width.'
+Assert-Contains $progressPanel 'm_pathTextBox\.Multiline\s*=\s*true' `
+    'The separate path field must display multiple lines.'
+Assert-Contains $progressPanel 'm_pathTextBox\.ScrollBars\s*=\s*ScrollBars\.Vertical' `
+    'The complete path remains accessible when it exceeds the visible field height.'
+Assert-Contains $progressPanel 'm_pathTextBox\.MinimumSize\s*=\s*new Size\(0,\s*m_pathTextBox\.Height\)' `
     'The path row must enforce only its height, never a path-derived minimum width.'
-Assert-Contains $progressPanel 'm_pathLabel\.Visible\s*=\s*false' `
+Assert-Contains $progressPanel 'm_pathTextBox\.Visible\s*=\s*false' `
     'The path row must collapse when there is no active path.'
-Assert-Contains $progressPanel 'SetColumnSpan\(m_pathLabel,\s*3\)' `
+Assert-Contains $progressPanel 'SetColumnSpan\(m_pathTextBox,\s*3\)' `
     'The path row must use the full width beneath the counters and progress bar.'
 Assert-Contains $progressPanel 'MeasureCounterWidth\(' `
-    'Counter widths must follow the current displayed digit count.'
+    'Counter widths must follow their currently displayed digit count and localized labels.'
 Assert-Contains $progressPanel 'GetPreferredSize\(Size proposedSize\)' `
     'Progress panel preferred size must match its measured rows instead of Panel default height.'
-Assert-Contains $progressPanel 'if\s*\(minimumSizeChanged\)\s*RequestContainingDialogLayout\(\)' `
+Assert-Contains $progressPanel 'if\s*\(preferredSizeChanged\)\s*RequestContainingDialogLayout\(\)' `
     'The containing dialog must reflow when the optional path row appears or disappears.'
 Assert-Contains $progressPanel 'm_pathToolTip\.Dispose\(\)' `
     'The progress panel must release its ToolTip component.'
-Assert-NotContains $progressPanel 'm_pathColumnWidth\s*\+\s*m_pathLabel\.Margin\.Horizontal' `
-    'The path row must not contribute to the progress dialog minimum width.'
-Write-Output 'PASS progress counters and bar keep a stable width while the path uses a separate full-width row.'
+Assert-NotContains $progressPanel '2147483647|int\.MaxValue' `
+    'Progress counters must not reserve the maximum integer width when current counts are small.'
+Write-Output 'PASS labelled progress counters and complete scrollable path keep a stable width.'
 
 $columnWidths = Read-RepositoryText 'src/AntiDupl.NET.WinForms/GUIControl/ResultColumnWidthPersistence.cs'
 Assert-NotContains $columnWidths 'GetTransformTextMinimumWidth|水平翻轉\+270°|Horizontal flip \+ 270°' `
@@ -114,7 +116,6 @@ Assert-Contains $resultRows 'transformCell\.ToolTipText\s*=\s*GetTransformToolTi
 Write-Output 'PASS transform column can shrink to its header while retaining its full tooltip explanation.'
 Write-Output 'ALL PROGRESS DIALOG AND RESULT COLUMN WIDTH CONTRACTS PASSED'
 
-# Run the focused regression checks for the fixes in this package.
 & (Join-Path $PSScriptRoot 'ui_path_and_progress_layout_contract.ps1')
 if (-not $?) {
     throw 'Path and progress layout source-contract tests failed.'

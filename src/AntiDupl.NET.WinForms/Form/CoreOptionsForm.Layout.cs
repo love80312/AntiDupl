@@ -1,22 +1,22 @@
-﻿﻿/*
+﻿/*
 * AntiDupl.NET Program (http://ermig1979.github.io/AntiDupl).
 *
 * Copyright (c) 2002-2018 Yermalayeu Ihar.
 *
-* Permission is hereby granted, free of charge, to any person obtaining a copy 
+* Permission is hereby granted, free of charge, to any person obtaining a copy
 * of this software and associated documentation files (the "Software"), to deal
 * in the Software without restriction, including without limitation the rights
-* to use, copy, modify, merge, publish, distribute, sublicense, and/or sell 
-* copies of the Software, and to permit persons to whom the Software is 
+* to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
+* copies of the Software, and to permit persons to whom the Software is
 * furnished to do so, subject to the following conditions:
 *
-* The above copyright notice and this permission notice shall be included in 
+* The above copyright notice and this permission notice shall be included in
 * all copies or substantial portions of the Software.
 *
-* THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR 
-* IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY, 
-* FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE 
-* AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER 
+* THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
+* IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
+* FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
+* AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
 * LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
 * OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 * SOFTWARE.
@@ -36,11 +36,12 @@ namespace AntiDupl.NET.WinForms
         private bool m_algorithmDescriptionSpacingInProgress;
         private bool m_algorithmDescriptionSpacingHooked;
 
-        /// <summary>Applies display bounds and readable description layout after the dialog is created.</summary>
+        /// <summary>Applies content-sized button layout and readable description layout after the dialog is created.</summary>
         protected override void OnShown(EventArgs e)
         {
             base.OnShown(e);
 
+            NormalizeBottomButtonRow();
             FitOptionsDialogToWorkingArea();
             UpdateAlgorithmDescriptionWidth();
             UpdateDefectDescriptionWidth();
@@ -62,6 +63,93 @@ namespace AntiDupl.NET.WinForms
             if (m_defectTabPage != null)
                 m_defectTabPage.PerformLayout();
             PerformLayout();
+        }
+
+        /// <summary>
+        /// Replaces the percentage-sized footer with a content-sized button row.
+        /// The options pages receive all remaining height; the buttons stay grouped
+        /// at the lower-right edge without a reserved empty band below them.
+        /// </summary>
+        private void NormalizeBottomButtonRow()
+        {
+            TableLayoutPanel mainTable = null;
+            foreach (Control child in Controls)
+            {
+                mainTable = child as TableLayoutPanel;
+                if (mainTable != null)
+                    break;
+            }
+
+            if (mainTable == null || mainTable.RowCount < 2)
+                return;
+
+            TableLayoutPanel buttons = mainTable.GetControlFromPosition(0, 1) as TableLayoutPanel;
+            if (buttons == null || buttons.RowCount < 1)
+                return;
+
+            Control okButton = m_okButton;
+            Control cancelButton = m_cancelButton;
+            Control defaultButton = m_setDefaultButton;
+            if (okButton == null || cancelButton == null || defaultButton == null)
+                return;
+
+            mainTable.SuspendLayout();
+            buttons.SuspendLayout();
+            try
+            {
+                mainTable.RowCount = 2;
+                mainTable.RowStyles.Clear();
+                mainTable.RowStyles.Add(new RowStyle(SizeType.Percent, 100F));
+                mainTable.RowStyles.Add(new RowStyle(SizeType.AutoSize));
+
+                buttons.Controls.Clear();
+                buttons.Dock = DockStyle.None;
+                buttons.Anchor = AnchorStyles.Top | AnchorStyles.Right;
+                buttons.AutoSize = true;
+                buttons.AutoSizeMode = AutoSizeMode.GrowAndShrink;
+                buttons.Margin = new Padding(0, ScaleForDpi(6), ScaleForDpi(12), ScaleForDpi(6));
+                buttons.Padding = Padding.Empty;
+                buttons.ColumnCount = 3;
+                buttons.RowCount = 1;
+                buttons.ColumnStyles.Clear();
+                buttons.RowStyles.Clear();
+                buttons.RowStyles.Add(new RowStyle(SizeType.AutoSize));
+                buttons.ColumnStyles.Add(new ColumnStyle(SizeType.AutoSize));
+                buttons.ColumnStyles.Add(new ColumnStyle(SizeType.AutoSize));
+                buttons.ColumnStyles.Add(new ColumnStyle(SizeType.AutoSize));
+
+                ConfigureFooterButton(okButton);
+                ConfigureFooterButton(cancelButton);
+                ConfigureFooterButton(defaultButton);
+                buttons.Controls.Add(okButton, 0, 0);
+                buttons.Controls.Add(cancelButton, 1, 0);
+                buttons.Controls.Add(defaultButton, 2, 0);
+                mainTable.SetCellPosition(buttons, new TableLayoutPanelCellPosition(0, 1));
+                buttons.PerformLayout();
+            }
+            finally
+            {
+                buttons.ResumeLayout(true);
+                mainTable.ResumeLayout(true);
+            }
+        }
+
+        private static void ConfigureFooterButton(Control control)
+        {
+            Button button = control as Button;
+            if (button == null)
+                return;
+
+            button.AutoSize = true;
+            button.AutoSizeMode = AutoSizeMode.GrowAndShrink;
+            button.Anchor = AnchorStyles.None;
+            button.Margin = new Padding(4, 0, 4, 0);
+        }
+
+        private int ScaleForDpi(int logicalPixels)
+        {
+            int dpi = DeviceDpi > 0 ? DeviceDpi : 96;
+            return Math.Max(1, (int)Math.Round(logicalPixels * dpi / 96.0));
         }
 
         /// <summary>

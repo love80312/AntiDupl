@@ -25,41 +25,39 @@ function Assert-NotContains([string]$text, [string]$pattern, [string]$message) {
 
 $progressPanel = Read-RepositoryText 'src/AntiDupl.NET.WinForms/GUIControl/ProgressPanel.cs'
 Assert-Contains $progressPanel 'InitFactory\.Layout\.Create\(3,\s*2\)' `
-    'The progress panel uses a three-column counter/bar row and a separate path row.'
-Assert-Contains $progressPanel 'RowStyles\.Add\(new RowStyle\(SizeType\.AutoSize\)\);\s*m_tableLayoutPanel\.RowStyles\.Add\(new RowStyle\(SizeType\.AutoSize\)\)' `
-    'Both progress and path rows measure to their actual content height.'
+    'The progress panel keeps counters and progress on the first row and the path on a separate row.'
+Assert-Contains $progressPanel 'm_totalPrefix\s*=\s*strings\.MainStatusStrip_TotalLabel_Text' `
+    'The total counter uses the active localized total label.'
+Assert-Contains $progressPanel 'm_processedPrefix\s*=\s*"已處理： "' `
+    'The processed counter has an explicit Traditional Chinese meaning.'
+Assert-Contains $progressPanel 'm_totalLabel\.Text\s*=\s*m_totalPrefix\s*\+' `
+    'The total number is displayed with its explanatory label.'
+Assert-Contains $progressPanel 'm_processedLabel\.Text\s*=\s*m_processedPrefix\s*\+' `
+    'The processed number is displayed with its explanatory label.'
+Assert-Contains $progressPanel 'm_pathTextBox\.Multiline\s*=\s*true' `
+    'The full path uses a multiline display instead of a single clipped line.'
+Assert-Contains $progressPanel 'm_pathTextBox\.ScrollBars\s*=\s*ScrollBars\.Vertical' `
+    'Remaining path lines stay accessible when a path exceeds the dialog height.'
+Assert-Contains $progressPanel 'm_pathTextBox\.WordWrap\s*=\s*true' `
+    'The full path wraps to the available width.'
+Assert-Contains $progressPanel 'WrapPathToLines\(string fullPath, int availableWidth, Font font\)' `
+    'Long paths are wrapped by measured text width.'
+Assert-Contains $progressPanel 'result\.Append\(fullPath, offset, fitEnd - offset\)' `
+    'Path wrapping retains every source character rather than deleting filename characters.'
+Assert-Contains $progressPanel 'm_pathToolTip\.SetToolTip\(m_pathTextBox, m_fullPath\)' `
+    'The exact original path remains available through the tooltip.'
+Assert-NotContains $progressPanel 'fileName\s*=\s*fileName\.Substring\(1\)' `
+    'The old filename-truncation loop is removed.'
+Assert-NotContains $progressPanel 'AutoEllipsis\s*=\s*true' `
+    'The path display no longer applies a second ellipsis clip after shortening.'
 Assert-Contains $progressPanel 'ColumnStyle\(SizeType\.Percent,\s*100F\)' `
-    'The progress bar receives the remaining horizontal space.'
-Assert-Contains $progressPanel 'Controls\.Add\(m_pathLabel,\s*0,\s*1\)' `
-    'The current path is placed below the counters and progress bar.'
-Assert-Contains $progressPanel 'SetColumnSpan\(m_pathLabel,\s*3\)' `
-    'The path row spans the full progress-panel width without reserving its own column.'
-Assert-Contains $progressPanel 'm_pathLabel\.AutoEllipsis\s*=\s*true' `
-    'Long paths are shortened visually instead of widening the dialog.'
-Assert-Contains $progressPanel 'm_pathLabel\.MinimumSize\s*=\s*new Size\(0,\s*m_pathRowHeight\)' `
-    'The path row enforces height only and cannot force a larger dialog width.'
-Assert-Contains $progressPanel 'int minimumWidth\s*=\s*counterWidth\s*\*\s*2\s*\+\s*minimumProgressWidth\s*\+\s*margins' `
-    'The progress dialog minimum width is calculated without the current path.'
-Assert-NotContains $progressPanel 'minimumWidth\s*=.*m_pathColumnWidth|minimumWidth\s*=.*pathWidth' `
-    'The full or shortened path must never control the progress dialog minimum width.'
-Assert-Contains $progressPanel 'TextRenderer\.MeasureText\(display,\s*m_pathLabel\.Font' `
-    'Path shortening uses the active font metrics.'
-Assert-Contains $progressPanel 'int\s+pathWidth\s*=\s*m_pathColumnWidth\s*;' `
-    'Path text width is measured from the actual second-row client width.'
-Assert-Contains $progressPanel 'm_pathLabel\.Margin\.Horizontal' `
-    'Path text measurement subtracts the path label margins exactly once.'
-Assert-Contains $progressPanel 'pathWidth\s*-\s*pathMargins\s*-\s*m_pathLabel\.Padding\.Horizontal' `
-    'Path text measurement separately accounts for its outer margin and inner padding.'
-Assert-Contains $progressPanel 'SizeFromClientSize\(clientContentSize\)' `
-    'The panel minimum size includes its border and client-area padding.'
-Assert-Contains $progressPanel 'GetPreferredSize\(Size proposedSize\)' `
-    'The progress panel reports its measured outer size to AutoSize parents.'
-Assert-Contains $progressPanel 'm_pathToolTip\.SetToolTip\(m_pathLabel,\s*m_fullPath\)' `
-    'The exact unshortened path remains available through the tooltip.'
+    'The progress bar receives the remaining horizontal width.'
+Assert-Contains $progressPanel 'm_complexProgressBar\.MinimumSize\s*=\s*new Size\(minimumProgressWidth, ScaleForDpi\(12\)\)' `
+    'The progress bar retains a DPI-scaled minimum size.'
 Assert-Contains $progressPanel 'OnDpiChangedAfterParent' `
-    'Progress and path row heights are recalculated after DPI changes.'
-Assert-Contains $progressPanel 'if\s*\(minimumSizeChanged\)\s*RequestContainingDialogLayout\(\)' `
-    'The containing dialog is refitted when the path row appears or disappears.'
+    'Progress and path measurements are recalculated after DPI changes.'
+Assert-Contains $progressPanel 'InvokeRequired' `
+    'Progress updates are marshalled to the UI thread when required.'
 
 $progressLayout = Read-RepositoryText 'src/AntiDupl.NET.WinForms/GUIControl/ProgressDialogLayout.cs'
 Assert-Contains $progressLayout 'root\.Dock\s*=\s*DockStyle\.None' `
@@ -74,6 +72,22 @@ Assert-Contains $progressLayout 'layout\.GetPreferredSize\(Size\.Empty\)' `
     'The dialog is sized from the preferred size of its actual content.'
 Assert-Contains $progressLayout 'Math\.Min\(requestedHeight,\s*maxClientHeight\)' `
     'The measured dialog remains constrained to the active monitor work area.'
+
+$optionsLayout = Read-RepositoryText 'src/AntiDupl.NET.WinForms/Form/CoreOptionsForm.Layout.cs'
+Assert-Contains $optionsLayout 'NormalizeBottomButtonRow\(\)' `
+    'The options dialog normalizes its bottom button row before display.'
+Assert-Contains $optionsLayout 'new RowStyle\(SizeType\.Percent, 100F\)' `
+    'The options page receives the flexible vertical space.'
+Assert-Contains $optionsLayout 'new RowStyle\(SizeType\.AutoSize\)' `
+    'The options button row measures only its actual content height.'
+Assert-Contains $optionsLayout 'buttons\.Dock\s*=\s*DockStyle\.None' `
+    'The bottom button table is not stretched to fill the footer row.'
+Assert-Contains $optionsLayout 'buttons\.Anchor\s*=\s*AnchorStyles\.Top\s*\|\s*AnchorStyles\.Right' `
+    'The options buttons remain right-aligned.'
+Assert-Contains $optionsLayout 'buttons\.Controls\.Clear\(\)' `
+    'The old percentage spacer is removed before rebuilding the footer.'
+Assert-NotContains $optionsLayout 'new RowStyle\(SizeType\.Percent, 11F\)' `
+    'The old fixed eleven-percent footer band is removed.'
 
 $pathsForm = Read-RepositoryText 'src/AntiDupl.NET.WinForms/Form/CorePathsForm.cs'
 Assert-Contains $pathsForm 'pathButtonsTableLayoutPanel\.AutoSize\s*=\s*true' `
@@ -93,11 +107,9 @@ Assert-Contains $pathsForm 'DragDrop\s*\+=\s*new DragEventHandler\(OnDragDrop\)'
 Assert-Contains $pathsForm 'Clipboard\.ContainsFileDropList\(\)' `
     'Path paste from the file-drop clipboard remains supported.'
 
-Write-Output 'ALL PATH AND PROGRESS LAYOUT SOURCE CONTRACTS PASSED'
+Write-Output 'ALL PATH, PROGRESS AND OPTIONS FOOTER SOURCE CONTRACTS PASSED'
 Write-Output 'NOTE: These checks validate source contracts, not rendered WinForms geometry at runtime.'
 
-# The shared visual system, toolbar density and splitter sizing are exercised
-# from this existing path/progress contract so the runtime workflow covers them.
 & (Join-Path $PSScriptRoot 'ui_design_system_contract.ps1')
 if (-not $?) {
     throw 'Shared WinForms UI design system contract tests failed.'

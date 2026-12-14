@@ -1,4 +1,4 @@
-﻿$ErrorActionPreference = 'Stop'
+﻿﻿$ErrorActionPreference = 'Stop'
 $repositoryRoot = Split-Path -Parent $PSScriptRoot
 
 function Read-UiSource([string] $relativePath) {
@@ -71,9 +71,20 @@ Forbid-UiSource $status 'SizingGrip\s*=\s*true' 'The status bar does not reserve
 
 $progress = Read-UiSource 'src/AntiDupl.NET.WinForms/GUIControl/ProgressPanel.cs'
 Require-UiSource $progress 'InitFactory\.Layout\.Create\(3,\s*2\)' 'Progress counters and bar occupy the first row, with path on a second row.'
-Require-UiSource $progress 'SetColumnSpan\(m_pathLabel,\s*3\)' 'The path label spans the complete progress panel width.'
-Require-UiSource $progress 'new Size\(0,\s*m_pathRowHeight\)' 'The path row does not impose a minimum dialog width.'
+Require-UiSource $progress 'SetColumnSpan\(m_pathTextBox,\s*3\)' 'The path field spans the complete progress panel width.'
+Require-UiSource $progress 'm_pathTextBox\.Multiline\s*=\s*true' 'The full path is displayed as multiple lines.'
+Require-UiSource $progress 'm_pathTextBox\.ScrollBars\s*=\s*ScrollBars\.Vertical' 'Long paths remain accessible through scrolling rather than being cut off.'
+Require-UiSource $progress 'm_pathToolTip\.SetToolTip\(m_pathTextBox,\s*m_fullPath\)' 'The exact complete path remains available through its tooltip.'
+Require-UiSource $progress 'm_totalLabel\.Text\s*=\s*m_totalPrefix' 'The total counter has an explanatory label.'
+Require-UiSource $progress 'm_processedLabel\.Text\s*=\s*m_processedPrefix' 'The processed counter has an explanatory label.'
 Require-UiSource $progress 'private const int MINIMUM_PROGRESS_WIDTH = 200' 'The progress bar retains a useful minimum width.'
-Require-UiSource $progress 'm_pathToolTip\.SetToolTip\(m_pathLabel,\s*m_fullPath\)' 'The complete path remains available through its tooltip.'
+
+$settingsLayout = Read-UiSource 'src/AntiDupl.NET.WinForms/Form/CoreOptionsForm.Layout.cs'
+Require-UiSource $settingsLayout 'NormalizeBottomButtonRow\(\)' 'The options dialog normalizes the button footer before display.'
+Require-UiSource $settingsLayout 'new RowStyle\(SizeType\.Percent, 100F\)' 'The options pages receive the available vertical space.'
+Require-UiSource $settingsLayout 'new RowStyle\(SizeType\.AutoSize\)' 'The options footer row uses only the actual button height.'
+Require-UiSource $settingsLayout 'buttons\.Dock\s*=\s*DockStyle\.None' 'The options button table does not fill the otherwise blank footer area.'
+Require-UiSource $settingsLayout 'buttons\.Anchor\s*=\s*AnchorStyles\.Top\s*\|\s*AnchorStyles\.Right' 'The options buttons remain aligned at the lower-right.'
+Forbid-UiSource $settingsLayout 'new RowStyle\(SizeType\.Percent, 11F\)' 'The former fixed footer-height allocation is removed.'
 
 Write-Host 'ALL UI DESIGN SYSTEM CONTRACTS PASSED'

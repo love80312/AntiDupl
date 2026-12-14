@@ -102,15 +102,23 @@ Assert-Contains $settingsForm 'MaximumSize\s*=\s*new\s+System\.Drawing\.Size\(av
 $settingsLayout = Read-RepositoryText 'src/AntiDupl.NET.WinForms/Form/CoreOptionsForm.Layout.cs'
 Assert-Contains $settingsLayout 'protected\s+override\s+void\s+OnShown' `
     'Options dialog must apply its final display constraints when it is shown.'
+Assert-Contains $settingsLayout 'NormalizeBottomButtonRow\(\)' `
+    'Options dialog must normalize the footer before showing it.'
+Assert-Contains $settingsLayout 'new\s+RowStyle\(SizeType\.Percent,\s*100F\)' `
+    'Options content must use the remaining flexible vertical space.'
+Assert-Contains $settingsLayout 'new\s+RowStyle\(SizeType\.AutoSize\)' `
+    'Options footer height must be based on its actual buttons.'
+Assert-Contains $settingsLayout 'buttons\.Dock\s*=\s*DockStyle\.None' `
+    'Options buttons must not be stretched across the footer height.'
 Assert-Contains $settingsLayout 'workingArea\.Height\s*\*\s*0\.84' `
     'Options dialog must be capped to 84 percent of the current working-area height.'
 Assert-Contains $settingsLayout 'FormatDescriptionForReading' `
     'Options descriptions must receive readable paragraph spacing.'
-Assert-Contains $settingsLayout 'TextChanged\s*\+=' `
+Assert-Contains $settingsLayout 'TextChanged\s*+=' `
     'Algorithm description spacing must be reapplied when the selected algorithm changes.'
 Assert-Contains $settingsLayout 'new\s+Padding\(8,\s*10,\s*8,\s*14\)' `
     'Option description labels must retain readable outer paragraph spacing.'
-Write-Output 'PASS options dialog is work-area limited and description paragraphs are spaced on load and selection changes.'
+Write-Output 'PASS options dialog is work-area limited, its footer is content-sized, and description paragraphs are spaced.'
 
 $startupForm = Read-RepositoryText 'src/AntiDupl.NET.WinForms/Form/StartFinishForm.cs'
 Assert-Contains $startupForm 'ClientSize\s*=\s*new\s+Size\(500,\s*520\)' `
@@ -182,7 +190,7 @@ Assert-Contains $progressLayout 'buttonLayout\.Dock\s*=\s*DockStyle\.None' `
     'Shared progress button table must not stretch to the root width.'
 Assert-Contains $progressLayout 'buttonLayout\.Anchor\s*=\s*AnchorStyles\.None' `
     'Shared progress buttons must remain centered at their measured size.'
-Assert-Contains $progressLayout 'form\.ClientSize\s*=\s*new\s+Size\(1,\s*1\)' `
+Assert-Contains $progressLayout 'form\.ClientSize\s*=\s*new Size\(1,\s*1\)' `
     'Progress dialogs must reset oversized bounds before measuring their current content.'
 Assert-Contains $progressLayout 'InitFactory\.Layout\.GrowToFit\(form,\s*layout\)' `
     'Progress dialogs must expand only to the actual measured control and button sizes.'
@@ -191,42 +199,40 @@ Assert-NotContains $progressLayout 'INITIAL_CLIENT_WIDTH\s*=\s*860' `
 
 $progressPanel = Read-RepositoryText 'src/AntiDupl.NET.WinForms/GUIControl/ProgressPanel.cs'
 Assert-Contains $progressPanel 'ColumnStyle\(SizeType\.AutoSize\)' `
-    'Progress counters and the path must size to their measured text.'
+    'Progress counters must use measured content widths.'
 Assert-Contains $progressPanel 'ColumnStyle\(SizeType\.Percent,\s*100F\)' `
     'The progress bar must receive the remaining width.'
 Assert-NotContains $progressPanel 'ColumnStyle\(SizeType\.Percent,\s*40F\)|ColumnStyle\(SizeType\.Percent,\s*60F\)' `
     'The old arbitrary 40/60 progress-bar/path split must be removed.'
-Assert-Contains $progressPanel 'm_pathLabel\.Visible\s*=\s*false' `
-    'The path column must collapse when there is no active path.'
-Assert-Contains $progressPanel 'int\s+pathWidth\s*=\s*m_pathColumnWidth\s*;' `
-    'Path width and path margins must be counted separately, avoiding duplicate whitespace.'
-Assert-Contains $progressPanel 'm_pathLabel\.Margin\.Horizontal' `
-    'The optional path margin must be included once when the path is visible.'
-Assert-Contains $progressPanel 'MaximumPathWidth\(' `
-    'The displayed path must have a DPI-aware maximum width.'
-Assert-Contains $progressPanel 'MinimumProgressWidth\(' `
+Assert-Contains $progressPanel 'm_pathTextBox\.Visible\s*=\s*false' `
+    'The path row must collapse when there is no active path.'
+Assert-Contains $progressPanel 'm_pathTextBox\.Margin\.Horizontal' `
+    'The optional path field margin must be included in its measured layout.'
+Assert-Contains $progressPanel 'MINIMUM_PATH_DISPLAY_WIDTH' `
+    'The displayed path field must have a DPI-aware baseline width.'
+Assert-Contains $progressPanel 'MINIMUM_PROGRESS_WIDTH' `
     'The minimum progress-bar width must be scaled for the active DPI.'
 Assert-Contains $progressPanel 'MeasureCounterWidth\(' `
-    'Progress counters must size to the currently displayed digit count rather than reserve ten digits.'
-Assert-NotContains $progressPanel '2147483647' `
+    'Progress counters must size to their current displayed digits and localized prefixes.'
+Assert-NotContains $progressPanel '2147483647|int\.MaxValue' `
     'Progress counters must not reserve unused width for the maximum 32-bit integer.'
 Assert-Contains $progressPanel 'OnHandleCreated\(' `
-    'The search dialog must be compacted after its child handles are created.'
+    'The progress dialog must be refitted after its child handles are created.'
 Assert-Contains $progressPanel 'OnDpiChangedAfterParent' `
-    'Progress panel minimum dimensions must be recalculated after DPI changes.'
+    'Progress panel dimensions must be recalculated after DPI changes.'
 Assert-Contains $progressPanel 'm_pathToolTip\.Dispose\(\)' `
     'The progress panel must release its owned ToolTip component when disposed.'
-Assert-NotContains $progressPanel 'private\s+readonly\s+(Label|ComplexProgressBar|ToolTip|TableLayoutPanel)\s+m_' `
-    'ProgressPanel controls initialized in InitializeComponent must not be declared readonly.'
+Assert-Contains $progressPanel 'private\s+readonly\s+(Label|ComplexProgressBar|TextBox|ToolTip|TableLayoutPanel)\s+m_' `
+    'ProgressPanel owns stable control references that cannot be reassigned after construction.'
 Assert-NotContains $progressPanel 'MinimumSizeChanged\s*\+=' `
     'ProgressPanel must not subscribe to a nonexistent MinimumSizeChanged event.'
 Assert-NotContains $progressPanel 'ProgressPanel_MinimumSizeChanged' `
     'ProgressPanel must not retain a handler for a nonexistent MinimumSizeChanged event.'
-Assert-Contains $progressPanel 'if\s*\(minimumSizeChanged\)\s*RequestContainingDialogLayout\(\)' `
-    'ProgressPanel must explicitly refit the owning dialog after its measured minimum size changes.'
+Assert-Contains $progressPanel 'if\s*\(preferredSizeChanged\)\s*RequestContainingDialogLayout\(\)' `
+    'ProgressPanel must explicitly refit the owning dialog after its measured preferred size changes.'
 Assert-NotContains $progressPanel 'override\s+void\s+OnMinimumSizeChanged' `
     'ProgressPanel must not override a nonexistent OnMinimumSizeChanged method.'
-Write-Output 'PASS progress dialogs use content-based sizing, a flexible bar and a collapsing bounded path field.'
+Write-Output 'PASS progress dialogs use content-based sizing, labelled counters and a complete scrollable path field.'
 
 $complexProgress = Read-RepositoryText 'src/AntiDupl.NET.WinForms/GUIControl/ComplexProgressBar.cs'
 Assert-Contains $complexProgress 'using\s*\(Brush\s+secondBrush\s*=\s*new\s+SolidBrush' `
