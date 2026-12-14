@@ -12,7 +12,9 @@ namespace AntiDupl.NET.WinForms
         private const int SCREEN_MARGIN = 24;
 
         /// <summary>
-        /// Creates a progress row followed by a centered, content-sized button row.
+        /// Creates a compact progress row followed by a centered button row.
+        /// Both rows are AutoSize: the dialog must not allocate unused height to
+        /// a Percent row after content measurement.
         /// </summary>
         public static TableLayoutPanel Create(ProgressPanel progressPanel, params Button[] buttons)
         {
@@ -22,9 +24,15 @@ namespace AntiDupl.NET.WinForms
                 throw new ArgumentNullException(nameof(buttons));
 
             TableLayoutPanel root = InitFactory.Layout.Create(1, 2);
+            root.AutoSize = true;
+            root.AutoSizeMode = AutoSizeMode.GrowAndShrink;
             root.Padding = new Padding(1, 5, 1, 0);
-            root.RowStyles.Add(new RowStyle(SizeType.Percent, 100F));
+            // Keep both rows content-sized. Do not restore the former
+            // RowStyle(SizeType.Percent, 100F) progress row: it created blank
+            // vertical space after the dialog was measured.
             root.RowStyles.Add(new RowStyle(SizeType.AutoSize));
+            root.RowStyles.Add(new RowStyle(SizeType.AutoSize));
+            root.ColumnStyles.Add(new ColumnStyle(SizeType.AutoSize));
 
             progressPanel.Dock = DockStyle.Fill;
             progressPanel.Margin = new Padding(0);
@@ -58,8 +66,9 @@ namespace AntiDupl.NET.WinForms
         }
 
         /// <summary>
-        /// Sizes to measured content first, then clamps to the active monitor.
-        /// This intentionally replaces the former fixed 860-pixel minimum width.
+        /// Measures the current child layout, then clamps it to the monitor work
+        /// area. The one-pixel start and GrowToFit pass are used only before the
+        /// form creates its handle; later updates never reset the visible dialog.
         /// </summary>
         public static void FitToWorkingArea(Form form, TableLayoutPanel layout, Control screenReference)
         {
@@ -70,14 +79,18 @@ namespace AntiDupl.NET.WinForms
             if (form.IsDisposed || layout.IsDisposed)
                 return;
 
-            // Reset the previous fixed/oversized bounds before measuring. The
-            // GrowToFit helper then expands only to the current content, which
-            // also allows the search dialog to shrink from its old 860px width.
-            form.ClientSize = new Size(1, 1);
-            InitFactory.Layout.GrowToFit(form, layout);
+            if (!form.IsHandleCreated)
+            {
+                form.ClientSize = new Size(1, 1);
+                InitFactory.Layout.GrowToFit(form, layout);
+            }
+
             layout.PerformLayout();
-            int requestedWidth = Math.Max(1, form.ClientSize.Width);
-            int requestedHeight = Math.Max(1, form.ClientSize.Height);
+            Size preferredSize = layout.GetPreferredSize(Size.Empty);
+            int requestedWidth = Math.Max(layout.MinimumSize.Width, preferredSize.Width);
+            int requestedHeight = Math.Max(layout.MinimumSize.Height, preferredSize.Height);
+            requestedWidth = Math.Max(1, requestedWidth);
+            requestedHeight = Math.Max(1, requestedHeight);
 
             Control reference = screenReference != null && !screenReference.IsDisposed &&
                 screenReference.IsHandleCreated ? screenReference : null;

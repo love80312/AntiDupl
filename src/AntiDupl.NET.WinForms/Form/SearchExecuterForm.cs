@@ -97,7 +97,10 @@ namespace AntiDupl.NET.WinForms
             TableLayoutPanel mainTableLayoutPanel = InitFactory.Layout.Create(1, 2);
             mainTableLayoutPanel.Padding = new Padding(1, 5, 1, 0);
             mainTableLayoutPanel.Dock = DockStyle.Fill;
-            mainTableLayoutPanel.RowStyles.Add(new RowStyle(SizeType.Percent, 100F));
+            mainTableLayoutPanel.AutoSize = true;
+            mainTableLayoutPanel.AutoSizeMode = AutoSizeMode.GrowAndShrink;
+            mainTableLayoutPanel.ColumnStyles.Add(new ColumnStyle(SizeType.AutoSize));
+            mainTableLayoutPanel.RowStyles.Add(new RowStyle(SizeType.AutoSize));
             mainTableLayoutPanel.RowStyles.Add(new RowStyle(SizeType.AutoSize));
             Controls.Add(mainTableLayoutPanel);
 
@@ -106,6 +109,8 @@ namespace AntiDupl.NET.WinForms
             mainTableLayoutPanel.Controls.Add(m_progressPanel, 0, 0);
 
             TableLayoutPanel buttonsTableLayoutPanel = InitFactory.Layout.Create(5, 1);
+            buttonsTableLayoutPanel.AutoSize = true;
+            buttonsTableLayoutPanel.AutoSizeMode = AutoSizeMode.GrowAndShrink;
             buttonsTableLayoutPanel.RowStyles.Add(new RowStyle(SizeType.AutoSize));
             buttonsTableLayoutPanel.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 50F));
             buttonsTableLayoutPanel.ColumnStyles.Add(new ColumnStyle(SizeType.AutoSize));

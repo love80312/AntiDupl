@@ -52,10 +52,16 @@ Require-Source $resultRowSetter '第1張：水平翻轉＋270°' 'The visible Tr
 Require-Source $resultRowSetter 'Image 1: Horizontal flip + 270°' 'The visible fallback label identifies the horizontal mirror and 270-degree rotation.'
 Require-Source $resultRowSetter 'return traditionalChinese ? "方向不確定" : "Uncertain";' 'Unresolved directions remain explicit instead of inventing an angle.'
 Require-Source $resultRowSetter 'first image in the canonical' 'The formatter documents that the label refers to the canonical first image.'
-Require-Source $columnWidthPersistence 'GetTransformTextMinimumWidth(headerFont)' 'Transform column minimum width is measured using the current UI font.'
-Require-Source $columnWidthPersistence '第1張：水平翻轉＋270°' 'Minimum-width calculation accounts for the longest Traditional Chinese transform label.'
-Require-Source $columnWidthPersistence 'Image 1: Horizontal flip + 270°' 'Minimum-width calculation also accounts for the longest English fallback label.'
-Require-Source $columnWidthPersistence 'column.MinimumWidth = minimumWidth;' 'The measured transform text width becomes a real non-shrinkable column minimum.'
+
+# Transform values are row data, not column headings. A long transform label
+# must never become a non-shrinkable minimum for the entire result column.
+Require-Source $columnWidthPersistence 'TextRenderer.MeasureText(' 'Result column minimum widths are measured with the active UI font.'
+Require-Source $columnWidthPersistence 'string header = column.Name ?? string.Empty;' 'Result column minimum measurement uses the localized header only.'
+Require-Source $columnWidthPersistence 'column.MinimumWidth = minimumWidth;' 'Each result column retains a minimum large enough for its header.'
+Forbid-Source $columnWidthPersistence 'GetTransformTextMinimumWidth' 'The old longest-transform-label minimum-width calculation must remain removed.'
+Forbid-Source $columnWidthPersistence 'Horizontal flip + 270°' 'English transform row text must not force the column minimum wider.'
+Forbid-Source $columnWidthPersistence '第1張：水平翻轉＋270°' 'Traditional Chinese transform row text must not force the column minimum wider.'
+
 Require-Source $resultRowSetter 'FileDirectory].ToolTipText = result.first.path' 'The first file-directory cell retains the complete path in its tooltip.'
 Require-Source $resultRowSetter 'SecondFileDirectory].ToolTipText = result.second.path' 'The second file-directory cell retains the complete path in its tooltip.'
 Require-Source $doubleCell 'm_toolTipTextOverride' 'Paired directory cells support an explicit full-path tooltip.'
@@ -103,7 +109,7 @@ Require-Source $progressPanel 'parts.Length - 3, 3' 'Progress path display keeps
 Require-Source $progressPanel 'm_pathToolTip.SetToolTip(m_pathLabel, m_fullPath)' 'The progress panel keeps the complete original path accessible through its tooltip.'
 Require-Source $progressPanel 'm_fullPath = nextPath;' 'The tooltip source is updated from the unshortened path supplied by the caller.'
 Require-Source $progressPanel 'm_tableLayoutPanel.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 100F));' 'The progress bar receives all remaining row width.'
-Require-Source $progressPanel 'm_tableLayoutPanel.ColumnStyles.Add(new ColumnStyle(SizeType.AutoSize));' 'The counters and optional path use content-based columns.'
+Require-Source $progressPanel 'm_tableLayoutPanel.ColumnStyles.Add(new ColumnStyle(SizeType.AutoSize));' 'Measured counters and the optional path begin with content-based column styles.'
 Forbid-Source $progressPanel 'ColumnStyle(SizeType.Percent, 40F)' 'The old arbitrary 40-percent progress split must not return.'
 Require-Source $progressPanel 'private const int MINIMUM_PROGRESS_WIDTH = 160;' 'The progress bar retains its updated 160-pixel logical minimum.'
 Require-Source $progressPanel 'private const int MAXIMUM_PATH_DISPLAY_WIDTH = 280;' 'The path display has a bounded 280-pixel logical width before DPI scaling.'
@@ -114,4 +120,11 @@ Require-Source $progressPanel 'Math.Min(MaximumPathWidth(), m_pathLabel.Preferre
 $configuration = Read-Source 'src/AntiDupl/adConfig.h'
 Require-Source $configuration 'TRANSFORM_DIFFERENCE_TIE_TOLERANCE = MIN_DIFFERENCE_OF_DIFFERENT_PIXELS' 'Direction tie tolerance is derived from the existing minimum-difference floor, not an arbitrary score threshold.'
 
-Write-Host 'ALL TRANSFORM DISPLAY CONTRACT TESTS PASSED'
+# The runtime workflow already invokes this script, so include the focused UI
+# progress/column contract here to ensure it is not left as an unused test file.
+& (Join-Path $PSScriptRoot 'ui_progress_column_width_contract.ps1')
+if (-not $?) {
+    throw 'Progress dialog and result column width contract tests failed.'
+}
+
+Write-Host 'ALL TRANSFORM DISPLAY AND DIRECTION CONTRACT TESTS PASSED'

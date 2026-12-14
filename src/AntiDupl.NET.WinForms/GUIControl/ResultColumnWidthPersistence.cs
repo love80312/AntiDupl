@@ -31,6 +31,11 @@ namespace AntiDupl.NET.WinForms
             m_resultsListView = resultsListView;
             m_resultsOptions = resultsOptions;
 
+            // Keep header dragging from unexpectedly reordering a result column
+            // out of the visible position. Resizing remains enabled through the
+            // column divider and is tracked by the handlers below.
+            m_resultsListView.AllowUserToOrderColumns = false;
+
             m_resultsListView.MouseDown += OnMouseDown;
             m_resultsListView.ColumnWidthChanged += OnColumnWidthChanged;
             m_resultsListView.MouseUp += OnMouseUp;
