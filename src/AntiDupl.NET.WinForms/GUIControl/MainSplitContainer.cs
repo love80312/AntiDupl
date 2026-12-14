@@ -3,27 +3,25 @@
 *
 * Copyright (c) 2002-2018 Yermalayeu Ihar.
 *
-* Permission is hereby granted, free of charge, to any person obtaining a copy 
+* Permission is hereby granted, free of charge, to any person obtaining a copy
 * of this software and associated documentation files (the "Software"), to deal
 * in the Software without restriction, including without limitation the rights
-* to use, copy, modify, merge, publish, distribute, sublicense, and/or sell 
-* copies of the Software, and to permit persons to whom the Software is 
+* to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
+* copies of the Software, and to permit persons to whom the Software is
 * furnished to do so, subject to the following conditions:
 *
-* The above copyright notice and this permission notice shall be included in 
+* The above copyright notice and this permission notice shall be included in
 * all copies or substantial portions of the Software.
 *
-* THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR 
-* IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY, 
-* FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE 
-* AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER 
+* THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
+* IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
+* FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
+* AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
 * LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
 * OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 * SOFTWARE.
 */
 using System;
-using System.Collections.Generic;
-using System.Text;
 using System.Windows.Forms;
 using System.Drawing;
 
@@ -32,7 +30,9 @@ using AntiDupl.NET.Core;
 namespace AntiDupl.NET.WinForms
 {
     /// <summary>
-    /// Две панели, разделенные подвижной строкой: таблицы и превью.
+    /// Hosts the result list or thumbnail groups beside their preview. Splitter
+    /// sizing is DPI-aware and clamped to the current client area, while the
+    /// four existing saved positions remain tied to the same view modes.
     /// </summary>
     public class MainSplitContainer : SplitContainer
     {
@@ -44,14 +44,13 @@ namespace AntiDupl.NET.WinForms
         private MainForm m_mainForm;
         private Options m_options;
         CoreLib m_core;
-        private CoreOptions m_coreOptions;
 
         private ResultsListView m_resultsListView;
         private ResultsPreviewContainer m_resultsPreviewContainer;
 
         private ThumbnailGroupTable m_thumbnailGroupTable;
         private ThumbnailPreview m_thumbnailPreview;
-        
+
         bool m_setOrientationNow = false;
         bool m_atLeastOneTimeSetOrientation = false;
 
@@ -69,12 +68,15 @@ namespace AntiDupl.NET.WinForms
         public MainSplitContainer(CoreLib core, Options options, CoreOptions coreOptions, MainForm mainForm)
         {
             m_mainForm = mainForm;
-            m_options = options;
             m_core = core;
-            m_coreOptions = coreOptions;
+            m_options = options;
 
-            m_resultsListView = new ResultsListView(m_core, m_options, m_coreOptions, this);
-            m_resultsPreviewContainer = new ResultsPreviewContainer(m_core, m_options, m_coreOptions, this);
+            m_resultsListView = new ResultsListView(m_core, m_options, coreOptions, this);
+            // A manual header resize switches off header auto-fit. The view
+            // already records each changed width; this controller preserves
+            // that choice before the next table refresh or application restart.
+            new ResultColumnWidthPersistence(m_resultsListView, m_options.resultsOptions);
+            m_resultsPreviewContainer = new ResultsPreviewContainer(m_core, m_options, coreOptions, this);
 
             //m_resultsListView.UpdateResults();
 
@@ -87,25 +89,34 @@ namespace AntiDupl.NET.WinForms
 
             InitializeComponents();
 
-            // Связываем, чтобы при вызове события OnViewModeChange вызывалась функция SetViewMode
             m_options.resultsOptions.OnViewModeChange += new ResultsOptions.ViewModeChangeHandler(SetViewMode);
-
             SplitterMoved += new SplitterEventHandler(OnSplitterPositionChanged);
             Resize += new EventHandler(OnSizeChanged);
+        }
+
+        private int ScaleForDpi(int logicalPixels)
+        {
+            if (logicalPixels <= 0)
+                return 0;
+            int dpi = DeviceDpi > 0 ? DeviceDpi : 96;
+            return Math.Max(1, (int)Math.Round(logicalPixels * dpi / 96.0));
         }
 
         private void InitializeComponents()
         {
             BorderStyle = ThemeColors.SplitContainerBorder;
+            BackColor = ThemeColors.CellSeparator;
             Dock = DockStyle.Fill;
             Location = new Point(0, 0);
-            SplitterWidth = 2;
+            SplitterWidth = ScaleForDpi(6);
             FixedPanel = FixedPanel.Panel1;
+            IsSplitterFixed = false;
             Size = new Size(VIEW_MIN_WIDTH + LIST_MIN_WIDTH, VIEW_MIN_HEIGHT + LIST_MIN_HEIGHT + SplitterWidth);
-            Panel1MinSize = VIEW_MIN_WIDTH;
-            Panel2MinSize = LIST_MIN_WIDTH;
-            SplitterDistance = VIEW_MIN_WIDTH;
+            Panel1.BackColor = ThemeColors.SurfaceBackground;
+            Panel2.BackColor = ThemeColors.SurfaceBackground;
             Orientation = Orientation.Vertical;
+            UpdatePanelMinimums();
+            SplitterDistance = Panel1MinSize;
         }
 
         public void SetViewMode(ResultsOptions.ViewMode viewMode)
@@ -131,8 +142,6 @@ namespace AntiDupl.NET.WinForms
                 Orientation = Orientation.Vertical;
                 m_setOrientationNow = false;
                 SetSplitterDistance();
-                Panel1MinSize = VIEW_MIN_WIDTH;
-                Panel2MinSize = LIST_MIN_WIDTH;
             }
             if (viewMode == ResultsOptions.ViewMode.HorizontalPairTable)
             {
@@ -142,8 +151,6 @@ namespace AntiDupl.NET.WinForms
                 Orientation = Orientation.Horizontal;
                 m_setOrientationNow = false;
                 SetSplitterDistance();
-                Panel1MinSize = VIEW_MIN_HEIGHT;
-                Panel2MinSize = LIST_MIN_HEIGHT;
             }
 
             if (viewMode == ResultsOptions.ViewMode.VerticalPairTable || viewMode == ResultsOptions.ViewMode.HorizontalPairTable)
@@ -153,86 +160,104 @@ namespace AntiDupl.NET.WinForms
             }
 
             m_atLeastOneTimeSetOrientation = true;
-
             UpdateResults();
         }
 
         private void OnSplitterPositionChanged(Object sender, SplitterEventArgs e)
         {
             if (!m_setOrientationNow && m_atLeastOneTimeSetOrientation)
-            {
                 GetSplitterDistance();
-            }
         }
 
         private void OnSizeChanged(object sender, System.EventArgs e)
         {
             if (m_atLeastOneTimeSetOrientation)
-            {
                 SetSplitterDistance();
-            }
         }
-        
+
+        protected override void OnDpiChangedAfterParent(EventArgs e)
+        {
+            base.OnDpiChangedAfterParent(e);
+            SplitterWidth = ScaleForDpi(6);
+
+            UpdatePanelMinimums();
+
+            if (m_atLeastOneTimeSetOrientation)
+                SetSplitterDistance();
+        }
+
+        private void UpdatePanelMinimums()
+        {
+            bool vertical = Orientation == Orientation.Vertical;
+            int extent = vertical ? ClientSize.Width : ClientSize.Height;
+            int available = Math.Max(0, extent - SplitterWidth);
+            int firstMinimum = ScaleForDpi(vertical ? VIEW_MIN_WIDTH : VIEW_MIN_HEIGHT);
+            int secondMinimum = ScaleForDpi(vertical ? LIST_MIN_WIDTH : LIST_MIN_HEIGHT);
+            int panel1Minimum = Math.Min(firstMinimum, available);
+            int panel2Minimum = Math.Min(secondMinimum, Math.Max(0, available - panel1Minimum));
+
+            Panel1MinSize = panel1Minimum;
+            Panel2MinSize = panel2Minimum;
+        }
+
         private void SetSplitterDistance()
         {
+            UpdatePanelMinimums();
             ResultsOptions options = m_options.resultsOptions;
-            if (options.viewMode == ResultsOptions.ViewMode.VerticalPairTable || options.viewMode == ResultsOptions.ViewMode.GroupedThumbnails)
-            {
-                if (m_mainForm.WindowState == FormWindowState.Maximized)
-                {
-                    SplitterDistance = Math.Min(Math.Max(options.splitterDistanceVerticalMaximized, VIEW_MIN_WIDTH), Width - LIST_MIN_WIDTH - SplitterWidth);
-                }
-                if (m_mainForm.WindowState == FormWindowState.Normal)
-                {
-                    SplitterDistance = Math.Min(Math.Max(options.splitterDistanceVerticalNormal, VIEW_MIN_WIDTH), Width - LIST_MIN_WIDTH - SplitterWidth);
-                }
-            }
-            if (options.viewMode == ResultsOptions.ViewMode.HorizontalPairTable)
-            {
-                if (m_mainForm.WindowState == FormWindowState.Maximized)
-                {
-                    SplitterDistance = Math.Min(Math.Max(options.splitterDistanceHorizontalMaximized, VIEW_MIN_HEIGHT), Height - LIST_MIN_HEIGHT - SplitterWidth);
-                }
-                if (m_mainForm.WindowState == FormWindowState.Normal)
-                {
-                    SplitterDistance = Math.Min(Math.Max(options.splitterDistanceHorizontalNormal, VIEW_MIN_HEIGHT), Height - LIST_MIN_HEIGHT - SplitterWidth);
-                }
-            }
+            bool vertical = options.viewMode == ResultsOptions.ViewMode.VerticalPairTable ||
+                options.viewMode == ResultsOptions.ViewMode.GroupedThumbnails;
+            bool horizontal = options.viewMode == ResultsOptions.ViewMode.HorizontalPairTable;
+            if (!vertical && !horizontal)
+                return;
+
+            int extent = vertical ? ClientSize.Width : ClientSize.Height;
+            int firstMinimum = ScaleForDpi(vertical ? VIEW_MIN_WIDTH : VIEW_MIN_HEIGHT);
+            int secondMinimum = ScaleForDpi(vertical ? LIST_MIN_WIDTH : LIST_MIN_HEIGHT);
+            int available = Math.Max(0, extent - SplitterWidth);
+            int lower = Math.Min(firstMinimum, available);
+            int upper = Math.Max(lower, available - secondMinimum);
+
+            int requested;
+            if (vertical)
+                requested = m_mainForm.WindowState == FormWindowState.Maximized
+                    ? options.splitterDistanceVerticalMaximized
+                    : options.splitterDistanceVerticalNormal;
+            else
+                requested = m_mainForm.WindowState == FormWindowState.Maximized
+                    ? options.splitterDistanceHorizontalMaximized
+                    : options.splitterDistanceHorizontalNormal;
+
+            if (requested <= 0)
+                requested = lower;
+
+            int safeDistance = Math.Max(lower, Math.Min(upper, requested));
+            if (safeDistance != SplitterDistance && safeDistance >= 0 && safeDistance <= available)
+                SplitterDistance = safeDistance;
         }
-        
+
         private void GetSplitterDistance()
         {
             ResultsOptions options = m_options.resultsOptions;
             if (options.viewMode == ResultsOptions.ViewMode.VerticalPairTable || options.viewMode == ResultsOptions.ViewMode.GroupedThumbnails)
             {
                 if (m_mainForm.WindowState == FormWindowState.Maximized)
-                {
                     options.splitterDistanceVerticalMaximized = SplitterDistance;
-                }
                 if (m_mainForm.WindowState == FormWindowState.Normal)
-                {
                     options.splitterDistanceVerticalNormal = SplitterDistance;
-                }
             }
             if (options.viewMode == ResultsOptions.ViewMode.HorizontalPairTable)
             {
                 if (m_mainForm.WindowState == FormWindowState.Maximized)
-                {
                     options.splitterDistanceHorizontalMaximized = SplitterDistance;
-                }
                 if (m_mainForm.WindowState == FormWindowState.Normal)
-                {
                     options.splitterDistanceHorizontalNormal = SplitterDistance;
-                }
             }
         }
 
         protected override void OnKeyDown(KeyEventArgs e)
         {
             if (m_options.resultsOptions.IsPairTableView())
-            {
                 m_resultsListView.SetKeyDownEvent(e);
-            }
         }
 
         public void UpdateResults()
