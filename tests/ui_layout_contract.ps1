@@ -120,7 +120,7 @@ Assert-Contains $settingsLayout 'workingArea\.Height\s*\*\s*0\.84' `
     'Options dialog must be capped to 84 percent of the current working-area height.'
 Assert-Contains $settingsLayout 'FormatDescriptionForReading' `
     'Options descriptions must receive readable paragraph spacing.'
-Assert-Contains $settingsLayout 'TextChanged\s*\+=' `
+Assert-Contains $settingsLayout 'TextChanged\s*+=' `
     'Algorithm description spacing must be reapplied when the selected algorithm changes.'
 Assert-Contains $settingsLayout 'new\s+Padding\(8,\s*10,\s*8,\s*14\)' `
     'Option description labels must retain readable outer paragraph spacing.'
@@ -210,10 +210,16 @@ Assert-Contains $progressPanel 'ColumnStyle\(SizeType\.Percent,\s*100F\)' `
     'The progress bar must receive the remaining width.'
 Assert-NotContains $progressPanel 'ColumnStyle\(SizeType\.Percent,\s*40F\)|ColumnStyle\(SizeType\.Percent,\s*60F\)' `
     'The old arbitrary 40/60 progress-bar/path split must be removed.'
-Assert-Contains $progressPanel 'm_pathTextBox\.Visible\s*=\s*false' `
-    'The path row must collapse when there is no active path.'
-Assert-Contains $progressPanel 'm_pathTextBox\.Margin\.Horizontal' `
-    'The optional path field margin must be included in its measured layout.'
+Assert-Contains $progressPanel 'm_pathLabel\.Visible\s*=\s*false' `
+    'The path label starts hidden so the optional path row has no initial height.'
+Assert-Contains $progressPanel 'm_pathLabel\.Visible\s*=\s*hasPath' `
+    'The optional path row becomes visible only while an active path is present.'
+Assert-Contains $progressPanel 'm_pathLabel\.Margin\.Horizontal' `
+    'The optional path label margin must be included in its measured layout.'
+Assert-Contains $progressPanel 'int\s+pathHeight\s*=\s*m_pathLabel\.Visible\s*\?' `
+    'The path row contributes height only while the path label is visible.'
+Assert-NotContains $progressPanel 'm_pathTextBox|ScrollBars\.Horizontal|HorizontalScrollBarHeight' `
+    'The path display must not retain the former text box or its horizontal scrollbar.'
 Assert-Contains $progressPanel 'MINIMUM_PATH_DISPLAY_WIDTH' `
     'The displayed path field must have a DPI-aware baseline width.'
 Assert-Contains $progressPanel 'MINIMUM_PROGRESS_WIDTH' `
@@ -230,7 +236,7 @@ Assert-Contains $progressPanel 'm_pathToolTip\.Dispose\(\)' `
     'The progress panel must release its owned ToolTip component when disposed.'
 Assert-Contains $progressPanel 'private\s+readonly\s+(Label|ComplexProgressBar|TextBox|ToolTip|TableLayoutPanel)\s+m_' `
     'ProgressPanel owns stable control references that cannot be reassigned after construction.'
-Assert-NotContains $progressPanel 'MinimumSizeChanged\s*\+=' `
+Assert-NotContains $progressPanel 'MinimumSizeChanged\s*+=' `
     'ProgressPanel must not subscribe to a nonexistent MinimumSizeChanged event.'
 Assert-NotContains $progressPanel 'ProgressPanel_MinimumSizeChanged' `
     'ProgressPanel must not retain a handler for a nonexistent MinimumSizeChanged event.'
@@ -238,7 +244,7 @@ Assert-Contains $progressPanel 'if\s*\(preferredSizeChanged\)\s*RequestContainin
     'ProgressPanel must explicitly refit the owning dialog after its measured preferred size changes.'
 Assert-NotContains $progressPanel 'override\s+void\s+OnMinimumSizeChanged' `
     'ProgressPanel must not override a nonexistent OnMinimumSizeChanged method.'
-Write-Output 'PASS progress dialogs use content-based sizing, labelled counters and a complete scrollable path field.'
+Write-Output 'PASS progress dialogs use content-based sizing, labelled counters and a collapsible tooltip-backed path row.'
 
 $complexProgress = Read-RepositoryText 'src/AntiDupl.NET.WinForms/GUIControl/ComplexProgressBar.cs'
 Assert-Contains $complexProgress 'using\s*\(Brush\s+secondBrush\s*=\s*new\s+SolidBrush' `
@@ -325,5 +331,5 @@ if (-not $?) {
     throw 'Native comparison core scope contract failed.'
 }
 
-Write-Output 'ALL WINFORMS UI, IMAGE QUALITY AND DIFFERENCE REGION CONTRACT TESTS PASSED'
+Write-Output 'ALL WINFORMS UI, IMAGE QUALITY AND DIFFERENCE REGION CONTRACTS PASSED'
 Write-Output 'NOTE: These source-contract tests do not replace interactive screenshot tests at real Windows DPI settings or native positive/negative image-quality calibration.'
