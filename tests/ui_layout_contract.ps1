@@ -106,7 +106,7 @@ Assert-Contains $settingsLayout 'workingArea\.Height\s*\*\s*0\.84' `
     'Options dialog must be capped to 84 percent of the current working-area height.'
 Assert-Contains $settingsLayout 'FormatDescriptionForReading' `
     'Options descriptions must receive readable paragraph spacing.'
-Assert-Contains $settingsLayout 'TextChanged\s*\+=' `
+Assert-Contains $settingsLayout 'TextChanged\s*+=' `
     'Algorithm description spacing must be reapplied when the selected algorithm changes.'
 Assert-Contains $settingsLayout 'new\s+Padding\(8,\s*10,\s*8,\s*14\)' `
     'Option description labels must retain readable outer paragraph spacing.'
@@ -170,10 +170,18 @@ Assert-Contains $progressForm 'ProgressDialogLayout\.Create\(m_progressPanel,\s*
 Assert-Contains $progressForm 'ProgressDialogLayout\.FitToWorkingArea' `
     'Operation progress dialog must fit the active monitor work area.'
 $progressLayout = Read-RepositoryText 'src/AntiDupl.NET.WinForms/GUIControl/ProgressDialogLayout.cs'
-Assert-Contains $progressLayout 'RowStyle\(SizeType\.Percent,\s*100F\)' `
-    'Shared progress layout must allocate the flexible row to the progress panel.'
-Assert-Contains $progressLayout 'RowStyle\(SizeType\.AutoSize\)' `
-    'Shared progress layout must size the button row to its content.'
+Assert-Contains $progressLayout 'root\.RowStyles\.Add\(new RowStyle\(SizeType\.AutoSize\)\);\s*root\.RowStyles\.Add\(new RowStyle\(SizeType\.AutoSize\)\);' `
+    'Shared progress layout must size both the progress panel row and button row to their measured content.'
+Assert-NotContains $progressLayout 'root\.RowStyles\.Add\(new RowStyle\(SizeType\.Percent,\s*100F\)\)' `
+    'Shared progress layout must not reserve a flexible percentage row that feeds unused form height back into AutoSize measurement.'
+Assert-Contains $progressLayout 'root\.Dock\s*=\s*DockStyle\.None' `
+    'Shared progress root must not use Dock=Fill while its preferred size is being measured.'
+Assert-Contains $progressLayout 'root\.Anchor\s*=\s*AnchorStyles\.Top\s*\|\s*AnchorStyles\.Left' `
+    'Shared progress root must remain positioned at the measured top-left origin.'
+Assert-Contains $progressLayout 'buttonLayout\.Dock\s*=\s*DockStyle\.None' `
+    'Shared progress button table must not stretch to the root width.'
+Assert-Contains $progressLayout 'buttonLayout\.Anchor\s*=\s*AnchorStyles\.None' `
+    'Shared progress buttons must remain centered at their measured size.'
 Assert-Contains $progressLayout 'form\.ClientSize\s*=\s*new\s+Size\(1,\s*1\)' `
     'Progress dialogs must reset oversized bounds before measuring their current content.'
 Assert-Contains $progressLayout 'InitFactory\.Layout\.GrowToFit\(form,\s*layout\)' `
