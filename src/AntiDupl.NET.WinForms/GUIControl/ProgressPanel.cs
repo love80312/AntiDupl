@@ -154,7 +154,7 @@ namespace AntiDupl.NET.WinForms
             try
             {
                 Size sampleTextSize = TextRenderer.MeasureText(
-                    "國Ag", m_totalLabel.Font,
+                    "國Ag", m_totalLabel.Font, Size.Empty,
                     TextFormatFlags.SingleLine | TextFormatFlags.NoPadding);
                 m_rowHeight = Math.Max(26, sampleTextSize.Height + ScaleForDpi(8));
 

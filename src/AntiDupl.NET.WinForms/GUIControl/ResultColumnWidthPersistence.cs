@@ -123,10 +123,10 @@ namespace AntiDupl.NET.WinForms
 
         /// <summary>
         /// Calculates the minimum from the localized column header only.
-        /// Row values such as "第1張：水平翻轉＋270°" are allowed to be clipped
-        /// in a narrow column; their full explanation remains available by tooltip.
-        /// Using the longest possible row value here made the Transform column
-        /// unnecessarily wide and prevented users from reducing it.
+        /// Long localized row values may be clipped in a narrow column; their
+        /// complete explanation remains available through the cell tooltip.
+        /// Measuring the longest possible row value would make this column
+        /// unnecessarily wide and prevent users from reducing it.
         /// </summary>
         private void ApplyMinimumWidths(bool force)
         {
