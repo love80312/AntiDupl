@@ -34,12 +34,18 @@ Assert-Contains $progressPanel 'm_totalLabel\.Text\s*=\s*m_totalPrefix\s*\+' `
     'The total number is displayed with its explanatory label.'
 Assert-Contains $progressPanel 'm_processedLabel\.Text\s*=\s*m_processedPrefix\s*\+' `
     'The processed number is displayed with its explanatory label.'
-Assert-Contains $progressPanel 'm_pathTextBox\.Multiline\s*=\s*true' `
-    'The path field reserves one horizontal-scrollable text row.'
-Assert-Contains $progressPanel 'm_pathTextBox\.ScrollBars\s*=\s*ScrollBars\.Horizontal' `
-    'Long paths remain accessible through horizontal scrolling.'
-Assert-Contains $progressPanel 'm_pathTextBox\.WordWrap\s*=\s*false' `
-    'The path is never wrapped a second time by WinForms.'
+Assert-Contains $progressPanel 'm_pathLabel\s*=\s*new Label\(\)' `
+    'The path is rendered by a simple label rather than a framed text box.'
+Assert-Contains $progressPanel 'm_pathLabel\.AutoSize\s*=\s*false' `
+    'The path label fills the measured row without adding a border.'
+Assert-Contains $progressPanel 'm_pathLabel\.AutoEllipsis\s*=\s*true' `
+    'A path that exceeds the monitor width remains on one line and is visibly ellipsized.'
+Assert-Contains $progressPanel 'm_pathLabel\.BorderStyle\s*=\s*BorderStyle\.None' `
+    'The path label has no bottom or surrounding border line.'
+Assert-Contains $progressPanel 'm_pathLabel\.TextAlign\s*=\s*ContentAlignment\.MiddleLeft' `
+    'The path is aligned to the left and vertically centered.'
+Assert-NotContains $progressPanel 'm_pathTextBox|ScrollBars\.Horizontal|HorizontalScrollBarHeight' `
+    'The path row has no horizontal scrollbar or multiline text-box edge.'
 Assert-Contains $progressPanel 'MeasurePathTextWidth\(string fullPath, Font font\)' `
     'The dialog width is based on the measured full path text.'
 Assert-Contains $progressPanel 'GetMaximumContentWidth\(' `
@@ -50,16 +56,14 @@ Assert-Contains $progressPanel 'MAX_DIALOG_WORK_AREA_RATIO = 0\.88' `
     'Path-driven dialog growth remains capped at 88 percent of the work area.'
 Assert-NotContains $progressPanel 'WrapPathToLines|CountLines\(' `
     'Manual path wrapping is removed to prevent accidental double-line display.'
-Assert-Contains $progressPanel 'm_pathToolTip\.SetToolTip\(m_pathTextBox, m_fullPath\)' `
+Assert-Contains $progressPanel 'm_pathToolTip\.SetToolTip\(m_pathLabel, m_fullPath\)' `
     'The exact original path remains available through the tooltip.'
 Assert-Contains $progressPanel 'm_observedPathTextWidth = Math\.Max\(m_observedPathTextWidth, measuredPathWidth\)' `
     'The dialog only expands to longer paths and does not bounce between file names.'
-Assert-Contains $progressPanel 'm_pathTextBox\.Text = display' `
+Assert-Contains $progressPanel 'm_pathLabel\.Text = display' `
     'The complete path is shown without deleting or abbreviating characters.'
 Assert-NotContains $progressPanel 'fileName\s*=\s*fileName\.Substring\(1\)' `
     'The old filename-truncation loop is removed.'
-Assert-NotContains $progressPanel 'AutoEllipsis\s*=\s*true' `
-    'The path display no longer applies a second ellipsis clip after shortening.'
 Assert-Contains $progressPanel 'ColumnStyle\(SizeType\.Percent,\s*100F\)' `
     'The progress bar receives the remaining horizontal width.'
 Assert-Contains $progressPanel 'm_complexProgressBar\.MinimumSize\s*=\s*new Size\(minimumProgressWidth, ScaleForDpi\(12\)\)' `

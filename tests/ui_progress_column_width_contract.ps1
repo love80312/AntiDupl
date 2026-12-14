@@ -70,23 +70,27 @@ Assert-Contains $progressPanel 'SetAbsoluteColumnWidth\(0,\s*counterWidth\)' `
     'The total counter column must use the measured counter width.'
 Assert-Contains $progressPanel 'SetAbsoluteColumnWidth\(1,\s*counterWidth\)' `
     'The processed counter column must use the measured counter width.'
-Assert-Contains $progressPanel 'm_pathTextBox\.Multiline\s*=\s*true' `
-    'The separate path field reserves one horizontal-scrollable text row.'
-Assert-Contains $progressPanel 'm_pathTextBox\.ScrollBars\s*=\s*ScrollBars\.Horizontal' `
-    'The complete path remains accessible through a horizontal scrollbar.'
-Assert-Contains $progressPanel 'm_pathTextBox\.WordWrap\s*=\s*false' `
-    'The path row remains visually single-line.'
-Assert-Contains $progressPanel 'm_pathTextBox\.Text = m_fullPath' `
-    'The field displays the entire path without manual line breaks.'
+Assert-Contains $progressPanel 'm_pathLabel\s*=\s*new Label\(\)' `
+    'The progress path uses a borderless label instead of a framed text box.'
+Assert-NotContains $progressPanel 'm_pathTextBox|ScrollBars\.Horizontal|HorizontalScrollBarHeight' `
+    'The progress path has no bottom horizontal scrollbar.'
+Assert-Contains $progressPanel 'm_pathLabel\.TextAlign\s*=\s*ContentAlignment\.MiddleLeft' `
+    'The borderless path label remains a single left-aligned visual line.'
+Assert-Contains $progressPanel 'm_pathLabel\.AutoEllipsis\s*=\s*true' `
+    'Long paths cannot wrap into an unwanted second line.'
+Assert-Contains $progressPanel 'm_pathLabel\.BorderStyle\s*=\s*BorderStyle\.None' `
+    'The path row has no trailing border line.'
+Assert-Contains $progressPanel 'm_pathLabel\.Text = m_fullPath' `
+    'The label displays the entire path without manual line breaks.'
 Assert-Contains $progressPanel 'GetMaximumContentWidth\(' `
     'Path-based width expansion is limited to the available screen area.'
 Assert-Contains $progressPanel 'Math\.Floor\(workingArea\.Width \* MAX_DIALOG_WORK_AREA_RATIO\)' `
     'The expanded dialog width is based on the active monitor work area.'
-Assert-Contains $progressPanel 'm_pathTextBox\.MinimumSize\s*=\s*new Size\(0,\s*m_pathTextBox\.Height\)' `
+Assert-Contains $progressPanel 'm_pathLabel\.MinimumSize\s*=\s*new Size\(0,\s*m_pathLabel\.Height\)' `
     'The path row must enforce only its height, never a path-derived minimum width.'
-Assert-Contains $progressPanel 'm_pathTextBox\.Visible\s*=\s*false' `
+Assert-Contains $progressPanel 'm_pathLabel\.Visible\s*=\s*false' `
     'The path row must collapse when there is no active path.'
-Assert-Contains $progressPanel 'SetColumnSpan\(m_pathTextBox,\s*3\)' `
+Assert-Contains $progressPanel 'SetColumnSpan\(m_pathLabel,\s*3\)' `
     'The path row must use the full width beneath the counters and progress bar.'
 Assert-Contains $progressPanel 'MeasureCounterWidth\(' `
     'Counter widths must follow their currently displayed digit count and localized labels.'
@@ -98,7 +102,7 @@ Assert-Contains $progressPanel 'm_pathToolTip\.Dispose\(\)' `
     'The progress panel must release its ToolTip component.'
 Assert-NotContains $progressPanel '2147483647|int\.MaxValue' `
     'Progress counters must not reserve the maximum integer width when current counts are small.'
-Write-Output 'PASS labelled progress counters and complete scrollable path keep a stable width.'
+Write-Output 'PASS labelled progress counters and complete tooltip-backed path keep a stable width.'
 
 $columnWidths = Read-RepositoryText 'src/AntiDupl.NET.WinForms/GUIControl/ResultColumnWidthPersistence.cs'
 Assert-NotContains $columnWidths 'GetTransformTextMinimumWidth|水平翻轉\+270°|Horizontal flip \+ 270°' `
@@ -107,6 +111,18 @@ Assert-Contains $columnWidths 'TextRenderer\.MeasureText\(\s*header' `
     'Column minimums must be measured from the localized header text.'
 Assert-Contains $columnWidths 'column\.MinimumWidth\s*=\s*minimumWidth' `
     'The measured header width must remain the lower bound for a column.'
+Assert-Contains $columnWidths 'COMPACT_HEADER_EXTRA_WIDTH\s*=\s*18' `
+    'Difference, image type, blockiness, blurring and file-size headings use a smaller trailing allowance.'
+Assert-Contains $columnWidths 'DEFAULT_HEADER_EXTRA_WIDTH\s*=\s*28' `
+    'Other headings retain their original 28-pixel allowance.'
+Assert-Contains $columnWidths 'GetHeaderExtraWidth\(column\.Index\)' `
+    'The narrower allowance is selected per result-column identity.'
+Assert-Contains $columnWidths 'column\.DefaultCellStyle\.Alignment\s*=\s*DataGridViewContentAlignment\.MiddleRight' `
+    'Image filename extensions are right-aligned in their cells.'
+Assert-Contains $columnWidths 'column\.HeaderCell\.Style\.Alignment\s*=\s*DataGridViewContentAlignment\.MiddleRight' `
+    'The image-type header is right-aligned with the extension values.'
+Assert-Contains $columnWidths 'm_resultsOptions\.AutoFitColumnHeaders\s*&&\s*!m_resizingColumn' `
+    'Programmatic generic-width resets are reduced back to the compact auto-fit width.'
 Assert-Contains $columnWidths 'if\s*\(autoFit\)\s*column\.Width\s*=\s*minimumWidth' `
     'Automatic sizing must use the header-only width as its baseline.'
 Assert-Contains $columnWidths 'PersistCurrentWidths\(\)' `

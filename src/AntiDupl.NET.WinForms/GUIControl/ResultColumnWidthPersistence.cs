@@ -11,6 +11,9 @@ namespace AntiDupl.NET.WinForms
     /// </summary>
     internal sealed class ResultColumnWidthPersistence
     {
+        private const int DEFAULT_HEADER_EXTRA_WIDTH = 28;
+        private const int COMPACT_HEADER_EXTRA_WIDTH = 18;
+
         private readonly ResultsListView m_resultsListView;
         private readonly ResultsOptions m_resultsOptions;
         private int m_resizingColumnIndex = -1;
@@ -87,8 +90,32 @@ namespace AntiDupl.NET.WinForms
 
         private void OnColumnWidthChanged(object sender, DataGridViewColumnEventArgs e)
         {
-            if (m_applyingMinimumWidths || !m_resizingColumn || e.Column == null ||
-                e.Column.Index != m_resizingColumnIndex ||
+            if (m_applyingMinimumWidths || e.Column == null)
+                return;
+
+            // ResultsListView reapplies its generic header padding when columns
+            // are rebuilt. Keep auto-fit columns on the compact, measured width
+            // without changing the user's manual-resize behavior.
+            if (m_resultsOptions.AutoFitColumnHeaders && !m_resizingColumn)
+            {
+                int minimumWidth = MeasureHeaderMinimumWidth(e.Column);
+                if (e.Column.Width != minimumWidth)
+                {
+                    m_applyingMinimumWidths = true;
+                    try
+                    {
+                        e.Column.MinimumWidth = minimumWidth;
+                        e.Column.Width = minimumWidth;
+                    }
+                    finally
+                    {
+                        m_applyingMinimumWidths = false;
+                    }
+                }
+                return;
+            }
+
+            if (!m_resizingColumn || e.Column.Index != m_resizingColumnIndex ||
                 e.Column.Width == m_initialColumnWidth)
                 return;
 
@@ -121,6 +148,76 @@ namespace AntiDupl.NET.WinForms
             m_resultsOptions.OnViewModeChange -= OnViewModeChanged;
         }
 
+        private void ApplyImageTypeAlignment()
+        {
+            if (m_resultsOptions.viewMode == ResultsOptions.ViewMode.VerticalPairTable)
+            {
+                SetImageTypeAlignment((int)ResultsListView.ColumnsTypeVertical.ImageType);
+            }
+            else if (m_resultsOptions.viewMode == ResultsOptions.ViewMode.HorizontalPairTable)
+            {
+                SetImageTypeAlignment((int)ResultsListView.ColumnsTypeHorizontal.FirstImageType);
+                SetImageTypeAlignment((int)ResultsListView.ColumnsTypeHorizontal.SecondImageType);
+            }
+        }
+
+        private void SetImageTypeAlignment(int columnIndex)
+        {
+            if (columnIndex < 0 || columnIndex >= m_resultsListView.Columns.Count)
+                return;
+
+            DataGridViewColumn column = m_resultsListView.Columns[columnIndex];
+            column.DefaultCellStyle.Alignment = DataGridViewContentAlignment.MiddleRight;
+            column.HeaderCell.Style.Alignment = DataGridViewContentAlignment.MiddleRight;
+        }
+
+        private int GetHeaderExtraWidth(int columnIndex)
+        {
+            if (m_resultsOptions.viewMode == ResultsOptions.ViewMode.VerticalPairTable)
+            {
+                switch ((ResultsListView.ColumnsTypeVertical)columnIndex)
+                {
+                    case ResultsListView.ColumnsTypeVertical.Difference:
+                    case ResultsListView.ColumnsTypeVertical.ImageType:
+                    case ResultsListView.ColumnsTypeVertical.Blockiness:
+                    case ResultsListView.ColumnsTypeVertical.Blurring:
+                    case ResultsListView.ColumnsTypeVertical.FileSize:
+                        return COMPACT_HEADER_EXTRA_WIDTH;
+                }
+            }
+            else if (m_resultsOptions.viewMode == ResultsOptions.ViewMode.HorizontalPairTable)
+            {
+                switch ((ResultsListView.ColumnsTypeHorizontal)columnIndex)
+                {
+                    case ResultsListView.ColumnsTypeHorizontal.Difference:
+                    case ResultsListView.ColumnsTypeHorizontal.FirstImageType:
+                    case ResultsListView.ColumnsTypeHorizontal.FirstBlockiness:
+                    case ResultsListView.ColumnsTypeHorizontal.FirstBlurring:
+                    case ResultsListView.ColumnsTypeHorizontal.FirstFileSize:
+                    case ResultsListView.ColumnsTypeHorizontal.SecondImageType:
+                    case ResultsListView.ColumnsTypeHorizontal.SecondBlockiness:
+                    case ResultsListView.ColumnsTypeHorizontal.SecondBlurring:
+                    case ResultsListView.ColumnsTypeHorizontal.SecondFileSize:
+                        return COMPACT_HEADER_EXTRA_WIDTH;
+                }
+            }
+
+            return DEFAULT_HEADER_EXTRA_WIDTH;
+        }
+
+        private int MeasureHeaderMinimumWidth(DataGridViewColumn column)
+        {
+            Font headerFont = m_resultsListView.ColumnHeadersDefaultCellStyle.Font ??
+                m_resultsListView.Font;
+            string header = column.Name ?? string.Empty;
+            Size textSize = TextRenderer.MeasureText(
+                header,
+                headerFont,
+                Size.Empty,
+                TextFormatFlags.SingleLine | TextFormatFlags.NoPadding);
+            return Math.Max(32, textSize.Width + GetHeaderExtraWidth(column.Index));
+        }
+
         /// <summary>
         /// Calculates the minimum from the localized column header only.
         /// Long localized row values may be clipped in a narrow column; their
@@ -133,6 +230,8 @@ namespace AntiDupl.NET.WinForms
             if (m_applyingMinimumWidths || m_resultsListView.IsDisposed ||
                 m_resultsListView.Columns.Count == 0)
                 return;
+
+            ApplyImageTypeAlignment();
 
             Font headerFont = m_resultsListView.ColumnHeadersDefaultCellStyle.Font ??
                 m_resultsListView.Font;
@@ -167,15 +266,10 @@ namespace AntiDupl.NET.WinForms
                     DataGridViewColumn column = m_resultsListView.Columns[i];
                     string header = column.Name ?? string.Empty;
                     headerNames[i] = header;
-                    Size textSize = TextRenderer.MeasureText(
-                        header,
-                        headerFont,
-                        Size.Empty,
-                        TextFormatFlags.SingleLine | TextFormatFlags.NoPadding);
-                    int minimumWidth = Math.Max(32, textSize.Width + 28);
+                    int minimumWidth = MeasureHeaderMinimumWidth(column);
 
-                    // The header's measured width is the only automatic minimum.
-                    // Longer row contents stay available through the cell tooltip.
+                    // Keep the compact metadata headings tight. Other columns
+                    // retain their original allowance for longer localized text.
                     column.MinimumWidth = minimumWidth;
                     if (autoFit)
                         column.Width = minimumWidth;

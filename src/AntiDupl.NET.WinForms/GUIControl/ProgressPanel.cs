@@ -29,8 +29,8 @@ namespace AntiDupl.NET.WinForms
 {
     /// <summary>
     /// Displays labelled progress counters, progress segments, and the complete
-    /// current path. The path remains on one line; the dialog grows to a useful
-    /// width and the read-only field scrolls horizontally for longer paths.
+    /// current path. The path remains on one borderless line; the dialog grows to
+    /// a useful width and the full path remains available through its tooltip.
     /// </summary>
     public class ProgressPanel : Panel
     {
@@ -42,7 +42,7 @@ namespace AntiDupl.NET.WinForms
         private readonly Label m_totalLabel;
         private readonly Label m_processedLabel;
         private readonly ComplexProgressBar m_complexProgressBar;
-        private readonly TextBox m_pathTextBox;
+        private readonly Label m_pathLabel;
         private readonly ToolTip m_pathToolTip;
         private readonly TableLayoutPanel m_tableLayoutPanel;
 
@@ -88,29 +88,26 @@ namespace AntiDupl.NET.WinForms
             m_complexProgressBar.Margin = new Padding(4, 1, 4, 1);
             m_tableLayoutPanel.Controls.Add(m_complexProgressBar, 2, 0);
 
-            m_pathTextBox = new TextBox();
-            // A single visual line avoids the previous double-wrapping effect:
-            // WinForms and our own path formatter were both inserting line breaks.
-            // Long paths remain available through the native horizontal scrollbar.
-            m_pathTextBox.Multiline = true;
-            m_pathTextBox.ReadOnly = true;
-            m_pathTextBox.WordWrap = false;
-            m_pathTextBox.ScrollBars = ScrollBars.Horizontal;
-            m_pathTextBox.AcceptsReturn = false;
-            m_pathTextBox.TabStop = false;
-            m_pathTextBox.BorderStyle = BorderStyle.FixedSingle;
-            m_pathTextBox.Dock = DockStyle.Fill;
-            m_pathTextBox.Margin = new Padding(4, 4, 4, 0);
-            m_pathTextBox.Padding = new Padding(3);
-            m_pathTextBox.Visible = false;
-            m_pathTextBox.BackColor = ThemeColors.InputBackground;
-            m_pathTextBox.ForeColor = ThemeColors.Text;
-            m_tableLayoutPanel.Controls.Add(m_pathTextBox, 0, 1);
-            m_tableLayoutPanel.SetColumnSpan(m_pathTextBox, 3);
+            m_pathLabel = new Label();
+            // The path is display-only. A borderless label avoids the extra
+            // bottom edge and horizontal scrollbar of a multiline TextBox.
+            m_pathLabel.AutoSize = false;
+            m_pathLabel.AutoEllipsis = true;
+            m_pathLabel.BorderStyle = BorderStyle.None;
+            m_pathLabel.Dock = DockStyle.Fill;
+            m_pathLabel.Margin = new Padding(4, 4, 4, 0);
+            m_pathLabel.Padding = new Padding(3, 1, 3, 1);
+            m_pathLabel.TextAlign = ContentAlignment.MiddleLeft;
+            m_pathLabel.UseCompatibleTextRendering = false;
+            m_pathLabel.Visible = false;
+            m_pathLabel.BackColor = ThemeColors.InputBackground;
+            m_pathLabel.ForeColor = ThemeColors.Text;
+            m_tableLayoutPanel.Controls.Add(m_pathLabel, 0, 1);
+            m_tableLayoutPanel.SetColumnSpan(m_pathLabel, 3);
 
             m_pathToolTip = new ToolTip();
             m_pathToolTip.ShowAlways = true;
-            m_pathToolTip.SetToolTip(m_pathTextBox, string.Empty);
+            m_pathToolTip.SetToolTip(m_pathLabel, string.Empty);
 
             UpdateCounterPrefixes();
             Resources.Strings.OnCurrentChange += UpdateCounterPrefixes;
@@ -177,7 +174,7 @@ namespace AntiDupl.NET.WinForms
         private void UpdateLayoutMetrics()
         {
             if (m_updatingMetrics || m_totalLabel == null || m_processedLabel == null ||
-                m_complexProgressBar == null || m_pathTextBox == null || m_tableLayoutPanel == null)
+                m_complexProgressBar == null || m_pathLabel == null || m_tableLayoutPanel == null)
                 return;
 
             bool preferredSizeChanged = false;
@@ -207,30 +204,29 @@ namespace AntiDupl.NET.WinForms
                     ScaleForDpi(MINIMUM_PATH_DISPLAY_WIDTH));
 
                 int maximumContentWidth = GetMaximumContentWidth();
-                int measuredPathWidth = MeasurePathTextWidth(m_fullPath, m_pathTextBox.Font);
+                int measuredPathWidth = MeasurePathTextWidth(m_fullPath, m_pathLabel.Font);
                 m_observedPathTextWidth = Math.Max(m_observedPathTextWidth, measuredPathWidth);
                 int pathPreferredWidth = m_observedPathTextWidth > 0
                     ? Math.Min(maximumContentWidth, m_observedPathTextWidth +
-                        m_pathTextBox.Margin.Horizontal + m_pathTextBox.Padding.Horizontal + ScaleForDpi(12))
+                        m_pathLabel.Margin.Horizontal + m_pathLabel.Padding.Horizontal + ScaleForDpi(12))
                     : minimumContentWidth;
                 int contentWidth = Math.Min(maximumContentWidth,
                     Math.Max(minimumContentWidth, pathPreferredWidth));
 
                 int lineHeight = Math.Max(sample.Height, TextRenderer.MeasureText(
-                    "國Ag", m_pathTextBox.Font, Size.Empty,
+                    "國Ag", m_pathLabel.Font, Size.Empty,
                     TextFormatFlags.SingleLine | TextFormatFlags.NoPadding).Height);
-                int pathHeight = m_pathTextBox.Visible
-                    ? Math.Max(ScaleForDpi(34), lineHeight + SystemInformation.HorizontalScrollBarHeight +
-                        m_pathTextBox.Padding.Vertical + ScaleForDpi(6))
+                int pathHeight = m_pathLabel.Visible
+                    ? Math.Max(ScaleForDpi(28), lineHeight + m_pathLabel.Padding.Vertical + ScaleForDpi(4))
                     : 0;
 
-                m_pathTextBox.Text = m_fullPath;
-                m_pathTextBox.Height = Math.Max(ScaleForDpi(34), pathHeight);
-                m_pathTextBox.MinimumSize = new Size(0, m_pathTextBox.Height);
+                m_pathLabel.Text = m_fullPath;
+                m_pathLabel.Height = Math.Max(ScaleForDpi(28), pathHeight);
+                m_pathLabel.MinimumSize = new Size(0, m_pathLabel.Height);
 
                 Size clientContentSize = new Size(
                     contentWidth + Padding.Horizontal,
-                    m_rowHeight + (pathHeight > 0 ? pathHeight + m_pathTextBox.Margin.Vertical : 0) +
+                    m_rowHeight + (pathHeight > 0 ? pathHeight + m_pathLabel.Margin.Vertical : 0) +
                     m_tableLayoutPanel.Padding.Vertical + Padding.Vertical);
                 Size nextPreferredSize = SizeFromClientSize(clientContentSize);
                 preferredSizeChanged = m_preferredOuterSize != nextPreferredSize;
@@ -302,17 +298,17 @@ namespace AntiDupl.NET.WinForms
 
         private void UpdateDisplayedPath()
         {
-            if (m_pathTextBox == null)
+            if (m_pathLabel == null)
                 return;
 
             bool hasPath = !string.IsNullOrEmpty(m_fullPath);
-            if (m_pathTextBox.Visible != hasPath)
-                m_pathTextBox.Visible = hasPath;
+            if (m_pathLabel.Visible != hasPath)
+                m_pathLabel.Visible = hasPath;
 
             string display = hasPath ? m_fullPath : string.Empty;
-            if (!string.Equals(m_pathTextBox.Text, display, StringComparison.Ordinal))
-                m_pathTextBox.Text = display;
-            m_pathToolTip.SetToolTip(m_pathTextBox, m_fullPath);
+            if (!string.Equals(m_pathLabel.Text, display, StringComparison.Ordinal))
+                m_pathLabel.Text = display;
+            m_pathToolTip.SetToolTip(m_pathLabel, m_fullPath);
         }
 
         /// <summary>
@@ -341,7 +337,7 @@ namespace AntiDupl.NET.WinForms
             int safeCurrentSecond = Math.Max(0, currentSecond);
             string nextPath = path ?? string.Empty;
             bool pathChanged = !string.Equals(m_fullPath, nextPath, StringComparison.Ordinal);
-            bool visibilityChanged = m_pathTextBox.Visible != (nextPath.Length > 0);
+            bool visibilityChanged = m_pathLabel.Visible != (nextPath.Length > 0);
             bool counterWidthChanged = false;
 
             m_totalCount = safeTotal;
@@ -376,14 +372,14 @@ namespace AntiDupl.NET.WinForms
         protected override void OnFontChanged(EventArgs e)
         {
             base.OnFontChanged(e);
-            m_observedPathTextWidth = MeasurePathTextWidth(m_fullPath, m_pathTextBox?.Font);
+            m_observedPathTextWidth = MeasurePathTextWidth(m_fullPath, m_pathLabel?.Font);
             UpdateLayoutMetrics();
         }
 
         protected override void OnDpiChangedAfterParent(EventArgs e)
         {
             base.OnDpiChangedAfterParent(e);
-            m_observedPathTextWidth = MeasurePathTextWidth(m_fullPath, m_pathTextBox?.Font);
+            m_observedPathTextWidth = MeasurePathTextWidth(m_fullPath, m_pathLabel?.Font);
             UpdateLayoutMetrics();
         }
 
@@ -397,7 +393,7 @@ namespace AntiDupl.NET.WinForms
         protected override void OnSizeChanged(EventArgs e)
         {
             base.OnSizeChanged(e);
-            if (!m_updatingMetrics && m_pathTextBox != null)
+            if (!m_updatingMetrics && m_pathLabel != null)
                 UpdateDisplayedPath();
         }
 
