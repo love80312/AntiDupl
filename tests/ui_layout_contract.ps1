@@ -106,7 +106,7 @@ Assert-Contains $settingsLayout 'workingArea\.Height\s*\*\s*0\.84' `
     'Options dialog must be capped to 84 percent of the current working-area height.'
 Assert-Contains $settingsLayout 'FormatDescriptionForReading' `
     'Options descriptions must receive readable paragraph spacing.'
-Assert-Contains $settingsLayout 'TextChanged\s*+=' `
+Assert-Contains $settingsLayout 'TextChanged\s*\+=' `
     'Algorithm description spacing must be reapplied when the selected algorithm changes.'
 Assert-Contains $settingsLayout 'new\s+Padding\(8,\s*10,\s*8,\s*14\)' `
     'Option description labels must retain readable outer paragraph spacing.'
