@@ -1,0 +1,265 @@
+name: AntiDupl Copydays Native BlockSSIM Region Diagnostics
+
+on:
+  workflow_dispatch:
+    inputs:
+      source_run_id:
+        description: "Successful Public Dataset Benchmark run containing the native Copydays score reports"
+        required: true
+        default: "49478848405"
+        type: string
+      source_artifact_name:
+        description: "Existing benchmark report artifact name"
+        required: true
+        default: "AntiDupl-Public-Dataset-Benchmark-0db9d834e3a662c617b1cead3edce1236ca398be"
+        type: string
+
+permissions:
+  contents: read
+  actions: read
+
+concurrency:
+  group: antidupl-copydays-native-blockssim-diagnostics-${{ github.ref }}
+  cancel-in-progress: true
+
+env:
+  VCPKG_DEFAULT_TRIPLET: x64-windows-static
+  VCPKG_GIT_COMMIT_ID: dc08455850e5c2ad9f78206872d4d6ddd668c4a6
+  VCPKG_BINARY_SOURCES: 'clear;files,${{ github.workspace }}/.vcpkg-cache,readwrite'
+
+jobs:
+  diagnose:
+    name: Native 32x32 BlockSSIM region audit without retaining source images
+    runs-on: windows-2025
+    timeout-minutes: 120
+    steps:
+      - name: Checkout the selected branch commit
+        uses: actions/checkout@v7
+
+      - name: Set up Python for deterministic pair selection
+        uses: actions/setup-python@v6
+        with:
+          python-version: "3.13"
+
+      - name: Set up MSBuild
+        uses: microsoft/setup-msbuild@v3
+        with:
+          msbuild-architecture: x64
+
+      - name: Restore pinned vcpkg binary cache
+        uses: actions/cache@v5
+        with:
+          path: .vcpkg-cache
+          key: vcpkg-win2025-x64-static-${{ env.VCPKG_GIT_COMMIT_ID }}-${{ hashFiles('src/vcpkg.json', 'src/triplets/**', 'src/ports/**') }}
+          restore-keys: |
+            vcpkg-win2025-x64-static-${{ env.VCPKG_GIT_COMMIT_ID }}-
+
+      - name: Set up the repository-pinned vcpkg toolchain
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $vcpkgRoot = Join-Path $env:GITHUB_WORKSPACE 'vcpkg'
+          if (Test-Path -LiteralPath $vcpkgRoot) {
+            Remove-Item -LiteralPath $vcpkgRoot -Recurse -Force
+          }
+          New-Item -ItemType Directory -Path $vcpkgRoot -Force | Out-Null
+
+          git -C $vcpkgRoot init --quiet
+          if ($LASTEXITCODE -ne 0) { throw 'Could not initialize vcpkg checkout.' }
+          git -C $vcpkgRoot remote add origin https://github.com/microsoft/vcpkg.git
+          if ($LASTEXITCODE -ne 0) { throw 'Could not configure the vcpkg remote.' }
+          git -C $vcpkgRoot fetch --no-tags --depth=1 origin $env:VCPKG_GIT_COMMIT_ID
+          if ($LASTEXITCODE -ne 0) { throw 'Could not fetch the pinned vcpkg commit.' }
+          git -C $vcpkgRoot checkout --detach --force FETCH_HEAD
+          if ($LASTEXITCODE -ne 0) { throw 'Could not check out the pinned vcpkg commit.' }
+          $actual = (& git -C $vcpkgRoot rev-parse HEAD).Trim()
+          if ($LASTEXITCODE -ne 0 -or $actual -ne $env:VCPKG_GIT_COMMIT_ID) {
+            throw "Unexpected vcpkg revision: $actual"
+          }
+
+          & (Join-Path $vcpkgRoot 'bootstrap-vcpkg.bat') -disableMetrics
+          if ($LASTEXITCODE -ne 0) { throw 'vcpkg bootstrap failed.' }
+          if (-not (Test-Path -LiteralPath (Join-Path $vcpkgRoot 'vcpkg.exe') -PathType Leaf)) {
+            throw 'vcpkg.exe was not created.'
+          }
+          "VCPKG_ROOT=$vcpkgRoot" >> $env:GITHUB_ENV
+          $vcpkgRoot >> $env:GITHUB_PATH
+          Write-Host "Pinned vcpkg revision: $actual"
+
+      - name: Integrate vcpkg
+        shell: pwsh
+        working-directory: ${{ github.workspace }}\vcpkg
+        run: |
+          .\vcpkg.exe integrate install
+          if ($LASTEXITCODE -ne 0) { throw 'vcpkg integrate install failed.' }
+
+      - name: Create isolated diagnostic build and temporary paths
+        id: paths
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $root = Join-Path $env:RUNNER_TEMP 'antidupl-copydays-native-blockssim'
+          $reportRoot = Join-Path $root 'reports'
+          $dataRoot = Join-Path $root 'dataset'
+          $sourceRoot = Join-Path $root 'source-reports'
+          $userRoot = Join-Path $root 'native-user-data'
+          $pairCsv = Join-Path $root 'selected-pairs.csv'
+          $buildRoot = Join-Path $root 'build'
+          $binRoot = Join-Path $buildRoot 'bin'
+          $objRoot = Join-Path $buildRoot 'obj'
+          foreach ($path in @($reportRoot, $buildRoot, $binRoot, $objRoot)) {
+            New-Item -ItemType Directory -Path $path -Force | Out-Null
+          }
+          "report_root=$reportRoot" >> $env:GITHUB_OUTPUT
+          "data_root=$dataRoot" >> $env:GITHUB_OUTPUT
+          "source_root=$sourceRoot" >> $env:GITHUB_OUTPUT
+          "user_root=$userRoot" >> $env:GITHUB_OUTPUT
+          "pair_csv=$pairCsv" >> $env:GITHUB_OUTPUT
+          "bin_root=$binRoot" >> $env:GITHUB_OUTPUT
+          "obj_root=$objRoot" >> $env:GITHUB_OUTPUT
+
+      - name: Build isolated Native diagnostic executable
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $solutionDir = (Join-Path $env:GITHUB_WORKSPACE 'src').TrimEnd('\') + '\'
+          $project = Join-Path $env:GITHUB_WORKSPACE 'tests/public_benchmark/native_diagnostics/AntiDuplCopydaysNativeDiagnostics.vcxproj'
+          $outDir = '${{ steps.paths.outputs.bin_root }}'.TrimEnd('\') + '\'
+          $intDir = '${{ steps.paths.outputs.obj_root }}'.TrimEnd('\') + '\'
+
+          & msbuild $project /m /p:Configuration=Release /p:Platform=x64 `
+            "/p:SolutionDir=$solutionDir" "/p:OutDir=$outDir" "/p:IntDir=$intDir"
+          if ($LASTEXITCODE -ne 0) { throw 'Native BlockSSIM diagnostic executable build failed.' }
+
+          $exe = Join-Path $outDir 'AntiDuplCopydaysNativeDiagnostics.exe'
+          if (-not (Test-Path -LiteralPath $exe -PathType Leaf)) {
+            throw "Native diagnostic executable was not created: $exe"
+          }
+          Write-Host "Built isolated test executable: $exe"
+
+      - name: Download the existing native Copydays benchmark reports
+        uses: actions/download-artifact@v8
+        with:
+          name: ${{ inputs.source_artifact_name }}
+          run-id: ${{ inputs.source_run_id }}
+          github-token: ${{ github.token }}
+          path: ${{ steps.paths.outputs.source_root }}
+
+      - name: Validate benchmark report inputs
+        shell: pwsh
+        env:
+          SOURCE_ROOT: ${{ steps.paths.outputs.source_root }}
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $required = @(
+            'Copydays_images.csv',
+            'copydays_threshold_pair_scores.csv',
+            'copydays_threshold_operating_points.csv'
+          )
+          foreach ($name in $required) {
+            $path = Join-Path $env:SOURCE_ROOT $name
+            if (-not (Test-Path -LiteralPath $path -PathType Leaf)) {
+              throw "The source benchmark artifact is missing $name."
+            }
+          }
+          Write-Host 'Validated the three required Native Copydays report files.'
+
+      - name: Download and prepare Copydays Original plus Strong in runner temporary storage
+        shell: pwsh
+        env:
+          DATA_ROOT: ${{ steps.paths.outputs.data_root }}
+        run: |
+          $ErrorActionPreference = 'Stop'
+          & python 'tests/public_benchmark/prepare_public_benchmarks.py' `
+            --output-root $env:DATA_ROOT `
+            --download-copydays `
+            --copydays-only
+          if ($LASTEXITCODE -ne 0) { throw 'Copydays download/extraction failed.' }
+          $datasetRoot = Join-Path $env:DATA_ROOT 'Copydays'
+          if (-not (Test-Path -LiteralPath (Join-Path $datasetRoot 'raw') -PathType Container)) {
+            throw "Prepared Copydays raw directory is missing: $datasetRoot"
+          }
+
+      - name: Select the same 119 audit pairs from the existing report
+        shell: pwsh
+        env:
+          SOURCE_ROOT: ${{ steps.paths.outputs.source_root }}
+          PAIR_CSV: ${{ steps.paths.outputs.pair_csv }}
+        run: |
+          $ErrorActionPreference = 'Stop'
+          & python 'tests/public_benchmark/select_copydays_native_diagnostic_pairs.py' `
+            --manifest (Join-Path $env:SOURCE_ROOT 'Copydays_images.csv') `
+            --pair-scores (Join-Path $env:SOURCE_ROOT 'copydays_threshold_pair_scores.csv') `
+            --operating-points (Join-Path $env:SOURCE_ROOT 'copydays_threshold_operating_points.csv') `
+            --output $env:PAIR_CSV
+          if ($LASTEXITCODE -ne 0) { throw 'Native diagnostic pair selection failed.' }
+
+      - name: Calculate true Native 16-region scores across all eight orientations
+        shell: pwsh
+        env:
+          DATA_ROOT: ${{ steps.paths.outputs.data_root }}
+          PAIR_CSV: ${{ steps.paths.outputs.pair_csv }}
+          USER_ROOT: ${{ steps.paths.outputs.user_root }}
+          REPORT_ROOT: ${{ steps.paths.outputs.report_root }}
+          BIN_ROOT: ${{ steps.paths.outputs.bin_root }}
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $exe = Join-Path $env:BIN_ROOT 'AntiDuplCopydaysNativeDiagnostics.exe'
+          $datasetRoot = Join-Path $env:DATA_ROOT 'Copydays'
+          & $exe $datasetRoot $env:PAIR_CSV $env:USER_ROOT $env:REPORT_ROOT
+          if ($LASTEXITCODE -ne 0) { throw "Native region diagnostic failed with exit code $LASTEXITCODE." }
+
+          $expected = @(
+            'copydays_blockssim_native_regions.csv',
+            'copydays_blockssim_native_pair_summary.csv',
+            'copydays_blockssim_native_image_index.csv',
+            'copydays_blockssim_native_validation.csv',
+            'README_Native_BlockSSIM_Diagnostics.txt'
+          )
+          foreach ($name in $expected) {
+            if (-not (Test-Path -LiteralPath (Join-Path $env:REPORT_ROOT $name) -PathType Leaf)) {
+              throw "Native diagnostic output is missing: $name"
+            }
+          }
+
+      - name: Delete all downloaded Copydays images before artifact upload
+        if: always()
+        shell: pwsh
+        env:
+          DATA_ROOT: ${{ steps.paths.outputs.data_root }}
+          SOURCE_ROOT: ${{ steps.paths.outputs.source_root }}
+          USER_ROOT: ${{ steps.paths.outputs.user_root }}
+          PAIR_CSV: ${{ steps.paths.outputs.pair_csv }}
+        run: |
+          $ErrorActionPreference = 'Stop'
+          if (-not [string]::IsNullOrWhiteSpace($env:DATA_ROOT) -and
+              (Test-Path -LiteralPath $env:DATA_ROOT)) {
+            Remove-Item -LiteralPath $env:DATA_ROOT -Recurse -Force
+          }
+          if (-not [string]::IsNullOrWhiteSpace($env:SOURCE_ROOT) -and
+              (Test-Path -LiteralPath $env:SOURCE_ROOT)) {
+            Remove-Item -LiteralPath $env:SOURCE_ROOT -Recurse -Force
+          }
+          if (-not [string]::IsNullOrWhiteSpace($env:USER_ROOT) -and
+              (Test-Path -LiteralPath $env:USER_ROOT)) {
+            Remove-Item -LiteralPath $env:USER_ROOT -Recurse -Force
+          }
+          if (-not [string]::IsNullOrWhiteSpace($env:PAIR_CSV) -and
+              (Test-Path -LiteralPath $env:PAIR_CSV)) {
+            Remove-Item -LiteralPath $env:PAIR_CSV -Force
+          }
+          if (-not [string]::IsNullOrWhiteSpace($env:DATA_ROOT) -and
+              (Test-Path -LiteralPath $env:DATA_ROOT)) {
+            throw "Downloaded Copydays image directory still exists: $env:DATA_ROOT"
+          }
+          Add-Content -LiteralPath $env:GITHUB_STEP_SUMMARY -Value 'PASS: downloaded archives, extracted Copydays images, source report staging, and temporary user data were removed before artifact upload.'
+          Write-Host 'PASS: temporary Copydays image data was removed before report upload.'
+
+      - name: Upload numeric-only Native diagnostic reports
+        if: always()
+        uses: actions/upload-artifact@v7
+        with:
+          name: AntiDupl-Copydays-Native-BlockSSIM-Diagnostics-${{ github.sha }}
+          path: ${{ steps.paths.outputs.report_root }}/*
+          if-no-files-found: warn
+          retention-days: 7
