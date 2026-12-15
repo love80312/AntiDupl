@@ -1,6 +1,19 @@
 name: AntiDupl Copydays Native BlockSSIM Region Diagnostics
 
 on:
+  # Automatically run the Native BlockSSIM audit when its harness or the
+  # production Native sources it compiles are updated on a_float.
+  push:
+    branches:
+      - a_float
+    paths:
+      - '.github/workflows/A_CopydaysNativeBlockSSIMDiagnostics.yml'
+      - 'tests/public_benchmark/native_diagnostics/**'
+      - 'tests/public_benchmark/select_copydays_native_diagnostic_pairs.py'
+      - 'tests/public_benchmark/prepare_public_benchmarks.py'
+      - 'src/AntiDupl/**'
+      - 'src/Prop.props'
+      - 'src/vcpkg.json'
   workflow_dispatch:
     inputs:
       source_run_id:
@@ -26,6 +39,10 @@ env:
   VCPKG_DEFAULT_TRIPLET: x64-windows-static
   VCPKG_GIT_COMMIT_ID: dc08455850e5c2ad9f78206872d4d6ddd668c4a6
   VCPKG_BINARY_SOURCES: 'clear;files,${{ github.workspace }}/.vcpkg-cache,readwrite'
+  # Push-triggered runs use the last successful Public Dataset Benchmark #8.
+  # Manual workflow_dispatch inputs can override these two defaults.
+  SOURCE_RUN_ID: ${{ inputs.source_run_id || '49478848405' }}
+  SOURCE_ARTIFACT_NAME: ${{ inputs.source_artifact_name || 'AntiDupl-Public-Dataset-Benchmark-0db9d834e3a662c617b1cead3edce1236ca398be' }}
 
 jobs:
   diagnose:
@@ -140,8 +157,8 @@ jobs:
       - name: Download the existing native Copydays benchmark reports
         uses: actions/download-artifact@v8
         with:
-          name: ${{ inputs.source_artifact_name }}
-          run-id: ${{ inputs.source_run_id }}
+          name: ${{ env.SOURCE_ARTIFACT_NAME }}
+          run-id: ${{ env.SOURCE_RUN_ID }}
           github-token: ${{ github.token }}
           path: ${{ steps.paths.outputs.source_root }}
 
@@ -180,7 +197,7 @@ jobs:
             throw "Prepared Copydays raw directory is missing: $datasetRoot"
           }
 
-      - name: Select the same 119 audit pairs from the existing report
+      - name: Select all 327 Copydays positive pairs and Native negative candidates
         shell: pwsh
         env:
           SOURCE_ROOT: ${{ steps.paths.outputs.source_root }}
@@ -193,6 +210,11 @@ jobs:
             --operating-points (Join-Path $env:SOURCE_ROOT 'copydays_threshold_operating_points.csv') `
             --output $env:PAIR_CSV
           if ($LASTEXITCODE -ne 0) { throw 'Native diagnostic pair selection failed.' }
+          $selectedCount = (Import-Csv $env:PAIR_CSV).Count
+          if ($selectedCount -ne 327) {
+            throw "Expected 327 selected pairs, got $selectedCount."
+          }
+          Write-Host "Selected $selectedCount diagnostic pairs (2,616 orientations / 41,856 region scores expected)."
 
       - name: Calculate true Native 16-region scores across all eight orientations
         shell: pwsh
@@ -221,6 +243,40 @@ jobs:
               throw "Native diagnostic output is missing: $name"
             }
           }
+
+      - name: Publish Native diagnostic summary to the Actions run page
+        if: success()
+        shell: pwsh
+        env:
+          REPORT_ROOT: ${{ steps.paths.outputs.report_root }}
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $validation = Import-Csv (Join-Path $env:REPORT_ROOT 'copydays_blockssim_native_validation.csv')
+          $lookup = @{}
+          foreach ($row in $validation) { $lookup[$row.metric] = $row.value }
+          $summary = @(
+            '## Native Copydays BlockSSIM diagnostics',
+            '',
+            '| Metric | Result |',
+            '|---|---:|',
+            "| Diagnostic pairs | $($lookup['diagnostic_pair_count']) |",
+            "| Unique decoded images | $($lookup['manifest_selected_image_count']) |",
+            "| Native orientations | $($lookup['native_orientation_rows']) |",
+            "| Native 16-region scores | $([int]$lookup['native_orientation_rows'] * 16) |",
+            "| Original–Strong positive pairs | $($lookup['originalstrong_positive_pair_count']) |",
+            "| Original–Strong pairs passing threshold 50 | $($lookup['originalstrong_pairs_with_any_threshold50_pass']) |",
+            "| Strong–Strong positive pairs | $($lookup['strongstrong_positive_pair_count']) |",
+            "| Strong–Strong pairs passing threshold 50 | $($lookup['strongstrong_pairs_with_any_threshold50_pass']) |",
+            "| All positive pairs passing threshold 50 | $($lookup['positive_pairs_with_any_threshold50_pass']) |",
+            "| Native negative candidates | $($lookup['negative_native_candidate_pair_count']) |",
+            "| Negative candidates passing threshold 50 | $($lookup['negative_native_candidates_with_any_threshold50_pass']) |",
+            "| Maximum-F1 false-positive candidates | $($lookup['false_positive_at_maxF1_pair_count']) |",
+            "| Native score calibration exact | $($lookup['native_calibration_delta_within_1e-8']) / $($lookup['native_calibration_pair_count']) |",
+            '',
+            'Negative pairs are limited to the candidates returned by the existing Native broad scan; this report is not a complete specificity benchmark.',
+            'No production algorithm, threshold, or rotation-selection logic is changed by this diagnostic.'
+          )
+          Add-Content -LiteralPath $env:GITHUB_STEP_SUMMARY -Value ($summary -join "`n")
 
       - name: Delete all downloaded Copydays images before artifact upload
         if: always()
