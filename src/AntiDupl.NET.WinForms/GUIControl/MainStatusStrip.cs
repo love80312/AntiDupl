@@ -52,10 +52,18 @@ namespace AntiDupl.NET.WinForms
 
         private void InitializeComponents()
         {
+            Dock = DockStyle.Bottom;
+            AutoSize = true;
             SizingGrip = false;
             Visible = m_options.mainFormOptions.statusStripView;
             LayoutStyle = ToolStripLayoutStyle.HorizontalStackWithOverflow;
-            CanOverflow = true;
+
+            // Keep all three counters on the visible status strip. Allowing
+            // overflow can move one or more labels into the hidden chevron menu
+            // after a resize or DPI change, making the lower-left values appear
+            // to be missing. Their measured text widths already fit the main
+            // form's supported minimum width, so an overflow menu is not needed.
+            CanOverflow = false;
             ShowItemToolTips = true;
 
             // Preserve the native Windows status strip in the ordinary light
