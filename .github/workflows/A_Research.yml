@@ -7,8 +7,16 @@ on:
       - a_float
     paths:
       - '.github/workflows/A_Research.yml'
+      - '.github/workflows/A_CopydaysDiagnostics.yml'
+      - 'src/AntiDupl/**'
+      - 'src/Prop.props'
+      - 'src/vcpkg.json'
+      - 'src/triplets/**'
+      - 'src/ports/**'
       - 'tests/public_benchmark/feature_research/**'
       - 'tests/public_benchmark/ukbench_research/**'
+      - 'tests/public_benchmark/native_diagnostics/**'
+      - 'tests/public_benchmark/select_copydays_native_diagnostic_pairs.py'
       - 'tests/public_benchmark/prepare_public_benchmarks.py'
       - 'tests/public_benchmark/native_copydays_benchmark.cpp'
       - 'tests/public_benchmark/analyze_copydays_threshold_sweep.py'
@@ -97,13 +105,20 @@ jobs:
             if ($LASTEXITCODE -ne 0) { throw '無法取得本次提交的變更檔案清單。' }
             $copydaysPaths = @(
               '.github/workflows/A_Research.yml',
+              '.github/workflows/A_CopydaysDiagnostics.yml',
+              'src/AntiDupl/',
+              'src/Prop.props',
+              'src/vcpkg.json',
+              'src/triplets/',
+              'src/ports/',
               'tests/public_benchmark/feature_research/',
+              'tests/public_benchmark/native_diagnostics/',
+              'tests/public_benchmark/select_copydays_native_diagnostic_pairs.py',
               'tests/public_benchmark/prepare_public_benchmarks.py',
               'tests/public_benchmark/native_copydays_benchmark.cpp',
               'tests/public_benchmark/analyze_copydays_threshold_sweep.py'
             )
             $ukbenchPaths = @(
-              '.github/workflows/A_Research.yml',
               'tests/public_benchmark/ukbench_research/'
             )
             foreach ($file in $changed) {

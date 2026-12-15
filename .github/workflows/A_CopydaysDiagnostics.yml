@@ -1,7 +1,24 @@
-name: AntiDupl｜Copydays 區塊診斷
-run-name: AntiDupl｜Copydays（${{ inputs.diagnostic_mode }}）
+﻿name: AntiDupl｜Copydays 區塊診斷
+run-name: AntiDupl｜Copydays（${{ inputs.diagnostic_mode || '原生 32×32 區域診斷（自動）' }}）
 
 on:
+  push:
+    branches:
+      - a_float
+    paths:
+      - '.github/workflows/A_CopydaysDiagnostics.yml'
+      - '.github/workflows/A_Research.yml'
+      - 'src/AntiDupl/**'
+      - 'src/Prop.props'
+      - 'src/vcpkg.json'
+      - 'src/triplets/**'
+      - 'src/ports/**'
+      - 'tests/public_benchmark/feature_research/**'
+      - 'tests/public_benchmark/native_diagnostics/**'
+      - 'tests/public_benchmark/select_copydays_native_diagnostic_pairs.py'
+      - 'tests/public_benchmark/prepare_public_benchmarks.py'
+      - 'tests/public_benchmark/native_copydays_benchmark.cpp'
+      - 'tests/public_benchmark/analyze_copydays_threshold_sweep.py'
   workflow_dispatch:
     inputs:
       diagnostic_mode:
@@ -34,12 +51,13 @@ env:
 jobs:
   resolve-source:
     name: 驗證同一版本的 Copydays 研究來源
-    runs-on: windows-2025
+    runs-on: ubuntu-latest
+    timeout-minutes: 315
     outputs:
       run_id: ${{ steps.source.outputs.run_id }}
       artifact_name: ${{ steps.source.outputs.artifact_name }}
     steps:
-      - name: 尋找並驗證成功的 Copydays 研究報告
+      - name: 等待並驗證同一版本的 Copydays 研究報告
         id: source
         shell: pwsh
         env:
@@ -57,58 +75,91 @@ jobs:
           $expectedWorkflow = '.github/workflows/A_Research.yml'
           $expectedArtifact = "AntiDupl-Copydays-Feature-Research-$expectedSha"
           $base = "$env:GITHUB_API_URL/repos/$env:GITHUB_REPOSITORY/actions"
-          $candidates = @()
-
-          if (-not [string]::IsNullOrWhiteSpace($env:REQUESTED_RUN_ID)) {
-            if ($env:REQUESTED_RUN_ID -notmatch '^\d+$') {
-              throw '來源 Run ID 只能包含數字。'
-            }
-            $requested = Invoke-RestMethod -Method Get -Uri "$base/runs/$($env:REQUESTED_RUN_ID)" -Headers $headers
-            $candidates = @($requested)
-          }
-          else {
-            $runsUri = "$base/runs?branch=$expectedBranch&head_sha=$expectedSha&per_page=100"
-            $response = Invoke-RestMethod -Method Get -Uri $runsUri -Headers $headers
-            $candidates = @($response.workflow_runs | Where-Object {
-              $_.path -eq $expectedWorkflow -and
-              $_.head_branch -eq $expectedBranch -and
-              $_.head_sha -eq $expectedSha -and
-              $_.status -eq 'completed' -and
-              $_.conclusion -eq 'success'
-            } | Sort-Object created_at -Descending)
-          }
-
+          $requestedRunId = $env:REQUESTED_RUN_ID
+          $deadline = [DateTimeOffset]::UtcNow.AddMinutes(305)
+          $registrationDeadline = [DateTimeOffset]::UtcNow.AddMinutes(15)
           $selectedRun = $null
           $selectedArtifact = $null
-          foreach ($candidate in $candidates) {
-            if ($candidate.path -ne $expectedWorkflow -or
-                $candidate.head_branch -ne $expectedBranch -or
-                $candidate.head_sha -ne $expectedSha -or
-                $candidate.status -ne 'completed' -or
-                $candidate.conclusion -ne 'success') {
-              if (-not [string]::IsNullOrWhiteSpace($env:REQUESTED_RUN_ID)) {
-                throw "指定的來源 Run 必須是 a_float、相同 SHA、成功完成的 A_Research.yml。實際：branch=$($candidate.head_branch), SHA=$($candidate.head_sha), path=$($candidate.path), conclusion=$($candidate.conclusion)"
-              }
-              continue
+          $matchingRuns = @()
+
+          if ($env:GITHUB_REF_NAME -ne $expectedBranch) {
+            throw "此診斷僅允許在 $expectedBranch 執行；目前分支：$env:GITHUB_REF_NAME。"
+          }
+
+          if (-not [string]::IsNullOrWhiteSpace($requestedRunId)) {
+            if ($requestedRunId -notmatch '^\d+$') {
+              throw '來源 Run ID 只能包含數字。'
+            }
+            $requested = Invoke-RestMethod -Method Get -Uri "$base/runs/$requestedRunId" -Headers $headers
+            $matchingRuns = @($requested)
+          }
+
+          while ($null -eq $selectedRun -and [DateTimeOffset]::UtcNow -lt $deadline) {
+            if ([string]::IsNullOrWhiteSpace($requestedRunId)) {
+              $runsUri = "$base/runs?branch=$expectedBranch&head_sha=$expectedSha&per_page=100"
+              $response = Invoke-RestMethod -Method Get -Uri $runsUri -Headers $headers
+              $matchingRuns = @($response.workflow_runs | Where-Object {
+                $_.path -eq $expectedWorkflow -and
+                $_.head_branch -eq $expectedBranch -and
+                $_.head_sha -eq $expectedSha
+              } | Sort-Object created_at -Descending)
             }
 
-            $artifactUri = "$base/runs/$($candidate.id)/artifacts?per_page=100"
-            $artifactResponse = Invoke-RestMethod -Method Get -Uri $artifactUri -Headers $headers
-            $artifact = $artifactResponse.artifacts | Where-Object {
-              $_.name -eq $expectedArtifact -and -not $_.expired
-            } | Select-Object -First 1
-            if ($null -ne $artifact) {
-              $selectedRun = $candidate
-              $selectedArtifact = $artifact
-              break
+            foreach ($candidate in $matchingRuns) {
+              if ($candidate.path -ne $expectedWorkflow -or
+                  $candidate.head_branch -ne $expectedBranch -or
+                  $candidate.head_sha -ne $expectedSha) {
+                if (-not [string]::IsNullOrWhiteSpace($requestedRunId)) {
+                  throw "指定的來源 Run 必須是 a_float、相同 SHA 的 A_Research.yml。實際：branch=$($candidate.head_branch), SHA=$($candidate.head_sha), path=$($candidate.path)"
+                }
+                continue
+              }
+              if ($candidate.status -ne 'completed' -or $candidate.conclusion -ne 'success') {
+                continue
+              }
+
+              $artifactUri = "$base/runs/$($candidate.id)/artifacts?per_page=100"
+              $artifactResponse = Invoke-RestMethod -Method Get -Uri $artifactUri -Headers $headers
+              $artifact = $artifactResponse.artifacts | Where-Object {
+                $_.name -eq $expectedArtifact -and -not $_.expired
+              } | Select-Object -First 1
+              if ($null -ne $artifact) {
+                $selectedRun = $candidate
+                $selectedArtifact = $artifact
+                break
+              }
             }
-            if (-not [string]::IsNullOrWhiteSpace($env:REQUESTED_RUN_ID)) {
-              throw "指定的來源 Run 沒有有效 Artifact '$expectedArtifact'。請先執行 A_Research.yml 的 Copydays 特徵研究。"
+
+            if ($null -ne $selectedRun) { break }
+
+            if (-not [string]::IsNullOrWhiteSpace($requestedRunId)) {
+              $candidate = $matchingRuns | Select-Object -First 1
+              if ($candidate.status -ne 'completed' -or $candidate.conclusion -ne 'success') {
+                throw "指定的來源 Run 尚未成功完成：status=$($candidate.status), conclusion=$($candidate.conclusion)。"
+              }
+              throw "指定的來源 Run 沒有有效 Artifact '$expectedArtifact'。"
             }
+
+            $activeRuns = @($matchingRuns | Where-Object { $_.status -ne 'completed' })
+            $completedRuns = @($matchingRuns | Where-Object { $_.status -eq 'completed' })
+            if ($matchingRuns.Count -gt 0 -and $activeRuns.Count -eq 0 -and $completedRuns.Count -gt 0) {
+              $latest = $completedRuns | Select-Object -First 1
+              if ($latest.conclusion -ne 'success') {
+                throw "同 SHA 的 A_Research.yml 已完成但未成功：conclusion=$($latest.conclusion), run_id=$($latest.id)。請先修正研究流程。"
+              }
+              throw "同 SHA 的 A_Research.yml 已成功，但找不到有效 Artifact '$expectedArtifact'。請檢查研究流程的 Artifact 上傳步驟。"
+            }
+
+            if ($matchingRuns.Count -eq 0 -and [DateTimeOffset]::UtcNow -ge $registrationDeadline) {
+              throw "8 分鐘內找不到同 SHA $expectedSha 的 A_Research.yml 執行紀錄。請確認研究 Workflow 的 push 路徑條件。"
+            }
+
+            Write-Host "等待同 SHA 的 Copydays 研究完成；目前研究 Run 數：$($matchingRuns.Count)；分支：$expectedBranch；SHA：$expectedSha。"
+            Start-Sleep -Seconds 30
           }
 
           if ($null -eq $selectedRun) {
-            throw "找不到目前版本 $expectedSha 的成功 Copydays 研究 Artifact。請先在同一個 a_float SHA 手動執行 A_Research.yml，選擇「Copydays 特徵研究」，完成後再執行此診斷。"
+            throw "等待 305 分鐘仍未取得同 SHA $expectedSha 的有效 Copydays 研究 Artifact。"
           }
 
           "run_id=$($selectedRun.id)" >> $env:GITHUB_OUTPUT
@@ -116,7 +167,6 @@ jobs:
           Write-Host "來源 Run：$($selectedRun.html_url)"
           Write-Host "來源 Artifact：$($selectedArtifact.name)"
           Write-Host "來源 SHA：$($selectedRun.head_sha)"
-
   python-region:
     name: Python 影像 16 區域分數診斷
     needs: resolve-source
@@ -195,7 +245,7 @@ jobs:
   native-region:
     name: 原生 BlockSSIM 32×32 區域稽核
     needs: resolve-source
-    if: github.event_name == 'workflow_dispatch' && inputs.diagnostic_mode == '原生 32×32 區域診斷'
+    if: github.event_name == 'push' || (github.event_name == 'workflow_dispatch' && inputs.diagnostic_mode == '原生 32×32 區域診斷')
     runs-on: windows-2025
     timeout-minutes: 120
     steps:
