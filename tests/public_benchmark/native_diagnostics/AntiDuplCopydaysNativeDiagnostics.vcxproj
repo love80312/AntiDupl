@@ -1,0 +1,108 @@
+<?xml version="1.0" encoding="utf-8"?>
+<Project DefaultTargets="Build" ToolsVersion="4.0" xmlns="http://schemas.microsoft.com/developer/msbuild/2003">
+  <Import Project="../../../src/Prop.props" />
+  <ItemGroup Label="ProjectConfigurations">
+    <ProjectConfiguration Include="Release|x64">
+      <Configuration>Release</Configuration>
+      <Platform>x64</Platform>
+    </ProjectConfiguration>
+  </ItemGroup>
+  <PropertyGroup Label="Globals">
+    <ProjectGuid>{A6C48941-6C80-4D1F-8C74-5DCB98EC7533}</ProjectGuid>
+    <Keyword>Win32Proj</Keyword>
+    <ProjectName>AntiDuplCopydaysNativeDiagnostics</ProjectName>
+    <WindowsTargetPlatformVersion>10.0</WindowsTargetPlatformVersion>
+    <VcpkgManifestRoot>$(ProjectDir)..\..\..\src</VcpkgManifestRoot>
+  </PropertyGroup>
+  <PropertyGroup Label="Configuration">
+    <ConfigurationType>Application</ConfigurationType>
+    <PlatformToolset>v145</PlatformToolset>
+    <CharacterSet>Unicode</CharacterSet>
+    <UseDebugLibraries>false</UseDebugLibraries>
+  </PropertyGroup>
+  <PropertyGroup Label="Vcpkg">
+    <VcpkgEnabled>true</VcpkgEnabled>
+    <VcpkgEnableManifest>true</VcpkgEnableManifest>
+    <VcpkgManifestInstall>true</VcpkgManifestInstall>
+    <VcpkgAutoLink>true</VcpkgAutoLink>
+    <VcpkgUseStatic>true</VcpkgUseStatic>
+    <VcpkgHostTriplet>x64-windows-static</VcpkgHostTriplet>
+  </PropertyGroup>
+  <Import Project="$(VCTargetsPath)\Microsoft.Cpp.props" />
+  <PropertyGroup>
+    <OutDir>$(ProjectDir)..\..\..\out\native-diagnostics\$(Configuration)\</OutDir>
+    <IntDir>$(ProjectDir)..\..\..\obj\native-diagnostics\$(Configuration)\</IntDir>
+    <TargetName>AntiDuplCopydaysNativeDiagnostics</TargetName>
+  </PropertyGroup>
+  <ItemDefinitionGroup>
+    <ClCompile>
+      <WarningLevel>Level3</WarningLevel>
+      <Optimization>MaxSpeed</Optimization>
+      <FunctionLevelLinking>true</FunctionLevelLinking>
+      <IntrinsicFunctions>true</IntrinsicFunctions>
+      <MultiProcessorCompilation>true</MultiProcessorCompilation>
+      <LanguageStandard>stdcpplatest</LanguageStandard>
+      <PreprocessorDefinitions>_WINDOWS;NOMINMAX;NDEBUG;%(PreprocessorDefinitions)</PreprocessorDefinitions>
+      <AdditionalIncludeDirectories>../../../src/AntiDupl;../../../src;%(AdditionalIncludeDirectories)</AdditionalIncludeDirectories>
+      <DisableSpecificWarnings>4267;%(DisableSpecificWarnings)</DisableSpecificWarnings>
+    </ClCompile>
+    <Link>
+      <SubSystem>Console</SubSystem>
+      <TargetMachine>MachineX64</TargetMachine>
+      <GenerateDebugInformation>true</GenerateDebugInformation>
+      <AdditionalDependencies>GdiPlus.lib;%(AdditionalDependencies)</AdditionalDependencies>
+    </Link>
+  </ItemDefinitionGroup>
+  <ItemGroup>
+    <ClCompile Include="../../../src/AntiDupl/adAvif.cpp" />
+    <ClCompile Include="../../../src/AntiDupl/adBlurringDetector.cpp" />
+    <ClCompile Include="../../../src/AntiDupl/adDataCollector.cpp" />
+    <ClCompile Include="../../../src/AntiDupl/adDds.cpp" />
+    <ClCompile Include="../../../src/AntiDupl/adDump.cpp" />
+    <ClCompile Include="../../../src/AntiDupl/adDuplResultFilter.cpp" />
+    <ClCompile Include="../../../src/AntiDupl/adEngine.cpp" />
+    <ClCompile Include="../../../src/AntiDupl/adFileStream.cpp" />
+    <ClCompile Include="../../../src/AntiDupl/adFileUtils.cpp" />
+    <ClCompile Include="../../../src/AntiDupl/adGdiplus.cpp" />
+    <ClCompile Include="../../../src/AntiDupl/adHeif.cpp" />
+    <ClCompile Include="../../../src/AntiDupl/adHintSetter.cpp" />
+    <ClCompile Include="../../../src/AntiDupl/adImage.cpp" />
+    <ClCompile Include="../../../src/AntiDupl/adImageData.cpp" />
+    <ClCompile Include="../../../src/AntiDupl/adImageDataStorage.cpp" />
+    <ClCompile Include="../../../src/AntiDupl/adImageExif.cpp" />
+    <ClCompile Include="../../../src/AntiDupl/adImageGroup.cpp" />
+    <ClCompile Include="../../../src/AntiDupl/adImageInfo.cpp" />
+    <ClCompile Include="../../../src/AntiDupl/adImageInfoStorage.cpp" />
+    <ClCompile Include="../../../src/AntiDupl/adImageUtils.cpp" />
+    <ClCompile Include="../../../src/AntiDupl/adIniFile.cpp" />
+    <ClCompile Include="../../../src/AntiDupl/adInit.cpp" />
+    <ClCompile Include="../../../src/AntiDupl/adJxl.cpp" />
+    <ClCompile Include="../../../src/AntiDupl/adLogger.cpp" />
+    <ClCompile Include="../../../src/AntiDupl/adMistakeStorage.cpp" />
+    <ClCompile Include="../../../src/AntiDupl/adOpenJpeg.cpp" />
+    <ClCompile Include="../../../src/AntiDupl/adOptions.cpp" />
+    <ClCompile Include="../../../src/AntiDupl/adPath.cpp" />
+    <ClCompile Include="../../../src/AntiDupl/adPerformance.cpp" />
+    <ClCompile Include="../../../src/AntiDupl/adPixelData.cpp" />
+    <ClCompile Include="../../../src/AntiDupl/adPsd.cpp" />
+    <ClCompile Include="../../../src/AntiDupl/adRecycleBin.cpp" />
+    <ClCompile Include="../../../src/AntiDupl/adResult.cpp" />
+    <ClCompile Include="../../../src/AntiDupl/adResultStorage.cpp" />
+    <ClCompile Include="../../../src/AntiDupl/adSearcher.cpp" />
+    <ClCompile Include="../../../src/AntiDupl/adStatisticsOfDeleting.cpp" />
+    <ClCompile Include="../../../src/AntiDupl/adStatus.cpp" />
+    <ClCompile Include="../../../src/AntiDupl/adStrings.cpp" />
+    <ClCompile Include="../../../src/AntiDupl/adTga.cpp" />
+    <ClCompile Include="../../../src/AntiDupl/adThreadManagement.cpp" />
+    <ClCompile Include="../../../src/AntiDupl/adThreads.cpp" />
+    <ClCompile Include="../../../src/AntiDupl/adTurboJpeg.cpp" />
+    <ClCompile Include="../../../src/AntiDupl/adUndoRedoEngine.cpp" />
+    <ClCompile Include="../../../src/AntiDupl/adUndoRedoTypes.cpp" />
+    <ClCompile Include="../../../src/AntiDupl/adWebp.cpp" />
+    <ClCompile Include="native_copydays_blockssim_diagnostics.cpp" />
+  </ItemGroup>
+  <ItemGroup>
+    <None Include="../../../src/vcpkg.json" />
+  </ItemGroup>
+  <Import Project="$(VCTargetsPath)\Microsoft.Cpp.targets" />
+</Project>
