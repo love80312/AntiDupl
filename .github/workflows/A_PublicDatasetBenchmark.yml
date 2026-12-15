@@ -195,6 +195,7 @@ jobs:
           $copydaysRoot = Join-Path $env:PUBLIC_BENCHMARK_DATA_ROOT "Copydays"
           $summary = Join-Path $env:PUBLIC_BENCHMARK_REPORT_ROOT "copydays_summary.csv"
           $details = Join-Path $env:PUBLIC_BENCHMARK_REPORT_ROOT "copydays_predicted_pairs.csv"
+          $candidatePairs = Join-Path $env:PUBLIC_BENCHMARK_REPORT_ROOT "copydays_threshold_candidate_pairs.csv"
           $userRoot = Join-Path $env:RUNNER_TEMP "antidupl-copydays-user"
           $source = Join-Path $env:GITHUB_WORKSPACE "tests\public_benchmark\native_copydays_benchmark.cpp"
           $include = Join-Path $env:GITHUB_WORKSPACE "src\AntiDupl"
@@ -204,7 +205,7 @@ jobs:
             'if errorlevel 1 exit /b 1',
             ('cl.exe /nologo /std:c++17 /EHsc /O2 /W4 /WX /DUNICODE /D_UNICODE /I "' + $include + '" "' + $source + '" /link gdiplus.lib /OUT:"' + $exe + '"'),
             'if errorlevel 1 exit /b %errorlevel%',
-            ('"' + $exe + '" "%ANTIDUPL_DLL_DIR%" "' + $copydaysRoot + '" "' + $userRoot + '" "' + $summary + '" "' + $details + '"'),
+            ('"' + $exe + '" "%ANTIDUPL_DLL_DIR%" "' + $copydaysRoot + '" "' + $userRoot + '" "' + $summary + '" "' + $details + '" "' + $candidatePairs + '"'),
             'exit /b %errorlevel%'
           )
           Set-Content -LiteralPath $commandFile -Value $commandLines -Encoding ascii
@@ -215,6 +216,18 @@ jobs:
           Copy-Item -LiteralPath (Join-Path $copydaysRoot "images.csv") -Destination (Join-Path $env:PUBLIC_BENCHMARK_REPORT_ROOT "Copydays_images.csv")
           Copy-Item -LiteralPath (Join-Path $copydaysRoot "SHA256SUMS.txt") -Destination (Join-Path $env:PUBLIC_BENCHMARK_REPORT_ROOT "Copydays_SHA256SUMS.txt")
           Copy-Item -LiteralPath (Join-Path $copydaysRoot "DATASET_INFO.txt") -Destination (Join-Path $env:PUBLIC_BENCHMARK_REPORT_ROOT "Copydays_DATASET_INFO.txt")
+
+      - name: Analyze Copydays threshold sweep (diagnostic only)
+        if: ${{ inputs.benchmark_set == 'all' || inputs.benchmark_set == 'copydays' }}
+        shell: pwsh
+        run: |
+          & python "tests/public_benchmark/analyze_copydays_threshold_sweep.py" `
+            --manifest (Join-Path $env:PUBLIC_BENCHMARK_REPORT_ROOT "Copydays_images.csv") `
+            --candidate-pairs (Join-Path $env:PUBLIC_BENCHMARK_REPORT_ROOT "copydays_threshold_candidate_pairs.csv") `
+            --output-dir $env:PUBLIC_BENCHMARK_REPORT_ROOT
+          if ($LASTEXITCODE -ne 0) {
+            throw "Copydays threshold-sweep analysis failed with exit code $LASTEXITCODE."
+          }
 
       - name: Download and extract official TID2013 archive
         if: ${{ inputs.benchmark_set == 'all' || inputs.benchmark_set == 'tid2013' }}
