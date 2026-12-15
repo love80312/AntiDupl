@@ -99,6 +99,22 @@ def test_copydays_cpp_crlf_handling() -> None:
     print("PASS Copydays native CSV parser strips CRLF from header and data rows")
 
 
+def test_tid2013_native_executable_output_switch() -> None:
+    workflow = WORKFLOW_PATH.read_text(encoding="utf-8-sig")
+    marker = "      - name: Compile and run Native TID2013 quality measurements"
+    start = workflow.index(marker)
+    end = workflow.index("      - name: Analyze TID2013 MOS correlations", start)
+    block = workflow[start:end]
+    required = " /Fe:\"' + $exe + '\""
+    assert required in block, (
+        "TID2013 native compilation must use cl.exe /Fe to name the executable output."
+    )
+    assert " /OUT:\"' + $exe + '\"" not in block, (
+        "TID2013 cl.exe command must not pass linker-only /OUT before /link."
+    )
+    print("PASS TID2013 native compiler uses /Fe for executable output")
+
+
 def test_safe_archive_extraction(prepare) -> None:
     with tempfile.TemporaryDirectory(prefix="antidupl-tar-safe-") as temp:
         root = Path(temp)
@@ -230,6 +246,7 @@ def main() -> int:
     test_workflow_build_lookup()
     test_copydays_cpp_header_dependencies()
     test_copydays_cpp_crlf_handling()
+    test_tid2013_native_executable_output_switch()
     prepare = load_module(PREPARE_PATH, "antidupl_prepare_public_benchmarks")
     analyze = load_module(ANALYZE_PATH, "antidupl_analyze_tid2013_quality")
     test_safe_archive_extraction(prepare)
