@@ -59,7 +59,10 @@ jobs:
         env:
           GITHUB_TOKEN: ${{ github.token }}
         run: |
-          $apiUrl = "https://api.github.com/repos/$env:GITHUB_REPOSITORY/actions/workflows/A_CI.yml/runs?head_sha=$env:GITHUB_SHA&per_page=20"
+          # The previous filename-scoped lookup returned no matching run for
+          # this SHA even though the repository run list contains a successful
+          # A_CI.yml build. Query repository runs by SHA, then filter by exact path.
+          $apiUrl = "https://api.github.com/repos/$env:GITHUB_REPOSITORY/actions/runs?head_sha=$env:GITHUB_SHA&per_page=100"
           $headers = @{
             Authorization = "Bearer $env:GITHUB_TOKEN"
             Accept = "application/vnd.github+json"
@@ -67,10 +70,22 @@ jobs:
           }
           $response = Invoke-RestMethod -Method Get -Uri $apiUrl -Headers $headers
           $buildRun = $response.workflow_runs |
-            Where-Object { $_.head_sha -eq $env:GITHUB_SHA -and $_.status -eq "completed" -and $_.conclusion -eq "success" } |
+            Where-Object {
+              $_.head_sha -eq $env:GITHUB_SHA -and
+              $_.path -eq ".github/workflows/A_CI.yml" -and
+              $_.status -eq "completed" -and
+              $_.conclusion -eq "success"
+            } |
             Sort-Object run_number -Descending |
             Select-Object -First 1
           if ($null -eq $buildRun) {
+            $available = @($response.workflow_runs | ForEach-Object {
+              "name=$($_.name); path=$($_.path); sha=$($_.head_sha); status=$($_.status); conclusion=$($_.conclusion)"
+            })
+            if ($available.Count -gt 0) {
+              Write-Host "Runs returned for this commit:"
+              $available | ForEach-Object { Write-Host $_ }
+            }
             throw "No successful A_CI.yml WinForms build exists for commit $env:GITHUB_SHA. Wait for that commit's build to succeed, then manually run this workflow again."
           }
 
@@ -83,6 +98,7 @@ jobs:
           "artifact_name=$artifactName" >> $env:GITHUB_OUTPUT
           Write-Host "Build run: $($buildRun.html_url)"
           Write-Host "Artifact: $artifactName"
+          Write-Host "Verified build commit: $($buildRun.head_sha)"
 
       - name: Download the matching portable build artifact
         uses: actions/download-artifact@v8
