@@ -14,9 +14,9 @@
 * all copies or substantial portions of the Software.
 *
 * THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR 
-* IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY, 
-* FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE 
-* AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER 
+* IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
+* FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
+* AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
 * LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
 * OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 * SOFTWARE.
@@ -64,9 +64,9 @@ namespace AntiDupl.NET.WinForms
         private void InitializeComponents()
         {
             // Preview controls are created after the main form's initial theme
-            // pass. Give their root and ToolStripPanel the current palette now,
-            // rather than retaining the default Windows grey background.
-            BackColor = ThemeColors.ToolStripBackground;
+            // pass. Blank preview space uses the content surface; only the
+            // actual toolbar keeps the distinct toolbar background.
+            BackColor = ThemeColors.SurfaceBackground;
 
             m_toolStrip = new ToolStrip();
             m_toolStrip.GripStyle = ToolStripGripStyle.Hidden;
@@ -123,16 +123,16 @@ namespace AntiDupl.NET.WinForms
                 m_mainLayout.Controls.Add(m_buttonLayout, 0, 1);
             }
 
-            // These layout containers are added dynamically, after the main
-            // Form has already been themed. Explicitly theme their empty areas
-            // as well as the ToolStrip itself to avoid grey patches around the
-            // preview buttons in eye-care and dark modes.
-            Color panelBackground = ThemeColors.ToolStripBackground;
+            // The containing preview and empty layout cells are surface areas.
+            // Keep the ToolStrip and its host on the toolbar palette so the
+            // unused area around/below the buttons cannot inherit WinForms grey.
+            Color panelBackground = ThemeColors.SurfaceBackground;
+            Color toolStripBackground = ThemeColors.ToolStripBackground;
             m_mainLayout.BackColor = panelBackground;
             m_imageLayout.BackColor = panelBackground;
             m_buttonLayout.BackColor = panelBackground;
-            m_toolStripPanel.BackColor = panelBackground;
-            m_toolStrip.BackColor = panelBackground;
+            m_toolStripPanel.BackColor = toolStripBackground;
+            m_toolStrip.BackColor = toolStripBackground;
 
             m_imageLayout.CellBorderStyle = TableLayoutPanelCellBorderStyle.Inset;
             m_buttonLayout.AutoSize = true;

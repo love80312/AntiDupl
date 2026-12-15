@@ -53,6 +53,7 @@ namespace AntiDupl.NET.WinForms
 
         bool m_setOrientationNow = false;
         bool m_atLeastOneTimeSetOrientation = false;
+        private bool m_settingSplitterDistance = false;
 
         public ResultsListView resultsListView { get { return m_resultsListView; } }
 
@@ -165,7 +166,9 @@ namespace AntiDupl.NET.WinForms
 
         private void OnSplitterPositionChanged(Object sender, SplitterEventArgs e)
         {
-            if (!m_setOrientationNow && m_atLeastOneTimeSetOrientation)
+            // Programmatic resizes (startup, DPI and window-size changes) must
+            // not be mistaken for a user preference and saved as a fixed width.
+            if (!m_setOrientationNow && !m_settingSplitterDistance && m_atLeastOneTimeSetOrientation)
                 GetSplitterDistance();
         }
 
@@ -230,9 +233,26 @@ namespace AntiDupl.NET.WinForms
             if (requested <= 0)
                 requested = lower;
 
+            // Older profiles store VIEW_MIN_WIDTH (260 logical pixels) as the
+            // initial splitter position. Treat that legacy default as a ratio,
+            // not as a user-customized width: preview 40%, result columns 60%.
+            // Any saved position larger than the minimum remains untouched.
+            if (vertical && requested <= lower)
+                requested = (int)Math.Round(available * 0.4);
+
             int safeDistance = Math.Max(lower, Math.Min(upper, requested));
             if (safeDistance != SplitterDistance && safeDistance >= 0 && safeDistance <= available)
-                SplitterDistance = safeDistance;
+            {
+                m_settingSplitterDistance = true;
+                try
+                {
+                    SplitterDistance = safeDistance;
+                }
+                finally
+                {
+                    m_settingSplitterDistance = false;
+                }
+            }
         }
 
         private void GetSplitterDistance()

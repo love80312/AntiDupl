@@ -113,6 +113,27 @@ Assert-Contains $mainToolStrip 'foreach\s*\(AlgorithmComparing algorithm in ALGO
     'MainToolStrip must populate the combo box from the complete algorithm list.'
 Write-Output 'PASS toolbar exposes all five implemented algorithms and localized labels.'
 
+$mainSplit = Read-RepositoryText 'src/AntiDupl.NET.WinForms/GUIControl/MainSplitContainer.cs'
+Assert-Contains $mainSplit 'if\s*\(vertical\s*&&\s*requested\s*<=\s*lower\)\s*requested\s*=\s*\(int\)Math\.Round\(available\s*\*\s*0\.4\)' `
+    'The legacy minimum splitter default must become a 40/60 preview-to-results layout without replacing larger saved user positions.'
+Assert-Contains $mainSplit 'm_settingSplitterDistance' `
+    'Programmatic splitter resizing must be tracked separately from user dragging.'
+Assert-Contains $mainSplit '!m_setOrientationNow\s*&&\s*!m_settingSplitterDistance\s*&&\s*m_atLeastOneTimeSetOrientation' `
+    'Only an actual user splitter move may update the saved splitter position.'
+Write-Output 'PASS vertical main splitter uses a 40/60 default and preserves manually saved positions.'
+
+$previewContainer = Read-RepositoryText 'src/AntiDupl.NET.WinForms/GUIControl/ResultsPreviewContainer.cs'
+Assert-Contains $previewContainer 'BackColor\s*=\s*ThemeColors\.SurfaceBackground' `
+    'The dynamically attached empty preview container must paint the main content surface.'
+$previewBase = Read-RepositoryText 'src/AntiDupl.NET.WinForms/GUIControl/ResultsPreviewBase.cs'
+Assert-Contains $previewBase 'Color panelBackground\s*=\s*ThemeColors\.SurfaceBackground' `
+    'Unused preview layout space must use the content surface rather than the toolbar background.'
+Assert-Contains $previewBase 'Color toolStripBackground\s*=\s*ThemeColors\.ToolStripBackground' `
+    'The actual preview toolbar must retain its dedicated toolbar background.'
+Assert-Contains $previewBase 'm_buttonLayout\.BackColor\s*=\s*panelBackground' `
+    'The preview action-button layout must fill unused cells with the content surface.'
+Write-Output 'PASS empty preview regions use the content surface while toolbar controls retain their own palette.'
+
 $statusStrip = Read-RepositoryText 'src/AntiDupl.NET.WinForms/GUIControl/MainStatusStrip.cs'
 Assert-NotContains $statusStrip 'Width\s*/\s*3' `
     'MainStatusStrip must not force every label into a fixed one-third width.'
