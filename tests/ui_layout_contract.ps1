@@ -36,6 +36,51 @@ function Assert-NotContains([string]$text, [string]$pattern, [string]$message) {
     }
 }
 
+# Compile every literal regex used by this file's source-contract assertions
+# before running any assertion. This catches invalid .NET patterns up front,
+# including patterns in later sections that would otherwise be skipped after
+# the first failure.
+function Test-ContractRegexPatterns {
+    $tokens = $null
+    $parseErrors = $null
+    $scriptAst = [System.Management.Automation.Language.Parser]::ParseFile(
+        $PSCommandPath,
+        [ref]$tokens,
+        [ref]$parseErrors
+    )
+
+    if ($parseErrors.Count -gt 0) {
+        $details = @($parseErrors | ForEach-Object {
+            "line $($_.Extent.StartLineNumber): $($_.Message)"
+        })
+        throw "PowerShell syntax errors in UI layout contract: $($details -join '; ')"
+    }
+
+    $contractCommands = @($scriptAst.FindAll({
+        param($node)
+        if ($node -isnot [System.Management.Automation.Language.CommandAst]) {
+            return $false
+        }
+        $name = $node.GetCommandName()
+        return $name -eq 'Assert-Contains' -or $name -eq 'Assert-NotContains'
+    }, $true))
+
+    foreach ($command in $contractCommands) {
+        $elements = $command.CommandElements
+        if ($elements.Count -lt 3 -or
+            $elements[2] -isnot [System.Management.Automation.Language.StringConstantExpressionAst]) {
+            throw "UI layout regex assertion at line $($command.Extent.StartLineNumber) must use a literal pattern."
+        }
+
+        $context = "$($command.GetCommandName()) at line $($command.Extent.StartLineNumber)"
+        [void](New-ContractRegex $elements[2].Value $context)
+    }
+
+    Write-Output "PASS all $($contractCommands.Count) UI layout contract regex patterns compile as .NET regular expressions."
+}
+
+Test-ContractRegexPatterns
+
 $mainToolStrip = Read-RepositoryText 'src/AntiDupl.NET.WinForms/GUIControl/MainToolStrip.cs'
 $algorithmList = [regex]::Match(
     $mainToolStrip,
@@ -250,7 +295,7 @@ Assert-Contains $progressPanel 'm_pathToolTip\.Dispose\(\)' `
     'The progress panel must release its owned ToolTip component when disposed.'
 Assert-Contains $progressPanel 'private\s+readonly\s+(Label|ComplexProgressBar|TextBox|ToolTip|TableLayoutPanel)\s+m_' `
     'ProgressPanel owns stable control references that cannot be reassigned after construction.'
-Assert-NotContains $progressPanel 'MinimumSizeChanged\s*+=' `
+Assert-NotContains $progressPanel 'MinimumSizeChanged\s*\+=' `
     'ProgressPanel must not subscribe to a nonexistent MinimumSizeChanged event.'
 Assert-NotContains $progressPanel 'ProgressPanel_MinimumSizeChanged' `
     'ProgressPanel must not retain a handler for a nonexistent MinimumSizeChanged event.'
