@@ -261,7 +261,7 @@ jobs:
             "@echo off",
             'call "%ANTIDUPL_VCVARS%" >nul',
             'if errorlevel 1 exit /b 1',
-            ('cl.exe /nologo /std:c++17 /EHsc /O2 /W4 /WX /DUNICODE /D_UNICODE /I "' + $include + '" "' + $source + '" /OUT:"' + $exe + '"'),
+            ('cl.exe /nologo /std:c++17 /EHsc /O2 /W4 /WX /DUNICODE /D_UNICODE /I "' + $include + '" "' + $source + '" /Fe:"' + $exe + '"'),
             'if errorlevel 1 exit /b %errorlevel%',
             ('"' + $exe + '" "%ANTIDUPL_DLL_DIR%" "' + $datasetRoot + '" "' + $userRoot + '" "' + $report + '"'),
             'exit /b %errorlevel%'
