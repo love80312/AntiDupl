@@ -42,14 +42,20 @@ def test_workflow_build_lookup() -> None:
         '$_.head_sha -eq $env:GITHUB_SHA',
         '$_.status -eq "completed"',
         '$_.conclusion -eq "success"',
+        "$maxWaitMinutes = 45",
+        "$pollIntervalSeconds = 15",
+        "Start-Sleep -Seconds $pollIntervalSeconds",
+        "while ((Get-Date) -lt $deadline)",
+        'Where-Object { $_.status -ne "completed" }',
+        "Timed out after $maxWaitMinutes minutes waiting for a successful A_CI.yml WinForms build",
         "actions: read",
     )
     missing = [fragment for fragment in required if fragment not in workflow]
-    assert not missing, f"Public benchmark workflow build lookup is missing required checks: {missing}"
+    assert not missing, f"Public benchmark workflow build wait is missing required checks: {missing}"
     assert "/actions/workflows/A_CI.yml/runs?head_sha=" not in workflow, (
         "The previous filename-scoped workflow query must not return."
     )
-    print("PASS exact-commit WinForms build lookup uses repository workflow runs and filters A_CI.yml")
+    print("PASS exact-commit WinForms build lookup waits for queued/in-progress A_CI.yml runs")
 
 
 def test_safe_archive_extraction(prepare) -> None:
