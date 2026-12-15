@@ -156,10 +156,11 @@ jobs:
         run: |
           $ErrorActionPreference = 'Stop'
           $ukbenchRoot = Join-Path $env:UKBENCH_DATA_ROOT 'UKBench'
-          $archivePath = Join-Path $env:UKBENCH_DATA_ROOT 'ukbench.zip'
+          # prepare_ukbench.py downloads the verified Archive.org mirror itself
+          # when --archive is omitted, placing ukbench.zip beside the UKBench folder.
+          # Passing --archive here would incorrectly force an existing-file-only mode.
           python 'tests/public_benchmark/ukbench_research/prepare_ukbench.py' `
             --output-root $ukbenchRoot `
-            --archive $archivePath `
             --group-count 48 `
             --seed 20261215
           if ($LASTEXITCODE -ne 0) { throw 'UKBench preparation failed.' }
