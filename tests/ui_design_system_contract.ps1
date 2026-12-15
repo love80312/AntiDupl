@@ -1,4 +1,4 @@
-﻿$ErrorActionPreference = 'Stop'
+$ErrorActionPreference = 'Stop'
 $repositoryRoot = Split-Path -Parent $PSScriptRoot
 
 function Read-UiSource([string] $relativePath) {
@@ -38,7 +38,7 @@ Require-UiSource $theme 'return\s+Color\.Empty;' 'The original light-theme link 
 Require-UiSource $theme 'return\s+Color\.Red;' 'The original light-theme diagnostic red is retained.'
 Require-UiSource $theme 'if\s*\(Themed\)' 'Custom borders are restricted to dark and eye-care modes.'
 Require-UiSource $theme 'else\s*\{\s*label\.BorderStyle\s*=\s*Border3DStyle\.SunkenOuter;\s*label\.BorderSides\s*=\s*ToolStripStatusLabelBorderSides\.All;' 'The light-theme status labels use their native recessed border and text display.'
-Require-UiSource $theme 'if\s*\(Themed\)\s*\{\s*label\.BorderSides\s*=\s*ToolStripStatusLabelBorderSides\.None;\s*label\.DisplayStyle\s*=\s*ToolStripItemDisplayStyle\.None;' 'Only dark and eye-care status labels switch to custom text painting.'
+Require-UiSource $theme 'if\s*\(Themed\)\s*\{\s*label\.BorderSides\s*=\s*ToolStripStatusLabelBorderSides\.None;[\s\S]*?label\.DisplayStyle\s*=\s*ToolStripItemDisplayStyle\.Text;' 'Themed status labels keep native text measurement while the custom renderer paints the text.'
 Require-UiSource $theme 'ApplyToControls\(form\)' 'The selected dark or eye-care palette is applied consistently to each completed form.'
 Require-UiSource $theme 'host\.Control\.BackColor\s*=\s*InputBackground' 'Embedded toolbar controls receive the active input palette.'
 Require-UiSource $theme 'if\s*\(!\(toolStrip\.Renderer is ThemedToolStripRenderer\)\)' 'Applying the common palette preserves renderer state on an existing toolbar.'
