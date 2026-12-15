@@ -27,7 +27,8 @@ namespace
     struct AlgorithmCase
     {
         adAlgorithmComparing algorithm;
-        double threshold;
+        double baselineThreshold;
+        double scanThreshold;
         const char* name;
     };
 
@@ -213,7 +214,7 @@ namespace
     {
         const std::filesystem::path userDirectory = userRoot / AlgorithmName(test.algorithm);
         EngineGuard engine(api, userDirectory);
-        ConfigureEngine(api, engine.handle, datasetRoot, test.algorithm, test.threshold, true);
+        ConfigureEngine(api, engine.handle, datasetRoot, test.algorithm, test.scanThreshold, true);
 
         adAdvancedOptions advanced{};
         Require(api.optionsGet(engine.handle, AD_OPTIONS_ADVANCED, &advanced) == AD_OK,
@@ -294,7 +295,7 @@ namespace
         Require(results.size() == static_cast<std::size_t>(reportedPairs),
             "AntiDupl returned duplicate pair identities; benchmark cannot count them safely.");
         std::cout << "MEASURE " << AlgorithmName(test.algorithm)
-            << " threshold=" << test.threshold
+            << " scanThreshold=" << test.scanThreshold
             << " images=" << searchedImages
             << " compared=" << comparedImages
             << " pairs=" << reportedPairs << '\n';
@@ -305,7 +306,8 @@ namespace
         const std::filesystem::path& datasetRoot,
         const std::filesystem::path& userRoot,
         const std::filesystem::path& summaryPath,
-        const std::filesystem::path& pairDetailsPath)
+        const std::filesystem::path& pairDetailsPath,
+        const std::filesystem::path& candidatePairScoresPath)
     {
         const std::vector<CopydaysImage> images = ReadCopydaysManifest(datasetRoot);
         std::map<std::string, std::size_t> groupCounts;
@@ -319,40 +321,67 @@ namespace
         Require(positivePairs <= totalPairs, "Copydays ground-truth pair count is invalid.");
         const std::size_t negativePairs = totalPairs - positivePairs;
 
+        // The first value preserves the existing regression operating point.
+        // The second value collects a broad score set for offline threshold
+        // analysis only. SquaredSum is capped at 15 because TOptions::Import
+        // normalizes larger values; the other algorithms support 50.
         const std::array<AlgorithmCase, 5> algorithms = {{
-            { AD_COMPARING_SQUARED_SUM, 1.0, "SquaredSum" },
-            { AD_COMPARING_SSIM, 1.0, "SSIM" },
-            { AD_COMPARING_LOCAL_COLOR, 4.0, "LocalColor" },
-            { AD_COMPARING_BLOCK_SSIM, 1.0, "BlockSSIM" },
-            { AD_COMPARING_HYBRID, 4.0, "Hybrid" },
+            { AD_COMPARING_SQUARED_SUM, 1.0, 15.0, "SquaredSum" },
+            { AD_COMPARING_SSIM, 1.0, 50.0, "SSIM" },
+            { AD_COMPARING_LOCAL_COLOR, 4.0, 50.0, "LocalColor" },
+            { AD_COMPARING_BLOCK_SSIM, 1.0, 50.0, "BlockSSIM" },
+            { AD_COMPARING_HYBRID, 4.0, 50.0, "Hybrid" },
         }};
 
         Api api(dllDirectory);
         std::filesystem::create_directories(userRoot);
         std::ofstream summary(summaryPath, std::ios::binary | std::ios::trunc);
         std::ofstream details(pairDetailsPath, std::ios::binary | std::ios::trunc);
-        Require(summary.is_open() && details.is_open(), "Could not create Copydays output CSV files.");
+        std::ofstream candidateScores(candidatePairScoresPath, std::ios::binary | std::ios::trunc);
+        Require(summary.is_open() && details.is_open() && candidateScores.is_open(),
+            "Could not create Copydays output CSV files.");
         summary << "algorithm,threshold,image_count,source_groups,expected_positive_pairs,expected_negative_pairs,"
             "anti_dupl_pairs,true_positive,false_positive,true_negative,false_negative,precision,recall,specificity,f1,"
-            "searched_images,compared_images\n";
+            "searched_images,compared_images,scan_threshold,scan_pairs\n";
         details << "algorithm,threshold,image_a,image_b,group_a,group_b,truth,prediction,difference,transform\n";
+        candidateScores << "algorithm,scan_threshold,image_a,image_b,group_a,group_b,split_a,split_b,truth,difference,transform\n";
 
         for (const AlgorithmCase& test : algorithms)
         {
             adSize searched = 0, compared = 0, reported = 0;
             const std::vector<PairResult> results = RunAlgorithm(api,
                 datasetRoot, userRoot, images, test, searched, compared, reported);
-            std::size_t truePositive = 0, falsePositive = 0;
+            std::size_t truePositive = 0, falsePositive = 0, baselinePairs = 0;
             std::set<PairKey> predictedKeys;
             for (const PairResult& result : results)
             {
                 const CopydaysImage& first = images[result.key.first];
                 const CopydaysImage& second = images[result.key.second];
                 const bool positive = first.groupId == second.groupId;
+
+                // Keep every result returned by the broad scan. The Python
+                // analyzer uses these scores to build a threshold score-event
+                // curve over all pair results emitted by this broad scan.
+                candidateScores << AlgorithmName(test.algorithm) << ',' << test.scanThreshold << ','
+                    << CsvEscape(first.relativePath) << ',' << CsvEscape(second.relativePath) << ','
+                    << first.groupId << ',' << second.groupId << ','
+                    << first.splitType << ',' << second.splitType << ','
+                    << (positive ? "positive" : "negative") << ','
+                    << std::setprecision(17) << result.difference << ','
+                    << static_cast<int>(result.transform) << '\n';
+
+                // Reconstruct the original regression operating point in the
+                // existing summary/details files. AntiDupl may add 1e-6 after
+                // acceptance when pixel CRC32 differs; the public result does
+                // not expose that flag, so the boundary has a 1e-6 ambiguity.
+                if (result.difference > test.baselineThreshold + 0.000001)
+                    continue;
+
+                ++baselinePairs;
                 predictedKeys.insert(result.key);
                 if (positive) ++truePositive;
                 else ++falsePositive;
-                details << AlgorithmName(test.algorithm) << ',' << test.threshold << ','
+                details << AlgorithmName(test.algorithm) << ',' << test.baselineThreshold << ','
                     << CsvEscape(first.relativePath) << ',' << CsvEscape(second.relativePath) << ','
                     << first.groupId << ',' << second.groupId << ','
                     << (positive ? "positive" : "negative") << ",matched,"
@@ -370,7 +399,7 @@ namespace
                     PairKey key{ firstIndex, secondIndex };
                     if (predictedKeys.find(key) != predictedKeys.end())
                         continue;
-                    details << AlgorithmName(test.algorithm) << ',' << test.threshold << ','
+                    details << AlgorithmName(test.algorithm) << ',' << test.baselineThreshold << ','
                         << CsvEscape(images[firstIndex].relativePath) << ','
                         << CsvEscape(images[secondIndex].relativePath) << ','
                         << images[firstIndex].groupId << ',' << images[secondIndex].groupId
@@ -386,25 +415,30 @@ namespace
             const double specificity = SafeRatio(trueNegative, negativePairs);
             const double f1 = (precision + recall) == 0.0 ? 0.0 :
                 2.0 * precision * recall / (precision + recall);
-            summary << AlgorithmName(test.algorithm) << ',' << test.threshold << ','
+            summary << AlgorithmName(test.algorithm) << ',' << test.baselineThreshold << ','
                 << images.size() << ',' << groupCounts.size() << ',' << positivePairs << ',' << negativePairs << ','
-                << reported << ',' << truePositive << ',' << falsePositive << ',' << trueNegative << ','
+                << baselinePairs << ',' << truePositive << ',' << falsePositive << ',' << trueNegative << ','
                 << falseNegative << ',' << precision << ',' << recall << ',' << specificity << ',' << f1 << ','
-                << searched << ',' << compared << '\n';
+                << searched << ',' << compared << ',' << test.scanThreshold << ',' << reported << '\n';
             std::cout << "SUMMARY " << AlgorithmName(test.algorithm)
                 << " TP=" << truePositive << " FP=" << falsePositive
                 << " TN=" << trueNegative << " FN=" << falseNegative
                 << " precision=" << precision << " recall=" << recall
-                << " specificity=" << specificity << " F1=" << f1 << '\n';
+                << " specificity=" << specificity << " F1=" << f1
+                << " baselineThreshold=" << test.baselineThreshold
+                << " scanThreshold=" << test.scanThreshold << " scanPairs=" << reported << '\n';
         }
-        Require(summary.good() && details.good(), "Could not finish writing Copydays result CSV files.");
+        Require(summary.good() && details.good() && candidateScores.good(),
+            "Could not finish writing Copydays result CSV files.");
         std::cout << "COPYDAYS BENCHMARK COMPLETE: images=" << images.size()
             << ", groups=" << groupCounts.size()
             << ", expectedPositivePairs=" << positivePairs
             << ", expectedNegativePairs=" << negativePairs << '\n';
-        std::cout << "NOTE: thresholds are the existing per-algorithm regression values, not newly calibrated values.\n";
+        std::cout << "NOTE: summary/details retain existing regression thresholds; broad scan scores are diagnostic only.\n";
+        std::cout << "NOTE: SquaredSum scan maximum is 15; other algorithm scan maxima are 50.\n";
         std::cout << "WROTE " << summaryPath.string() << '\n';
         std::cout << "WROTE " << pairDetailsPath.string() << '\n';
+        std::cout << "WROTE " << candidatePairScoresPath.string() << '\n';
         return 0;
     }
 }
@@ -413,11 +447,11 @@ int wmain(int argc, wchar_t* argv[])
 {
     try
     {
-        Require(argc == 6,
-            "Usage: AntiDuplCopydaysBenchmark.exe <dll-directory> <copydays-root> <user-directory> <summary-csv> <pair-details-csv>");
+        Require(argc == 7,
+            "Usage: AntiDuplCopydaysBenchmark.exe <dll-directory> <copydays-root> <user-directory> <summary-csv> <pair-details-csv> <candidate-pair-scores-csv>");
         return Run(std::filesystem::path(argv[1]), std::filesystem::path(argv[2]),
             std::filesystem::path(argv[3]), std::filesystem::path(argv[4]),
-            std::filesystem::path(argv[5]));
+            std::filesystem::path(argv[5]), std::filesystem::path(argv[6]));
     }
     catch (const std::exception& exception)
     {

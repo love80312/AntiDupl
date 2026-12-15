@@ -13,6 +13,7 @@ from pathlib import Path
 SCRIPT_DIR = Path(__file__).resolve().parent
 PREPARE_PATH = SCRIPT_DIR / "prepare_public_benchmarks.py"
 ANALYZE_PATH = SCRIPT_DIR / "analyze_tid2013_quality.py"
+ANALYZE_COPYDAYS_SWEEP_PATH = SCRIPT_DIR / "analyze_copydays_threshold_sweep.py"
 WORKFLOW_PATH = SCRIPT_DIR.parents[1] / ".github" / "workflows" / "A_PublicDatasetBenchmark.yml"
 COPYDAYS_CPP_PATH = SCRIPT_DIR / "native_copydays_benchmark.cpp"
 
@@ -67,7 +68,30 @@ def test_copydays_cpp_header_dependencies() -> None:
     assert "const std::array<AlgorithmCase, 5> algorithms" in source, (
         "The five-algorithm benchmark table was not found in the Copydays native source."
     )
-    print("PASS Copydays native source explicitly includes <array> for its five-algorithm table")
+    assert "double baselineThreshold;" in source and "double scanThreshold;" in source, (
+        "Copydays scan and legacy operating thresholds must be separate."
+    )
+    assert "candidate_pair_scores_csv" in source or "candidatePairScoresPath" in source, (
+        "Copydays native benchmark must emit broad-scan candidate scores."
+    )
+    assert "Require(argc == 7" in source, "Copydays executable must accept the third candidate-score output path."
+    assert "{ AD_COMPARING_SQUARED_SUM, 1.0, 15.0" in source, (
+        "SquaredSum broad scan must not exceed its 15-point option normalization boundary."
+    )
+    for algorithm in ("SSIM", "LOCAL_COLOR", "BLOCK_SSIM", "HYBRID"):
+        assert f"AD_COMPARING_{algorithm}," in source and ", 50.0," in source, (
+            f"{algorithm} broad scan must use the configured 50-point maximum."
+        )
+    assert "result.difference > test.baselineThreshold + 0.000001" in source, (
+        "Legacy regression metrics must be filtered at their existing per-algorithm baseline thresholds."
+    )
+    assert "std::setprecision(17) << result.difference" in source, (
+        "Broad-scan score CSV should retain enough precision for round-trip parsing."
+    )
+    assert "searched_images,compared_images,scan_threshold,scan_pairs" in source, (
+        "Legacy summary must identify the broad scan threshold and candidate count."
+    )
+    print("PASS Copydays native source separates baseline and broad-scan thresholds")
 
 
 def test_copydays_cpp_crlf_handling() -> None:
@@ -242,6 +266,110 @@ def test_tid2013_and_spearman(prepare, analyze) -> None:
     print("PASS TID2013 naming, 3,000 MOS joins, observe labels and Spearman report")
 
 
+def test_copydays_threshold_sweep(workflow: str, analyze_sweep) -> None:
+    required_workflow = (
+        '$candidatePairs = Join-Path $env:PUBLIC_BENCHMARK_REPORT_ROOT "copydays_threshold_candidate_pairs.csv"',
+        "+ $candidatePairs +",
+        "Analyze Copydays threshold sweep (diagnostic only)",
+        "analyze_copydays_threshold_sweep.py",
+        '--candidate-pairs (Join-Path $env:PUBLIC_BENCHMARK_REPORT_ROOT "copydays_threshold_candidate_pairs.csv")',
+    )
+    missing = [value for value in required_workflow if value not in workflow]
+    assert not missing, f"Copydays threshold-sweep workflow wiring is incomplete: {missing}"
+
+    with tempfile.TemporaryDirectory(prefix="antidupl-copydays-sweep-smoke-") as temp:
+        root = Path(temp)
+        manifest_path = root / "Copydays_images.csv"
+        manifest_rows = [
+            {"image_id": "orig_a", "relative_path": "raw/original/a1.jpg", "group_id": "A001", "split_type": "original"},
+            {"image_id": "strong_a", "relative_path": "raw/strong/a2.jpg", "group_id": "A001", "split_type": "strong"},
+            {"image_id": "orig_b", "relative_path": "raw/original/b1.jpg", "group_id": "B001", "split_type": "original"},
+        ]
+        write_csv(manifest_path,
+            ["image_id", "relative_path", "group_id", "split_type"], manifest_rows)
+
+        candidate_path = root / "copydays_threshold_candidate_pairs.csv"
+        candidate_fields = [
+            "algorithm", "scan_threshold", "image_a", "image_b", "group_a", "group_b",
+            "split_a", "split_b", "truth", "difference", "transform",
+        ]
+        algorithm_maxima = {
+            "SquaredSum": 15.0, "SSIM": 50.0, "LocalColor": 50.0,
+            "BlockSSIM": 50.0, "Hybrid": 50.0,
+        }
+        pair_fixtures = [
+            ("raw/original/a1.jpg", "raw/strong/a2.jpg", "A001", "A001", "original", "strong", "positive", 0.100001),
+            ("raw/original/a1.jpg", "raw/original/b1.jpg", "A001", "B001", "original", "original", "negative", 0.200001),
+            ("raw/strong/a2.jpg", "raw/original/b1.jpg", "A001", "B001", "strong", "original", "negative", 0.500001),
+        ]
+        candidate_rows = []
+        for algorithm, scan_threshold in algorithm_maxima.items():
+            for index, pair in enumerate(pair_fixtures):
+                (image_a, image_b, group_a, group_b, split_a, split_b, truth, difference) = pair
+                candidate_rows.append({
+                    "algorithm": algorithm,
+                    "scan_threshold": str(scan_threshold),
+                    "image_a": image_a,
+                    "image_b": image_b,
+                    "group_a": group_a,
+                    "group_b": group_b,
+                    "split_a": split_a,
+                    "split_b": split_b,
+                    "truth": truth,
+                    "difference": f"{difference:.6f}",
+                    "transform": str(index),
+                })
+        write_csv(candidate_path, candidate_fields, candidate_rows)
+
+        report_dir = root / "reports"
+        counts = analyze_sweep.analyze(manifest_path, candidate_path, report_dir)
+        assert counts["images"] == 3
+        assert counts["positive_pairs"] == 1
+        assert counts["negative_pairs"] == 2
+        assert counts["candidate_rows"] == 15
+        assert counts["unmatched_positive_rows"] == 0
+
+        curve_path = report_dir / "copydays_threshold_sweep.csv"
+        curve = list(csv.DictReader(curve_path.open(encoding="utf-8-sig")))
+        row = next(row for row in curve if row["algorithm"] == "SSIM" and abs(float(row["threshold"]) - 0.1) < 1e-9)
+        assert row["true_positive"] == "1" and row["false_positive"] == "0"
+        assert row["false_negative"] == "0" and row["true_negative"] == "2"
+        assert abs(float(row["precision"]) - 1.0) < 1e-12
+        assert abs(float(row["recall"]) - 1.0) < 1e-12
+
+        scan_info = list(csv.DictReader((report_dir / "copydays_threshold_scan_info.csv").open(encoding="utf-8-sig")))
+        assert len(scan_info) == 5
+        assert all(row["candidate_pairs_returned"] == "3" for row in scan_info)
+        assert all(row["positive_pairs_not_returned"] == "0" for row in scan_info)
+        split = list(csv.DictReader((report_dir / "copydays_threshold_split_breakdown.csv").open(encoding="utf-8-sig")))
+        assert any(row["pair_scope"] == "original__strong" and row["true_positive"] == "1" for row in split)
+        assert any(row["pair_scope"] == "ALL" and row["true_positive"] == "1" for row in split)
+
+        expected_files = (
+            "copydays_threshold_sweep.csv",
+            "copydays_threshold_pair_scores.csv",
+            "copydays_threshold_operating_points.csv",
+            "copydays_threshold_split_breakdown.csv",
+            "copydays_threshold_unmatched_positives.csv",
+            "copydays_threshold_scan_info.csv",
+            "copydays_threshold_analysis.txt",
+        )
+        assert all((report_dir / name).is_file() for name in expected_files)
+
+        # A header-only candidate file is valid and must not be mistaken for a
+        # truncated run. It should report zero predictions and retain all
+        # positive pairs as not returned at the scan maximum.
+        empty_candidate_path = root / "copydays_no_candidates.csv"
+        write_csv(empty_candidate_path, candidate_fields, [])
+        empty_report_dir = root / "empty-reports"
+        empty_counts = analyze_sweep.analyze(manifest_path, empty_candidate_path, empty_report_dir)
+        assert empty_counts["candidate_rows"] == 0
+        assert empty_counts["unmatched_positive_rows"] == 5
+        empty_info = list(csv.DictReader((empty_report_dir / "copydays_threshold_scan_info.csv").open(encoding="utf-8-sig")))
+        assert all(row["candidate_pairs_returned"] == "0" for row in empty_info)
+    print("PASS Copydays threshold sweep metrics, empty scans, split breakdown and report outputs")
+
+
 def main() -> int:
     test_workflow_build_lookup()
     test_copydays_cpp_header_dependencies()
@@ -249,6 +377,9 @@ def main() -> int:
     test_tid2013_native_executable_output_switch()
     prepare = load_module(PREPARE_PATH, "antidupl_prepare_public_benchmarks")
     analyze = load_module(ANALYZE_PATH, "antidupl_analyze_tid2013_quality")
+    analyze_sweep = load_module(ANALYZE_COPYDAYS_SWEEP_PATH, "antidupl_analyze_copydays_threshold_sweep")
+    workflow = WORKFLOW_PATH.read_text(encoding="utf-8-sig")
+    test_copydays_threshold_sweep(workflow, analyze_sweep)
     test_safe_archive_extraction(prepare)
     test_copydays_manifest(prepare)
     test_tid2013_and_spearman(prepare, analyze)
