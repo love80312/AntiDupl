@@ -70,6 +70,35 @@ def test_copydays_cpp_header_dependencies() -> None:
     print("PASS Copydays native source explicitly includes <array> for its five-algorithm table")
 
 
+def test_copydays_cpp_crlf_handling() -> None:
+    source = COPYDAYS_CPP_PATH.read_text(encoding="utf-8-sig")
+    helper = "void StripTrailingCarriageReturn(std::string& line)"
+    assert helper in source, "Copydays CSV parser must normalize CRLF line endings."
+    helper_start = source.index(helper)
+    helper_end = source.index("    }", helper_start)
+    helper_body = source[helper_start:helper_end]
+    assert "line.back() == '\\r'" in helper_body, (
+        "The CSV line-ending helper must detect a trailing carriage return."
+    )
+    assert "line.pop_back();" in helper_body, (
+        "The CSV line-ending helper must remove the trailing carriage return."
+    )
+
+    manifest_start = source.index("ReadCopydaysManifest(")
+    manifest_end = source.index("std::wstring NormalizePath", manifest_start)
+    manifest_body = source[manifest_start:manifest_end]
+    header_read = manifest_body.index("std::getline(input, line)")
+    header_trim = manifest_body.index("StripTrailingCarriageReturn(line);", header_read)
+    header_parse = manifest_body.index("ParseCsvRecord(line)", header_read)
+    assert header_read < header_trim < header_parse, (
+        "The Copydays header must be CRLF-normalized before CSV field validation."
+    )
+    assert manifest_body.count("StripTrailingCarriageReturn(line);") >= 2, (
+        "Both the CSV header and data rows must use the same line-ending normalization."
+    )
+    print("PASS Copydays native CSV parser strips CRLF from header and data rows")
+
+
 def test_safe_archive_extraction(prepare) -> None:
     with tempfile.TemporaryDirectory(prefix="antidupl-tar-safe-") as temp:
         root = Path(temp)
@@ -200,6 +229,7 @@ def test_tid2013_and_spearman(prepare, analyze) -> None:
 def main() -> int:
     test_workflow_build_lookup()
     test_copydays_cpp_header_dependencies()
+    test_copydays_cpp_crlf_handling()
     prepare = load_module(PREPARE_PATH, "antidupl_prepare_public_benchmarks")
     analyze = load_module(ANALYZE_PATH, "antidupl_analyze_tid2013_quality")
     test_safe_archive_extraction(prepare)

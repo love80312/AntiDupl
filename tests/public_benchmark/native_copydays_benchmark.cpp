@@ -99,6 +99,12 @@ namespace
         return escaped;
     }
 
+    void StripTrailingCarriageReturn(std::string& line)
+    {
+        if (!line.empty() && line.back() == '\r')
+            line.pop_back();
+    }
+
     std::vector<CopydaysImage> ReadCopydaysManifest(const std::filesystem::path& datasetRoot)
     {
         const std::filesystem::path manifestPath = datasetRoot / L"images.csv";
@@ -107,6 +113,7 @@ namespace
 
         std::string line;
         Require(static_cast<bool>(std::getline(input, line)), "Copydays images.csv is empty.");
+        StripTrailingCarriageReturn(line);
         if (line.size() >= 3u && static_cast<unsigned char>(line[0]) == 0xEFu &&
             static_cast<unsigned char>(line[1]) == 0xBBu && static_cast<unsigned char>(line[2]) == 0xBFu)
             line.erase(0, 3);
@@ -122,8 +129,7 @@ namespace
         std::map<std::string, unsigned int> referenceCount;
         while (std::getline(input, line))
         {
-            if (!line.empty() && line.back() == '\r')
-                line.pop_back();
+            StripTrailingCarriageReturn(line);
             if (line.empty())
                 continue;
             const std::vector<std::string> fields = ParseCsvRecord(line);
