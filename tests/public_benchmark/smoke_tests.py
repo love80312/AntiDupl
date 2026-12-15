@@ -13,6 +13,7 @@ from pathlib import Path
 SCRIPT_DIR = Path(__file__).resolve().parent
 PREPARE_PATH = SCRIPT_DIR / "prepare_public_benchmarks.py"
 ANALYZE_PATH = SCRIPT_DIR / "analyze_tid2013_quality.py"
+WORKFLOW_PATH = SCRIPT_DIR.parents[1] / ".github" / "workflows" / "A_PublicDatasetBenchmark.yml"
 
 
 def load_module(path: Path, module_name: str):
@@ -31,6 +32,24 @@ def write_csv(path: Path, fields: list[str], rows: list[dict[str, object]]) -> N
         writer = csv.DictWriter(stream, fieldnames=fields)
         writer.writeheader()
         writer.writerows(rows)
+
+
+def test_workflow_build_lookup() -> None:
+    workflow = WORKFLOW_PATH.read_text(encoding="utf-8-sig")
+    required = (
+        "/actions/runs?head_sha=$env:GITHUB_SHA&per_page=100",
+        '$_.path -eq ".github/workflows/A_CI.yml"',
+        '$_.head_sha -eq $env:GITHUB_SHA',
+        '$_.status -eq "completed"',
+        '$_.conclusion -eq "success"',
+        "actions: read",
+    )
+    missing = [fragment for fragment in required if fragment not in workflow]
+    assert not missing, f"Public benchmark workflow build lookup is missing required checks: {missing}"
+    assert "/actions/workflows/A_CI.yml/runs?head_sha=" not in workflow, (
+        "The previous filename-scoped workflow query must not return."
+    )
+    print("PASS exact-commit WinForms build lookup uses repository workflow runs and filters A_CI.yml")
 
 
 def test_safe_archive_extraction(prepare) -> None:
@@ -161,6 +180,7 @@ def test_tid2013_and_spearman(prepare, analyze) -> None:
 
 
 def main() -> int:
+    test_workflow_build_lookup()
     prepare = load_module(PREPARE_PATH, "antidupl_prepare_public_benchmarks")
     analyze = load_module(ANALYZE_PATH, "antidupl_analyze_tid2013_quality")
     test_safe_archive_extraction(prepare)
