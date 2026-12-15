@@ -14,6 +14,7 @@ SCRIPT_DIR = Path(__file__).resolve().parent
 PREPARE_PATH = SCRIPT_DIR / "prepare_public_benchmarks.py"
 ANALYZE_PATH = SCRIPT_DIR / "analyze_tid2013_quality.py"
 WORKFLOW_PATH = SCRIPT_DIR.parents[1] / ".github" / "workflows" / "A_PublicDatasetBenchmark.yml"
+COPYDAYS_CPP_PATH = SCRIPT_DIR / "native_copydays_benchmark.cpp"
 
 
 def load_module(path: Path, module_name: str):
@@ -56,6 +57,17 @@ def test_workflow_build_lookup() -> None:
         "The previous filename-scoped workflow query must not return."
     )
     print("PASS exact-commit WinForms build lookup waits for queued/in-progress A_CI.yml runs")
+
+
+def test_copydays_cpp_header_dependencies() -> None:
+    source = COPYDAYS_CPP_PATH.read_text(encoding="utf-8-sig")
+    assert "#include <array>" in source, (
+        "Copydays native benchmark uses std::array and must include <array> directly."
+    )
+    assert "const std::array<AlgorithmCase, 5> algorithms" in source, (
+        "The five-algorithm benchmark table was not found in the Copydays native source."
+    )
+    print("PASS Copydays native source explicitly includes <array> for its five-algorithm table")
 
 
 def test_safe_archive_extraction(prepare) -> None:
@@ -187,6 +199,7 @@ def test_tid2013_and_spearman(prepare, analyze) -> None:
 
 def main() -> int:
     test_workflow_build_lookup()
+    test_copydays_cpp_header_dependencies()
     prepare = load_module(PREPARE_PATH, "antidupl_prepare_public_benchmarks")
     analyze = load_module(ANALYZE_PATH, "antidupl_analyze_tid2013_quality")
     test_safe_archive_extraction(prepare)

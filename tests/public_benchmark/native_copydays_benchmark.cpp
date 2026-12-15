@@ -5,6 +5,7 @@
 #include "../native_transform_orientation.cpp"
 #undef wmain
 
+#include <array>
 #include <cmath>
 #include <cwctype>
 #include <iomanip>
