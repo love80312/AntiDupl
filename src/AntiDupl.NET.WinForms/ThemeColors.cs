@@ -563,7 +563,11 @@ namespace AntiDupl.NET.WinForms
             if (Themed)
             {
                 label.BorderSides = ToolStripStatusLabelBorderSides.None;
-                label.DisplayStyle = ToolStripItemDisplayStyle.None;
+                // Keep Text in the layout engine so AutoSize measures its full
+                // width. The renderer paints the text using the active theme;
+                // suppressing DisplayStyle made the custom-painted label too
+                // narrow and clipped the counters only in themed modes.
+                label.DisplayStyle = ToolStripItemDisplayStyle.Text;
                 label.Paint += new PaintEventHandler(OnPaintStatusLabel);
             }
             else
@@ -576,10 +580,11 @@ namespace AntiDupl.NET.WinForms
         static private void OnPaintStatusLabel(object sender, PaintEventArgs e)
         {
             ToolStripItem item = (ToolStripItem)sender;
-            Rectangle text = new Rectangle(2, 0, Math.Max(0, item.Width - 5), item.Height);
-            TextRenderer.DrawText(e.Graphics, item.Text, item.Font, text, Text,
-                TextFormatFlags.Left | TextFormatFlags.VerticalCenter |
-                TextFormatFlags.SingleLine | TextFormatFlags.EndEllipsis);
+            if (item.Width <= 0 || item.Height <= 6)
+                return;
+
+            // Text is rendered by ThemedToolStripRenderer.OnRenderItemText.
+            // This event now draws only the separator, avoiding duplicate text.
             using (Pen pen = new Pen(BorderColor))
                 e.Graphics.DrawLine(pen, item.Width - 1, 3, item.Width - 1, item.Height - 4);
         }

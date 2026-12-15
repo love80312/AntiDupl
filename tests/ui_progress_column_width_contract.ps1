@@ -144,3 +144,10 @@ Write-Output 'ALL PROGRESS DIALOG AND RESULT COLUMN WIDTH CONTRACTS PASSED'
 if (-not $?) {
     throw 'Path and progress layout source-contract tests failed.'
 }
+# The Native Runtime workflow already invokes transform_display_contract.ps1,
+# which calls this progress/column contract. Keep the themed status-strip
+# visibility regression in that existing CI path instead of leaving it orphaned.
+& (Join-Path $PSScriptRoot 'ui_status_strip_visibility_contract.ps1')
+if (-not $?) {
+    throw 'Status strip visibility and theme contract tests failed.'
+}
