@@ -53,40 +53,65 @@ jobs:
           "PUBLIC_BENCHMARK_REPORT_ROOT=$reportRoot" >> $env:GITHUB_ENV
           "PUBLIC_BENCHMARK_DATA_ROOT=$(Join-Path $env:RUNNER_TEMP 'PublicBenchmarkData')" >> $env:GITHUB_ENV
 
-      - name: Find the successful WinForms package for this exact commit
+      - name: Wait for the WinForms build of this exact commit
         id: build
         shell: pwsh
         env:
           GITHUB_TOKEN: ${{ github.token }}
         run: |
-          # The previous filename-scoped lookup returned no matching run for
-          # this SHA even though the repository run list contains a successful
-          # A_CI.yml build. Query repository runs by SHA, then filter by exact path.
+          # workflow_dispatch can start alongside the push-triggered A_CI.yml run.
+          # Poll the repository run list until an exact-SHA WinForms package exists.
+          $maxWaitMinutes = 45
+          $pollIntervalSeconds = 15
+          $deadline = (Get-Date).AddMinutes($maxWaitMinutes)
           $apiUrl = "https://api.github.com/repos/$env:GITHUB_REPOSITORY/actions/runs?head_sha=$env:GITHUB_SHA&per_page=100"
           $headers = @{
             Authorization = "Bearer $env:GITHUB_TOKEN"
             Accept = "application/vnd.github+json"
             "X-GitHub-Api-Version" = "2022-11-28"
           }
-          $response = Invoke-RestMethod -Method Get -Uri $apiUrl -Headers $headers
-          $buildRun = $response.workflow_runs |
-            Where-Object {
-              $_.head_sha -eq $env:GITHUB_SHA -and
-              $_.path -eq ".github/workflows/A_CI.yml" -and
-              $_.status -eq "completed" -and
-              $_.conclusion -eq "success"
-            } |
-            Sort-Object run_number -Descending |
-            Select-Object -First 1
-          if ($null -eq $buildRun) {
-            $available = @($response.workflow_runs | ForEach-Object {
-              "name=$($_.name); path=$($_.path); sha=$($_.head_sha); status=$($_.status); conclusion=$($_.conclusion)"
-            })
-            if ($available.Count -gt 0) {
-              Write-Host "Runs returned for this commit:"
-              $available | ForEach-Object { Write-Host $_ }
+          $buildRun = $null
+
+          do {
+            $response = Invoke-RestMethod -Method Get -Uri $apiUrl -Headers $headers
+            $matchingRuns = @(
+              $response.workflow_runs | Where-Object {
+                $_.head_sha -eq $env:GITHUB_SHA -and
+                $_.path -eq ".github/workflows/A_CI.yml"
+              }
+            )
+
+            $buildRun = $matchingRuns |
+              Where-Object {
+                $_.status -eq "completed" -and
+                $_.conclusion -eq "success"
+              } |
+              Sort-Object run_number -Descending |
+              Select-Object -First 1
+
+            if ($null -ne $buildRun) {
+              break
             }
-            throw "No successful A_CI.yml WinForms build exists for commit $env:GITHUB_SHA. Wait for that commit's build to succeed, then manually run this workflow again."
+
+            $activeRuns = @($matchingRuns | Where-Object { $_.status -ne "completed" })
+            if ($activeRuns.Count -gt 0 -or $matchingRuns.Count -eq 0) {
+              if ($activeRuns.Count -gt 0) {
+                $latestActive = $activeRuns | Sort-Object run_number -Descending | Select-Object -First 1
+                Write-Host "WinForms build is not finished yet: status=$($latestActive.status), run=$($latestActive.html_url)"
+              }
+              else {
+                Write-Host "No A_CI.yml run is visible for this SHA yet; waiting for the push-triggered build to appear."
+              }
+              Start-Sleep -Seconds $pollIntervalSeconds
+              continue
+            }
+
+            $latestRun = $matchingRuns | Sort-Object run_number -Descending | Select-Object -First 1
+            throw "The A_CI.yml WinForms build for commit $env:GITHUB_SHA completed without success (conclusion=$($latestRun.conclusion), run=$($latestRun.html_url))."
+          } while ((Get-Date) -lt $deadline)
+
+          if ($null -eq $buildRun) {
+            throw "Timed out after $maxWaitMinutes minutes waiting for a successful A_CI.yml WinForms build for commit $env:GITHUB_SHA. The benchmark has not downloaded datasets or measured images."
           }
 
           $version = (Get-Content -LiteralPath "src/version.txt" -Raw).Trim()
