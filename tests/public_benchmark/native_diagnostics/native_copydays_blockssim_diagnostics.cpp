@@ -303,7 +303,7 @@ namespace
         Require(info.size > 0, "Could not read image file metadata: " + fullPath.string());
         const std::size_t side = static_cast<std::size_t>(engine.Options()->advanced.reducedImageSize);
         auto image = std::make_unique<ad::TImageData>(info, side);
-        image->hGlobal = ad::LoadFileToMemory(image->path.c_str(), &image->hGlobalSize);
+        image->hGlobal = ad::LoadFileToMemory(image->path.Original().c_str(), &image->hGlobalSize);
         Require(image->hGlobal != NULL && image->hGlobalSize > 0,
             "Native file-to-memory load failed: " + fullPath.string());
 
@@ -626,9 +626,10 @@ namespace
         std::map<std::string, std::unique_ptr<ImageRecord>> images;
         for (const PairInput& pair : pairs)
         {
-            const std::array<std::pair<std::string, std::string>, 2> sides = {{{
-                { pair.imageA, pair.groupA }, { pair.imageB, pair.groupB }
-            }}};
+            const std::array<std::pair<std::string, std::string>, 2> sides = {{
+                std::make_pair(pair.imageA, pair.groupA),
+                std::make_pair(pair.imageB, pair.groupB)
+            }};
             for (const auto& side : sides)
             {
                 const std::string k = ImageKey(side.first);

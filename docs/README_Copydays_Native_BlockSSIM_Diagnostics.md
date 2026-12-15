@@ -48,3 +48,13 @@ Copydays Original + Strong 只下載／解壓縮到 GitHub-hosted runner 的 `$R
 - 輸出仍需以 36 組已知 Native 分數做校準，確認方向集合與分數一致。
 - 原始結果的方向代碼可能因配對路徑排序而呈現反向旋轉；比較校準時以八個方向中的最小分數做方向無關比較。要判讀實際旋轉方向，還需同時參考影像 A/B 順序與分數差距。
 - 不應只憑這份診斷更改正式演算法、門檻、區塊權重或方向判定。若校準不通過，先查明縮圖／方向／alpha／CRC 路徑差異。
+
+
+## 編譯修正紀錄（Fix 1）
+
+第一次 GitHub Actions 執行已在隔離 Native 診斷程式的 MSVC 編譯階段抓到兩個編譯錯誤：
+
+1. `TImageData::path` 是 `TPath`，不是 `std::basic_string`；載入檔案時應使用 `image->path.Original().c_str()`。
+2. `std::array<std::pair<...>, 2>` 的初始化大括號層級錯誤；改用兩個 `std::make_pair(...)` 明確初始化。
+
+這兩項修正只涉及測試診斷程式，不改動正式 `src/` 或 BlockSSIM 計算邏輯。修正後仍須由 Windows/MSVC Actions 完成實際建置驗證。
