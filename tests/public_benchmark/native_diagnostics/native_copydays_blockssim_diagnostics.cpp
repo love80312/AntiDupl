@@ -235,7 +235,13 @@ namespace
         std::set<std::string> pairIds;
         std::set<std::pair<std::string, std::string>> pairKeys;
         std::size_t nativeCandidateCount = 0;
+        std::size_t nativePositiveCandidateCount = 0;
+        std::size_t nativeNegativeCandidateCount = 0;
+        std::size_t originalStrongCount = 0;
         std::size_t strongStrongCount = 0;
+        std::size_t falsePositiveAtMaxF1Count = 0;
+        std::size_t positivePairCount = 0;
+        std::size_t negativePairCount = 0;
         while (std::getline(input, line))
         {
             StripCarriageReturn(line);
@@ -274,17 +280,43 @@ namespace
             const auto pairKey = keyA < keyB ? std::make_pair(keyA, keyB) : std::make_pair(keyB, keyA);
             Require(pairKeys.insert(pairKey).second, "Duplicate pair identity: " + item.imageA + ", " + item.imageB);
             if (item.nativeCandidate)
+            {
                 ++nativeCandidateCount;
+                if (item.truth == "positive")
+                    ++nativePositiveCandidateCount;
+                else
+                    ++nativeNegativeCandidateCount;
+            }
+            if (item.labels.find("OriginalStrong_ground_truth_positive") != std::string::npos)
+                ++originalStrongCount;
             if (item.labels.find("StrongStrong_ground_truth_positive") != std::string::npos)
                 ++strongStrongCount;
+            if (item.labels.find("false_positive_at_maxF1") != std::string::npos)
+                ++falsePositiveAtMaxF1Count;
+            if (item.truth == "positive")
+                ++positivePairCount;
+            else
+                ++negativePairCount;
             pairs.push_back(std::move(item));
         }
         Require(!input.bad(), "I/O error reading selected pair CSV.");
-        Require(pairs.size() == 119, "Expected exactly 119 diagnostic pairs; got " + std::to_string(pairs.size()));
-        Require(nativeCandidateCount == 36,
-            "Expected exactly 36 source Native candidates; got " + std::to_string(nativeCandidateCount));
+        Require(pairs.size() == 327, "Expected exactly 327 diagnostic pairs; got " + std::to_string(pairs.size()));
+        Require(nativeCandidateCount == 36 && nativePositiveCandidateCount == 23 &&
+            nativeNegativeCandidateCount == 13,
+            "Expected 36 source Native candidates (23 positive / 13 negative); got total=" +
+            std::to_string(nativeCandidateCount) + ", positive=" +
+            std::to_string(nativePositiveCandidateCount) + ", negative=" +
+            std::to_string(nativeNegativeCandidateCount));
+        Require(originalStrongCount == 229,
+            "Expected exactly 229 Original-Strong ground-truth pairs; got " + std::to_string(originalStrongCount));
         Require(strongStrongCount == 85,
             "Expected exactly 85 Strong-Strong ground-truth pairs; got " + std::to_string(strongStrongCount));
+        Require(positivePairCount == 314 && negativePairCount == 13,
+            "Expected 314 positive pairs and 13 Native-scan negative candidates; got positive=" +
+            std::to_string(positivePairCount) + ", negative=" + std::to_string(negativePairCount));
+        Require(falsePositiveAtMaxF1Count == 12,
+            "Expected exactly 12 negative candidates below the existing maximum-F1 threshold; got " +
+            std::to_string(falsePositiveAtMaxF1Count));
         return pairs;
     }
 
@@ -528,16 +560,60 @@ namespace
     {
         std::vector<double> deltas;
         std::size_t nativeCandidatesPassing = 0;
+        std::size_t nativePositiveCandidates = 0;
+        std::size_t nativeNegativeCandidates = 0;
+        std::size_t originalStrongPairs = 0;
+        std::size_t originalStrongPairsPassing = 0;
+        std::size_t originalStrongPairsNotPassing = 0;
         std::size_t strongStrongPairs = 0;
         std::size_t strongStrongPairsPassing = 0;
         std::size_t strongStrongPairsNotPassing = 0;
+        std::size_t positivePairs = 0;
+        std::size_t positivePairsPassing = 0;
+        std::size_t positivePairsNotPassing = 0;
+        std::size_t negativePairs = 0;
+        std::size_t negativePairsPassing = 0;
+        std::size_t negativePairsNotPassing = 0;
+        std::size_t falsePositiveAtMaxF1Pairs = 0;
+        std::size_t falsePositiveAtMaxF1PairsPassing = 0;
         for (const PairInput& pair : pairs)
         {
             const auto& metrics = metricsByPair.at(pair.pairId);
             const bool anyPass = std::any_of(metrics.begin(), metrics.end(),
                 [](const OrientationMetric& metric) { return metric.passesNativeThreshold50; });
-            if (pair.nativeCandidate && anyPass)
-                ++nativeCandidatesPassing;
+            if (pair.nativeCandidate)
+            {
+                if (anyPass)
+                    ++nativeCandidatesPassing;
+                if (pair.truth == "positive")
+                    ++nativePositiveCandidates;
+                else
+                    ++nativeNegativeCandidates;
+            }
+            if (pair.truth == "positive")
+            {
+                ++positivePairs;
+                if (anyPass)
+                    ++positivePairsPassing;
+                else
+                    ++positivePairsNotPassing;
+            }
+            else
+            {
+                ++negativePairs;
+                if (anyPass)
+                    ++negativePairsPassing;
+                else
+                    ++negativePairsNotPassing;
+            }
+            if (pair.labels.find("OriginalStrong_ground_truth_positive") != std::string::npos)
+            {
+                ++originalStrongPairs;
+                if (anyPass)
+                    ++originalStrongPairsPassing;
+                else
+                    ++originalStrongPairsNotPassing;
+            }
             if (pair.labels.find("StrongStrong_ground_truth_positive") != std::string::npos)
             {
                 ++strongStrongPairs;
@@ -545,6 +621,12 @@ namespace
                     ++strongStrongPairsPassing;
                 else
                     ++strongStrongPairsNotPassing;
+            }
+            if (pair.labels.find("false_positive_at_maxF1") != std::string::npos)
+            {
+                ++falsePositiveAtMaxF1Pairs;
+                if (anyPass)
+                    ++falsePositiveAtMaxF1PairsPassing;
             }
             if (!pair.nativeCandidate || pair.nativeReportedDifference.empty())
                 continue;
@@ -569,14 +651,27 @@ namespace
         Require(out.is_open(), "Could not create native validation CSV: " + path.string());
         out << "metric,value,interpretation\n";
         out << "manifest_selected_image_count," << imageCount << ",Unique images actually decoded by native TDataCollector.\n";
-        out << "diagnostic_pair_count," << pairs.size() << ",Union of native BlockSSIM candidates and all Strong-Strong positive pairs.\n";
+        out << "diagnostic_pair_count," << pairs.size() << ",Union of all 314 same-source positive pairs and all 13 negative Native scan candidates.\n";
         out << "native_orientation_rows," << rowCount << ",Eight sequential native transform orientations for each pair.\n";
         out << "thumbnail_side," << reducedSide << ",Read directly from TPixelData::main after production collection.\n";
         out << "native_calibration_pair_count," << deltas.size() << ",Pairs returned by the original Native BlockSSIM broad scan.\n";
         out << "native_candidates_with_any_threshold50_pass," << nativeCandidatesPassing << ",All source candidates should pass at least one of the eight IsDuplPair directions.\n";
+        out << "native_positive_candidate_count," << nativePositiveCandidates << ",Positive pairs present in the original Native broad-scan result.\n";
+        out << "native_negative_candidate_count," << nativeNegativeCandidates << ",Negative pairs present in the original Native broad-scan result.\n";
+        out << "positive_pair_count," << positivePairs << ",All same-source Original-Strong and Strong-Strong ground-truth positive pairs.\n";
+        out << "positive_pairs_with_any_threshold50_pass," << positivePairsPassing << ",At least one of eight orientations passes the complete Native IsDuplPair threshold gate.\n";
+        out << "positive_pairs_without_threshold50_pass," << positivePairsNotPassing << ",No orientation passes the complete Native IsDuplPair threshold gate.\n";
+        out << "originalstrong_positive_pair_count," << originalStrongPairs << ",All same-source Original reference versus Strong pairs, including those absent from the broad Native scan.\n";
+        out << "originalstrong_pairs_with_any_threshold50_pass," << originalStrongPairsPassing << ",At least one orientation passes the complete Native IsDuplPair threshold gate.\n";
+        out << "originalstrong_pairs_without_threshold50_pass," << originalStrongPairsNotPassing << ",No orientation passes the complete Native IsDuplPair threshold gate.\n";
         out << "strongstrong_positive_pair_count," << strongStrongPairs << ",Same-source Strong versus Strong ground-truth pairs.\n";
         out << "strongstrong_pairs_with_any_threshold50_pass," << strongStrongPairsPassing << ",At least one orientation passes the complete Native IsDuplPair threshold gate.\n";
         out << "strongstrong_pairs_without_threshold50_pass," << strongStrongPairsNotPassing << ",No orientation passes the complete Native IsDuplPair threshold gate.\n";
+        out << "negative_native_candidate_pair_count," << negativePairs << ",Only negative pairs returned by the existing threshold-50 Native scan are included; this is not a full negative population.\n";
+        out << "negative_native_candidates_with_any_threshold50_pass," << negativePairsPassing << ",Expected to match the negative Native candidate count because these were returned by the source scan.\n";
+        out << "negative_native_candidates_without_threshold50_pass," << negativePairsNotPassing << ",A nonzero value indicates a source/native diagnostic mismatch.\n";
+        out << "false_positive_at_maxF1_pair_count," << falsePositiveAtMaxF1Pairs << ",Negative Native candidates below the existing maximum-F1 operating-point threshold.\n";
+        out << "false_positive_at_maxF1_with_any_threshold50_pass," << falsePositiveAtMaxF1PairsPassing << ",Native threshold-50 pass count among maximum-F1 false positives.\n";
         out << "native_calibration_delta_within_1e-8," << exact << ",Count whose minimum native final score matches reported_difference within 1e-8.\n";
         out << "native_calibration_mean_abs_delta," << Number(mean) << ",Minimum absolute difference across eight directions versus original Native reported_difference.\n";
         out << "native_calibration_p95_abs_delta," << Number(p95) << ",95th percentile of the direction-invariant Native score delta.\n";
@@ -706,8 +801,14 @@ namespace
             << "Pairs: " << pairs.size() << "\n"
             << "Unique images decoded by production TDataCollector: " << images.size() << "\n"
             << "Orientation rows: " << rowCount << "\n"
-            << "Source Native candidate pairs: 36\n"
+            << "Source Native candidate pairs: 36 (23 positive, 13 negative)\n"
+            << "Original-Strong positive pairs: 229\n"
             << "Strong-Strong positive pairs: 85\n"
+            << "Total positive pairs: 314\n"
+            << "Negative pairs included: 13 (all returned by the existing Native scan; not a full negative population)\n"
+            << "Unique diagnostic pairs: 327\n"
+            << "Expected orientation rows: 2616\n"
+            << "Expected block scores: 41856\n"
             << "Native broad-scan threshold: 50\n"
             << "Native reduced thumbnail: 32x32 grayscale (TPixelData::main)\n"
             << "Each region score calls CalculateSsimRegionDifference from the production adImageComparer.cpp.\n"
@@ -723,6 +824,7 @@ namespace
             << "diagnostic_pairs=" << pairs.size() << '\n'
             << "unique_images=" << images.size() << '\n'
             << "orientation_rows=" << rowCount << '\n'
+            << "block_scores=" << rowCount * 16u << '\n'
             << "native_thumbnail_side=" << options->advanced.reducedImageSize << '\n'
             << "output_root=" << outputRoot.string() << '\n';
         return 0;

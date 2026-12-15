@@ -94,6 +94,8 @@ def main() -> int:
             item["native"] = native
 
     candidate_count = 0
+    native_positive_candidate_count = 0
+    native_negative_candidate_count = 0
     false_positive_count = 0
     seen_native_pairs: set[tuple[str, str]] = set()
     for row in score_rows:
@@ -113,17 +115,36 @@ def main() -> int:
             raise RuntimeError(f"Duplicate Native BlockSSIM pair in source report: {a}, {b}")
         seen_native_pairs.add(ident)
         candidate_count += 1
+        if row.get("truth") == "positive":
+            native_positive_candidate_count += 1
+        else:
+            native_negative_candidate_count += 1
         add(a, b, "BlockSSIM_returned_at_scan50", row)
         score = float(row["threshold_score_estimate"])
         if row.get("truth") == "negative" and score <= max_f1_threshold + 1e-12:
             false_positive_count += 1
             add(a, b, "false_positive_at_maxF1", row)
 
-    strong_pairs = 0
+    # Include every reference-to-Strong positive pair, not only the pairs
+    # returned by the broad Native scan. This is the missing Original-Strong
+    # population identified by the first 119-pair audit.
+    original_strong_pairs = 0
+    strong_strong_pairs = 0
     for group, paths in sorted(strong.items()):
+        reference = refs[group]
+        for strong_path in sorted(paths):
+            original_strong_pairs += 1
+            add(reference, strong_path, "OriginalStrong_ground_truth_positive")
         for a, b in itertools.combinations(sorted(paths), 2):
-            strong_pairs += 1
+            strong_strong_pairs += 1
             add(a, b, "StrongStrong_ground_truth_positive")
+
+    positive_pair_count = original_strong_pairs + strong_strong_pairs
+    negative_pair_count = sum(
+        1 for item in pairs.values()
+        if images[key(str(item["image_a"]))]["group_id"] !=
+           images[key(str(item["image_b"]))]["group_id"]
+    )
 
     fields = [
         "pair_id", "image_a", "image_b", "group_a", "group_b", "split_a", "split_b",
@@ -162,13 +183,29 @@ def main() -> int:
 
     print(f"manifest_images={len(manifest)}")
     print(f"native_blockssim_candidates={candidate_count}")
+    print(f"native_blockssim_positive_candidates={native_positive_candidate_count}")
+    print(f"native_blockssim_negative_candidates={native_negative_candidate_count}")
     print(f"false_positives_at_maxF1={false_positive_count}")
-    print(f"strongstrong_positive_pairs={strong_pairs}")
+    print(f"originalstrong_positive_pairs={original_strong_pairs}")
+    print(f"strongstrong_positive_pairs={strong_strong_pairs}")
+    print(f"positive_pairs={positive_pair_count}")
+    print(f"negative_pairs_from_native_scan={negative_pair_count}")
+    print(f"false_positives_at_maxF1={false_positive_count}")
     print(f"diagnostic_pairs={len(pairs)}")
+    print(f"expected_orientation_rows={len(pairs) * 8}")
+    print(f"expected_region_scores={len(pairs) * 8 * 16}")
     print(f"max_f1_threshold={max_f1_threshold:.12f}")
     print(f"output={args.output}")
-    if len(pairs) != 119 or candidate_count != 36 or strong_pairs != 85:
-        raise RuntimeError("Selected pair set differs from the previously audited 119/36/85 baseline")
+    if (len(manifest) != 386 or candidate_count != 36 or
+            native_positive_candidate_count != 23 or native_negative_candidate_count != 13 or
+            original_strong_pairs != 229 or strong_strong_pairs != 85 or
+            positive_pair_count != 314 or negative_pair_count != 13 or
+            false_positive_count != 12 or len(pairs) != 327):
+        raise RuntimeError(
+            "Selected pair set differs from the verified Copydays Original+Strong "
+            "baseline (386 images / 229 Original-Strong / 85 Strong-Strong / "
+            "36 Native candidates / 327 unique pairs)."
+        )
     return 0
 
 if __name__ == "__main__":
