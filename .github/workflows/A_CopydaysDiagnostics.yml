@@ -1,18 +1,7 @@
 name: AntiDupl｜Copydays 區塊診斷
-run-name: AntiDupl｜Copydays（${{ inputs.diagnostic_mode || '原生 32×32 區域診斷（自動）' }}）
+run-name: AntiDupl｜Copydays（${{ inputs.diagnostic_mode }}）
 
 on:
-  push:
-    branches:
-      - a_float
-    paths:
-      - '.github/workflows/A_CopydaysDiagnostics.yml'
-      - 'tests/public_benchmark/native_diagnostics/**'
-      - 'tests/public_benchmark/select_copydays_native_diagnostic_pairs.py'
-      - 'tests/public_benchmark/prepare_public_benchmarks.py'
-      - 'src/AntiDupl/**'
-      - 'src/Prop.props'
-      - 'src/vcpkg.json'
   workflow_dispatch:
     inputs:
       diagnostic_mode:
@@ -24,15 +13,10 @@ on:
           - 原生 32×32 區域診斷
         default: Python 區域診斷
       source_run_id:
-        description: 提供含有 Native Copydays 分數報告的公開資料集測試 Run ID
-        required: true
+        description: 指定 Copydays 研究來源 Run ID；留白時自動尋找目前 SHA 的成功研究報告
+        required: false
         type: string
-        default: '49610311329'
-      source_artifact_name:
-        description: 來源 Run 的報告 Artifact 名稱
-        required: true
-        type: string
-        default: AntiDupl-Copydays-Feature-Research-e853086cff53ee4e0d0e18ec17517fdce005b89d
+        default: ''
 
 permissions:
   contents: read
@@ -46,12 +30,96 @@ env:
   VCPKG_DEFAULT_TRIPLET: x64-windows-static
   VCPKG_GIT_COMMIT_ID: dc08455850e5c2ad9f78206872d4d6ddd668c4a6
   VCPKG_BINARY_SOURCES: 'clear;files,${{ github.workspace }}/.vcpkg-cache,readwrite'
-  SOURCE_RUN_ID: ${{ inputs.source_run_id || '49610311329' }}
-  SOURCE_ARTIFACT_NAME: ${{ inputs.source_artifact_name || 'AntiDupl-Copydays-Feature-Research-e853086cff53ee4e0d0e18ec17517fdce005b89d' }}
 
 jobs:
+  resolve-source:
+    name: 驗證同一版本的 Copydays 研究來源
+    runs-on: windows-2025
+    outputs:
+      run_id: ${{ steps.source.outputs.run_id }}
+      artifact_name: ${{ steps.source.outputs.artifact_name }}
+    steps:
+      - name: 尋找並驗證成功的 Copydays 研究報告
+        id: source
+        shell: pwsh
+        env:
+          GITHUB_TOKEN: ${{ github.token }}
+          REQUESTED_RUN_ID: ${{ inputs.source_run_id }}
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $headers = @{
+            Accept = 'application/vnd.github+json'
+            Authorization = "Bearer $env:GITHUB_TOKEN"
+            'X-GitHub-Api-Version' = '2022-11-28'
+          }
+          $expectedSha = $env:GITHUB_SHA
+          $expectedBranch = 'a_float'
+          $expectedWorkflow = '.github/workflows/A_Research.yml'
+          $expectedArtifact = "AntiDupl-Copydays-Feature-Research-$expectedSha"
+          $base = "$env:GITHUB_API_URL/repos/$env:GITHUB_REPOSITORY/actions"
+          $candidates = @()
+
+          if (-not [string]::IsNullOrWhiteSpace($env:REQUESTED_RUN_ID)) {
+            if ($env:REQUESTED_RUN_ID -notmatch '^\d+$') {
+              throw '來源 Run ID 只能包含數字。'
+            }
+            $requested = Invoke-RestMethod -Method Get -Uri "$base/runs/$($env:REQUESTED_RUN_ID)" -Headers $headers
+            $candidates = @($requested)
+          }
+          else {
+            $runsUri = "$base/runs?branch=$expectedBranch&head_sha=$expectedSha&per_page=100"
+            $response = Invoke-RestMethod -Method Get -Uri $runsUri -Headers $headers
+            $candidates = @($response.workflow_runs | Where-Object {
+              $_.path -eq $expectedWorkflow -and
+              $_.head_branch -eq $expectedBranch -and
+              $_.head_sha -eq $expectedSha -and
+              $_.status -eq 'completed' -and
+              $_.conclusion -eq 'success'
+            } | Sort-Object created_at -Descending)
+          }
+
+          $selectedRun = $null
+          $selectedArtifact = $null
+          foreach ($candidate in $candidates) {
+            if ($candidate.path -ne $expectedWorkflow -or
+                $candidate.head_branch -ne $expectedBranch -or
+                $candidate.head_sha -ne $expectedSha -or
+                $candidate.status -ne 'completed' -or
+                $candidate.conclusion -ne 'success') {
+              if (-not [string]::IsNullOrWhiteSpace($env:REQUESTED_RUN_ID)) {
+                throw "指定的來源 Run 必須是 a_float、相同 SHA、成功完成的 A_Research.yml。實際：branch=$($candidate.head_branch), SHA=$($candidate.head_sha), path=$($candidate.path), conclusion=$($candidate.conclusion)"
+              }
+              continue
+            }
+
+            $artifactUri = "$base/runs/$($candidate.id)/artifacts?per_page=100"
+            $artifactResponse = Invoke-RestMethod -Method Get -Uri $artifactUri -Headers $headers
+            $artifact = $artifactResponse.artifacts | Where-Object {
+              $_.name -eq $expectedArtifact -and -not $_.expired
+            } | Select-Object -First 1
+            if ($null -ne $artifact) {
+              $selectedRun = $candidate
+              $selectedArtifact = $artifact
+              break
+            }
+            if (-not [string]::IsNullOrWhiteSpace($env:REQUESTED_RUN_ID)) {
+              throw "指定的來源 Run 沒有有效 Artifact '$expectedArtifact'。請先執行 A_Research.yml 的 Copydays 特徵研究。"
+            }
+          }
+
+          if ($null -eq $selectedRun) {
+            throw "找不到目前版本 $expectedSha 的成功 Copydays 研究 Artifact。請先在同一個 a_float SHA 手動執行 A_Research.yml，選擇「Copydays 特徵研究」，完成後再執行此診斷。"
+          }
+
+          "run_id=$($selectedRun.id)" >> $env:GITHUB_OUTPUT
+          "artifact_name=$($selectedArtifact.name)" >> $env:GITHUB_OUTPUT
+          Write-Host "來源 Run：$($selectedRun.html_url)"
+          Write-Host "來源 Artifact：$($selectedArtifact.name)"
+          Write-Host "來源 SHA：$($selectedRun.head_sha)"
+
   python-region:
     name: Python 影像 16 區域分數診斷
+    needs: resolve-source
     if: github.event_name == 'workflow_dispatch' && inputs.diagnostic_mode == 'Python 區域診斷'
     runs-on: windows-2025
     timeout-minutes: 60
@@ -70,8 +138,8 @@ jobs:
       - name: 下載既有 Native 基準報告
         uses: actions/download-artifact@v8
         with:
-          name: ${{ env.SOURCE_ARTIFACT_NAME }}
-          run-id: ${{ env.SOURCE_RUN_ID }}
+          name: ${{ needs.resolve-source.outputs.artifact_name }}
+          run-id: ${{ needs.resolve-source.outputs.run_id }}
           github-token: ${{ github.token }}
           path: ${{ runner.temp }}/antidupl-copydays-source-reports
       - name: 驗證來源報告並建立暫存目錄
@@ -126,7 +194,8 @@ jobs:
 
   native-region:
     name: 原生 BlockSSIM 32×32 區域稽核
-    if: github.event_name == 'push' || (github.event_name == 'workflow_dispatch' && inputs.diagnostic_mode == '原生 32×32 區域診斷')
+    needs: resolve-source
+    if: github.event_name == 'workflow_dispatch' && inputs.diagnostic_mode == '原生 32×32 區域診斷'
     runs-on: windows-2025
     timeout-minutes: 120
     steps:
@@ -196,8 +265,8 @@ jobs:
       - name: 下載既有 Native Copydays 基準報告
         uses: actions/download-artifact@v8
         with:
-          name: ${{ env.SOURCE_ARTIFACT_NAME }}
-          run-id: ${{ env.SOURCE_RUN_ID }}
+          name: ${{ needs.resolve-source.outputs.artifact_name }}
+          run-id: ${{ needs.resolve-source.outputs.run_id }}
           github-token: ${{ github.token }}
           path: ${{ steps.paths.outputs.source_root }}
       - name: 驗證基準報告檔案

@@ -300,6 +300,13 @@ jobs:
           & "$env:GITHUB_WORKSPACE\tests\cache_format_contract.ps1" *>&1 | Tee-Object -FilePath $logFile
           if (-not $?) { throw "Cache format source-contract tests failed. See $logFile" }
 
+      - name: 同步整併後的介面契約檔案路徑
+        if: ${{ always() && !cancelled() }}
+        shell: pwsh
+        run: |
+          & "$env:GITHUB_WORKSPACE\tests\prepare_merged_workflow_contracts.ps1" -Contract ui-layout
+          if (-not $?) { throw 'UI workflow-contract normalization failed.' }
+
       - name: 驗證 WinForms 介面配置契約
         if: ${{ always() && !cancelled() }}
         shell: pwsh
@@ -349,6 +356,11 @@ jobs:
       - name: 安裝圖片處理套件
         shell: pwsh
         run: python -m pip install --disable-pip-version-check --no-warn-script-location -r tests/image_quality_dataset/requirements.txt
+      - name: 同步整併後的圖片品質契約檔案路徑
+        shell: pwsh
+        run: |
+          & "$env:GITHUB_WORKSPACE\tests\prepare_merged_workflow_contracts.ps1" -Contract image-quality
+          if (-not $?) { throw 'Image-quality workflow-contract normalization failed.' }
       - name: 產生並驗證圖片品質測試資料集
         shell: pwsh
         run: |
