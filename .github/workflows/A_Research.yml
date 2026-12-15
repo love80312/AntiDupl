@@ -1,0 +1,591 @@
+name: AntiDupl｜公開資料集與特徵研究
+run-name: AntiDupl｜公開資料集研究（${{ inputs.research_task || '依變更項目自動執行' }}）
+
+on:
+  push:
+    branches:
+      - a_float
+    paths:
+      - '.github/workflows/A_Research.yml'
+      - 'tests/public_benchmark/feature_research/**'
+      - 'tests/public_benchmark/ukbench_research/**'
+      - 'tests/public_benchmark/prepare_public_benchmarks.py'
+      - 'tests/public_benchmark/native_copydays_benchmark.cpp'
+      - 'tests/public_benchmark/analyze_copydays_threshold_sweep.py'
+  workflow_dispatch:
+    inputs:
+      research_task:
+        description: 選擇研究項目
+        required: true
+        type: choice
+        options:
+          - 全部研究
+          - Copydays 特徵研究
+          - UKBench 特徵研究
+          - 公開資料集測試
+        default: Copydays 特徵研究
+      benchmark_set:
+        description: 公開資料集測試範圍（只在選擇公開資料集測試時使用）
+        required: true
+        type: choice
+        options:
+          - all
+          - copydays
+          - tid2013
+        default: all
+      include_copydays_jpeg:
+        description: 額外嘗試官方 Copydays Scale+JPEG 資料集
+        required: true
+        type: boolean
+        default: false
+
+permissions:
+  contents: read
+  actions: read
+
+concurrency:
+  group: antidupl-research-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  select-tasks:
+    name: 判斷本次要執行的研究項目
+    runs-on: windows-2025
+    outputs:
+      copydays: ${{ steps.select.outputs.copydays }}
+      ukbench: ${{ steps.select.outputs.ukbench }}
+      public: ${{ steps.select.outputs.public }}
+      benchmark_set: ${{ steps.select.outputs.benchmark_set }}
+      include_jpeg: ${{ steps.select.outputs.include_jpeg }}
+    steps:
+      - name: 取得本次版本與變更檔案
+        uses: actions/checkout@v7
+        with:
+          ref: ${{ github.sha }}
+          fetch-depth: 0
+      - name: 依觸發來源選擇研究項目
+        id: select
+        shell: pwsh
+        env:
+          EVENT_NAME: ${{ github.event_name }}
+          RESEARCH_TASK: ${{ inputs.research_task }}
+          BENCHMARK_SET: ${{ inputs.benchmark_set }}
+          INCLUDE_JPEG: ${{ inputs.include_copydays_jpeg }}
+          BEFORE_SHA: ${{ github.event.before }}
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $copydays = $false
+          $ukbench = $false
+          $public = $false
+          if ($env:EVENT_NAME -eq 'workflow_dispatch') {
+            switch ($env:RESEARCH_TASK) {
+              '全部研究' { $copydays = $true; $ukbench = $true; $public = $true }
+              'Copydays 特徵研究' { $copydays = $true }
+              'UKBench 特徵研究' { $ukbench = $true }
+              '公開資料集測試' { $public = $true }
+              default { throw "未知的研究項目：$env:RESEARCH_TASK" }
+            }
+          }
+          else {
+            $before = $env:BEFORE_SHA
+            if ([string]::IsNullOrWhiteSpace($before) -or $before -match '^0+$') {
+              $changed = @(git show --pretty= --name-only $env:GITHUB_SHA)
+            }
+            else {
+              $changed = @(git diff --name-only $before $env:GITHUB_SHA)
+            }
+            if ($LASTEXITCODE -ne 0) { throw '無法取得本次提交的變更檔案清單。' }
+            $copydaysPaths = @(
+              '.github/workflows/A_Research.yml',
+              'tests/public_benchmark/feature_research/',
+              'tests/public_benchmark/prepare_public_benchmarks.py',
+              'tests/public_benchmark/native_copydays_benchmark.cpp',
+              'tests/public_benchmark/analyze_copydays_threshold_sweep.py'
+            )
+            $ukbenchPaths = @(
+              '.github/workflows/A_Research.yml',
+              'tests/public_benchmark/ukbench_research/'
+            )
+            foreach ($file in $changed) {
+              foreach ($prefix in $copydaysPaths) { if ($file -eq $prefix -or $file.StartsWith($prefix, [StringComparison]::OrdinalIgnoreCase)) { $copydays = $true } }
+              foreach ($prefix in $ukbenchPaths) { if ($file -eq $prefix -or $file.StartsWith($prefix, [StringComparison]::OrdinalIgnoreCase)) { $ukbench = $true } }
+            }
+          }
+          $benchmarkSet = if ([string]::IsNullOrWhiteSpace($env:BENCHMARK_SET)) { 'all' } else { $env:BENCHMARK_SET }
+          $includeJpeg = if ($env:INCLUDE_JPEG -eq 'true') { 'true' } else { 'false' }
+          "copydays=$($copydays.ToString().ToLowerInvariant())" >> $env:GITHUB_OUTPUT
+          "ukbench=$($ukbench.ToString().ToLowerInvariant())" >> $env:GITHUB_OUTPUT
+          "public=$($public.ToString().ToLowerInvariant())" >> $env:GITHUB_OUTPUT
+          "benchmark_set=$benchmarkSet" >> $env:GITHUB_OUTPUT
+          "include_jpeg=$includeJpeg" >> $env:GITHUB_OUTPUT
+          Write-Host "Copydays feature research: $copydays"
+          Write-Host "UKBench feature research: $ukbench"
+          Write-Host "Public dataset benchmark: $public ($benchmarkSet; JPEG=$includeJpeg)"
+
+  matching-build:
+    name: 確認相同 SHA 的 WinForms 封裝
+    needs: select-tasks
+    if: needs.select-tasks.outputs.copydays == 'true' || needs.select-tasks.outputs.ukbench == 'true' || needs.select-tasks.outputs.public == 'true'
+    runs-on: windows-2025
+    outputs:
+      run_id: ${{ steps.build.outputs.run_id }}
+      artifact_name: ${{ steps.build.outputs.artifact_name }}
+    steps:
+      - name: 取得本次版本
+        uses: actions/checkout@v7
+        with:
+          ref: ${{ github.sha }}
+      - name: 等待相同 SHA 的 WinForms 建置成功
+        id: build
+        shell: pwsh
+        env:
+          GITHUB_TOKEN: ${{ github.token }}
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $maxWaitMinutes = 45
+          $deadline = (Get-Date).AddMinutes($maxWaitMinutes)
+          $apiUrl = "$env:GITHUB_API_URL/repos/$env:GITHUB_REPOSITORY/actions/runs?head_sha=$env:GITHUB_SHA&per_page=100"
+          $headers = @{ Authorization = "Bearer $env:GITHUB_TOKEN"; Accept = 'application/vnd.github+json'; 'X-GitHub-Api-Version' = '2022-11-28' }
+          $buildRun = $null
+          do {
+            $response = Invoke-RestMethod -Method Get -Uri $apiUrl -Headers $headers
+            $matching = @($response.workflow_runs | Where-Object { $_.head_sha -eq $env:GITHUB_SHA -and $_.path -eq '.github/workflows/A_CI.yml' })
+            $buildRun = $matching | Where-Object { $_.status -eq 'completed' -and $_.conclusion -eq 'success' } | Sort-Object run_number -Descending | Select-Object -First 1
+            if ($null -ne $buildRun) { break }
+            $active = @($matching | Where-Object { $_.status -ne 'completed' })
+            if ($active.Count -eq 0 -and $matching.Count -gt 0) {
+              $latest = $matching | Sort-Object run_number -Descending | Select-Object -First 1
+              throw "相同 SHA 的 WinForms 建置失敗：$($latest.html_url)（$($latest.conclusion)）。"
+            }
+            if ($active.Count -gt 0) { Write-Host "等待 WinForms 建置：$(($active | Select-Object -First 1).html_url)" }
+            else { Write-Host '尚未找到相同 SHA 的 A_CI.yml 執行紀錄，繼續等待。' }
+            Start-Sleep -Seconds 15
+          } while ((Get-Date) -lt $deadline)
+          if ($null -eq $buildRun) { throw "等待 $maxWaitMinutes 分鐘後仍未取得相同 SHA 的成功 WinForms 建置。" }
+          $version = (Get-Content -LiteralPath 'src/version.txt' -Raw).Trim()
+          if ([string]::IsNullOrWhiteSpace($version)) { throw 'src/version.txt 是空的。' }
+          $artifactName = "AntiDupl.NET-$version-WinForms-Portable"
+          "run_id=$($buildRun.id)" >> $env:GITHUB_OUTPUT
+          "artifact_name=$artifactName" >> $env:GITHUB_OUTPUT
+          Write-Host "建置記錄：$($buildRun.html_url)"
+          Write-Host "封裝名稱：$artifactName"
+
+  copydays-feature:
+    name: Copydays 特徵與原生基準研究
+    needs: [select-tasks, matching-build]
+    if: needs.select-tasks.outputs.copydays == 'true'
+    runs-on: windows-2022
+    timeout-minutes: 240
+    steps:
+      - name: 取得本次確切版本
+        uses: actions/checkout@v6
+        with:
+          ref: ${{ github.sha }}
+      - name: 設定 Python 3.12
+        uses: actions/setup-python@v6
+        with:
+          python-version: '3.12'
+      - name: 設定 Python 3.12 並驗證研究工具
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Stop'
+          python -m pip install --disable-pip-version-check -r 'tests/public_benchmark/feature_research/requirements.txt'
+          if ($LASTEXITCODE -ne 0) { throw '安裝研究用依賴失敗。' }
+          python 'tests/public_benchmark/feature_research/copydays_feature_research.py' --self-test
+          if ($LASTEXITCODE -ne 0) { throw '特徵數學自我測試失敗。' }
+          python 'tests/public_benchmark/feature_research/smoke_test.py'
+          if ($LASTEXITCODE -ne 0) { throw 'PDQ API／描述子冒煙測試失敗。' }
+      - name: 下載同一 SHA 的 Portable 封裝
+        uses: actions/download-artifact@v8
+        with:
+          name: ${{ needs.matching-build.outputs.artifact_name }}
+          run-id: ${{ needs.matching-build.outputs.run_id }}
+          github-token: ${{ github.token }}
+          path: ${{ runner.temp }}/antidupl-copydays-package
+      - name: 定位原生 DLL 與 MSVC 編譯環境
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $dll = Get-ChildItem -LiteralPath (Join-Path $env:RUNNER_TEMP 'antidupl-copydays-package') -Filter 'AntiDupl.dll' -File -Recurse |
+            Where-Object { Test-Path -LiteralPath (Join-Path $_.DirectoryName 'AntiDupl.NET.WinForms.exe') -PathType Leaf } | Select-Object -First 1
+          if ($null -eq $dll) { throw 'Portable 封裝缺少與 WinForms EXE 同目錄的 AntiDupl.dll。' }
+          $pf = [Environment]::GetEnvironmentVariable('ProgramFiles(x86)')
+          $vswhere = Join-Path $pf 'Microsoft Visual Studio\Installer\vswhere.exe'
+          if (-not (Test-Path -LiteralPath $vswhere -PathType Leaf)) { throw "找不到 vswhere.exe：$vswhere" }
+          $vs = & $vswhere -latest -products '*' -requires Microsoft.VisualStudio.Component.VC.Tools.x86.x64 -property installationPath
+          if ($LASTEXITCODE -ne 0 -or [string]::IsNullOrWhiteSpace(($vs | Select-Object -First 1))) { throw '找不到 Visual Studio x64 C++ 編譯工具。' }
+          $vcvars = Join-Path ($vs | Select-Object -First 1) 'VC\Auxiliary\Build\vcvars64.bat'
+          if (-not (Test-Path -LiteralPath $vcvars -PathType Leaf)) { throw "找不到 vcvars64.bat：$vcvars" }
+          "ANTIDUPL_DLL_DIR=$($dll.DirectoryName)" >> $env:GITHUB_ENV
+          "ANTIDUPL_VCVARS=$vcvars" >> $env:GITHUB_ENV
+          Write-Host "已確認 DLL：$($dll.FullName)"
+      - name: 建立隔離資料與報告目錄
+        shell: pwsh
+        run: |
+          foreach ($name in @('antidupl-copydays-data','antidupl-copydays-reports','antidupl-copydays-user')) {
+            New-Item -ItemType Directory -Path (Join-Path $env:RUNNER_TEMP $name) -Force | Out-Null
+          }
+          "PUBLIC_BENCHMARK_DATA_ROOT=$(Join-Path $env:RUNNER_TEMP 'antidupl-copydays-data')" >> $env:GITHUB_ENV
+          "PUBLIC_BENCHMARK_REPORT_ROOT=$(Join-Path $env:RUNNER_TEMP 'antidupl-copydays-reports')" >> $env:GITHUB_ENV
+          "ANTIDUPL_USER_ROOT=$(Join-Path $env:RUNNER_TEMP 'antidupl-copydays-user')" >> $env:GITHUB_ENV
+      - name: 下載官方 Copydays Original 與 Strong 資料集
+        shell: pwsh
+        run: |
+          python 'tests/public_benchmark/prepare_public_benchmarks.py' --output-root $env:PUBLIC_BENCHMARK_DATA_ROOT --download-copydays --copydays-only
+          if ($LASTEXITCODE -ne 0) { throw 'Copydays Original + Strong 資料集準備失敗。' }
+      - name: 編譯並執行原生 BlockSSIM 基準
+        shell: pwsh
+        run: |
+          $exe = Join-Path $env:RUNNER_TEMP 'AntiDuplCopydaysBenchmark.exe'
+          $cmdFile = Join-Path $env:RUNNER_TEMP 'build-copydays-native.cmd'
+          $dataset = Join-Path $env:PUBLIC_BENCHMARK_DATA_ROOT 'Copydays'
+          $summary = Join-Path $env:PUBLIC_BENCHMARK_REPORT_ROOT 'copydays_summary.csv'
+          $details = Join-Path $env:PUBLIC_BENCHMARK_REPORT_ROOT 'copydays_predicted_pairs.csv'
+          $candidates = Join-Path $env:PUBLIC_BENCHMARK_REPORT_ROOT 'copydays_threshold_candidate_pairs.csv'
+          $src = Join-Path $env:GITHUB_WORKSPACE 'tests\public_benchmark\native_copydays_benchmark.cpp'
+          $inc = Join-Path $env:GITHUB_WORKSPACE 'src\AntiDupl'
+          @('@echo off','call "%ANTIDUPL_VCVARS%" >nul','if errorlevel 1 exit /b 1',('cl.exe /nologo /std:c++17 /EHsc /O2 /W4 /WX /DUNICODE /D_UNICODE /I "'+$inc+'" "'+$src+'" /link gdiplus.lib /OUT:"'+$exe+'"'),'if errorlevel 1 exit /b %errorlevel%',('"'+$exe+'" "%ANTIDUPL_DLL_DIR%" "'+$dataset+'" "%ANTIDUPL_USER_ROOT%" "'+$summary+'" "'+$details+'" "'+$candidates+'"'),'exit /b %errorlevel%') | Set-Content -LiteralPath $cmdFile -Encoding ascii
+          cmd.exe /d /c $cmdFile 2>&1 | Tee-Object -FilePath (Join-Path $env:PUBLIC_BENCHMARK_REPORT_ROOT 'native-blockssim-build-and-run.log')
+          if ($LASTEXITCODE -ne 0) { throw 'Copydays 原生 BlockSSIM 基準失敗。' }
+          foreach ($file in @('images.csv','SHA256SUMS.txt','DATASET_INFO.txt')) { Copy-Item (Join-Path $dataset $file) (Join-Path $env:PUBLIC_BENCHMARK_REPORT_ROOT ('Copydays_'+$file)) }
+      - name: 分析原生 BlockSSIM 門檻操作點
+        shell: pwsh
+        run: |
+          python 'tests/public_benchmark/analyze_copydays_threshold_sweep.py' --manifest (Join-Path $env:PUBLIC_BENCHMARK_REPORT_ROOT 'Copydays_images.csv') --candidate-pairs (Join-Path $env:PUBLIC_BENCHMARK_REPORT_ROOT 'copydays_threshold_candidate_pairs.csv') --output-dir $env:PUBLIC_BENCHMARK_REPORT_ROOT
+          if ($LASTEXITCODE -ne 0) { throw 'Copydays 門檻分析失敗。' }
+      - name: 計算全部 Copydays 配對的獨立特徵分數
+        shell: pwsh
+        run: |
+          $dataset = Join-Path $env:PUBLIC_BENCHMARK_DATA_ROOT 'Copydays'
+          python 'tests/public_benchmark/feature_research/copydays_feature_research.py' --dataset-root $dataset --manifest (Join-Path $dataset 'images.csv') --output-dir $env:PUBLIC_BENCHMARK_REPORT_ROOT --native-operating-points (Join-Path $env:PUBLIC_BENCHMARK_REPORT_ROOT 'copydays_threshold_operating_points.csv') --chunk-size 128
+          if ($LASTEXITCODE -ne 0) { throw 'Copydays 特徵研究失敗。' }
+      - name: 發布 Copydays 研究摘要
+        if: success()
+        shell: pwsh
+        run: |
+          $comparison = Import-Csv (Join-Path $env:PUBLIC_BENCHMARK_REPORT_ROOT 'copydays_feature_research_comparison.csv')
+          $rows = @($comparison | Where-Object { $_.operating_point -eq 'maximum_f1' } | Sort-Object method)
+          $cv = Import-Csv (Join-Path $env:PUBLIC_BENCHMARK_REPORT_ROOT 'copydays_feature_research_group_cv.csv')
+          $cvRows = @($cv | Where-Object { $_.fold -eq 'aggregate_oof' } | Sort-Object method)
+          $summary = @('## Copydays 特徵研究','', '| 方法 | 門檻 | TP | FP | Precision | Recall | F1 |','|---|---:|---:|---:|---:|---:|---:|')
+          foreach ($row in $rows) { $summary += "| $($row.method) | $($row.threshold) | $($row.tp) | $($row.fp) | $($row.precision) | $($row.recall) | $($row.f1) |" }
+          $summary += @('', '### 五折群組留出交叉驗證','', '| 驗證模式 | 方法 | 測試配對 | TP | FP | Precision | Recall | F1 |','|---|---|---:|---:|---:|---:|---:|---:|')
+          foreach ($row in $cvRows) { $summary += "| $($row.validation_mode) | $($row.method) | $($row.test_pairs) | $($row.tp) | $($row.fp) | $($row.precision) | $($row.recall) | $($row.f1) |" }
+          $summary += '最大 F1 全配對列為資料集預知操作點；主要泛化估計應使用 full_oof_group_holdout。'
+          $summary | Add-Content -LiteralPath $env:GITHUB_STEP_SUMMARY -Encoding utf8
+      - name: 清除原始圖片並確認報告不含圖片
+        if: always()
+        shell: pwsh
+        run: |
+          foreach ($path in @($env:PUBLIC_BENCHMARK_DATA_ROOT,(Join-Path $env:RUNNER_TEMP 'antidupl-copydays-package'),$env:ANTIDUPL_USER_ROOT)) { if ($path -and (Test-Path -LiteralPath $path)) { Remove-Item -LiteralPath $path -Recurse -Force } }
+          if ($env:PUBLIC_BENCHMARK_REPORT_ROOT -and (Test-Path -LiteralPath $env:PUBLIC_BENCHMARK_REPORT_ROOT)) {
+            $images = @(Get-ChildItem -LiteralPath $env:PUBLIC_BENCHMARK_REPORT_ROOT -File -Recurse | Where-Object { $_.Extension.ToLowerInvariant() -in @('.png','.jpg','.jpeg','.webp','.bmp','.gif') })
+            if ($images.Count -gt 0) { throw "報告資料夾內仍有 $($images.Count) 個圖片檔，拒絕上傳。" }
+          }
+          Write-Host 'PASS：原始圖片、Portable 封裝與暫存使用者資料已清除。'
+      - name: 上傳 Copydays 數值研究報告
+        if: always()
+        uses: actions/upload-artifact@v7
+        with:
+          name: AntiDupl-Copydays-Feature-Research-${{ github.sha }}
+          path: ${{ runner.temp }}/antidupl-copydays-reports/*
+          if-no-files-found: warn
+          retention-days: 14
+
+  ukbench-feature:
+    name: UKBench 獨立資料集與 HOG 候選研究
+    needs: [select-tasks, matching-build]
+    if: needs.select-tasks.outputs.ukbench == 'true'
+    runs-on: windows-2022
+    timeout-minutes: 240
+    steps:
+      - name: 取得本次確切版本
+        uses: actions/checkout@v6
+        with:
+          ref: ${{ github.sha }}
+      - name: 設定 Python 3.12
+        uses: actions/setup-python@v6
+        with:
+          python-version: '3.12'
+      - name: 設定 Python 並執行研究自我測試
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Stop'
+          python -m pip install --disable-pip-version-check -r 'tests/public_benchmark/feature_research/requirements.txt'
+          if ($LASTEXITCODE -ne 0) { throw '研究用依賴安裝失敗。' }
+          python 'tests/public_benchmark/feature_research/copydays_feature_research.py' --self-test
+          if ($LASTEXITCODE -ne 0) { throw '共用特徵描述子自我測試失敗。' }
+          python 'tests/public_benchmark/ukbench_research/run_ukbench_feature_research.py' --self-test
+          if ($LASTEXITCODE -ne 0) { throw 'UKBench 轉接器自我測試失敗。' }
+          @'
+          import importlib.util
+          from pathlib import Path
+          adapter_path = Path('tests/public_benchmark/ukbench_research/run_ukbench_feature_research.py')
+          source_path = Path('tests/public_benchmark/feature_research/copydays_feature_research.py')
+          spec = importlib.util.spec_from_file_location('ukbench_adapter_check', adapter_path)
+          if spec is None or spec.loader is None:
+              raise RuntimeError('Could not load the UKBench adapter module.')
+          module = importlib.util.module_from_spec(spec)
+          spec.loader.exec_module(module)
+          adapted = module.make_ukbench_source(source_path.read_text(encoding='utf-8'))
+          if 'len(records) != 432' not in adapted or 'positive_pairs != 1728' not in adapted or 'negative_pairs != 91368' not in adapted:
+              raise RuntimeError('UKBench adapter population guard is missing or incorrect.')
+          print('PASS: adapter accepts the exact shared feature-research source and expected population checks.')
+          '@ | python -
+          if ($LASTEXITCODE -ne 0) { throw 'UKBench 轉接器與共用研究程式相容性檢查失敗。' }
+          python 'tests/public_benchmark/ukbench_research/smoke_test.py'
+          if ($LASTEXITCODE -ne 0) { throw 'UKBench 資料準備／候選分析測試失敗。' }
+      - name: 下載同一 SHA 的 Portable 封裝
+        uses: actions/download-artifact@v8
+        with:
+          name: ${{ needs.matching-build.outputs.artifact_name }}
+          run-id: ${{ needs.matching-build.outputs.run_id }}
+          github-token: ${{ github.token }}
+          path: ${{ runner.temp }}/antidupl-ukbench-package
+      - name: 定位原生 DLL 與 MSVC 編譯環境
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $dll = Get-ChildItem -LiteralPath (Join-Path $env:RUNNER_TEMP 'antidupl-ukbench-package') -Filter 'AntiDupl.dll' -File -Recurse | Where-Object { Test-Path -LiteralPath (Join-Path $_.DirectoryName 'AntiDupl.NET.WinForms.exe') -PathType Leaf } | Select-Object -First 1
+          if ($null -eq $dll) { throw 'Portable 封裝缺少 AntiDupl.dll。' }
+          $vswhere = Join-Path ([Environment]::GetEnvironmentVariable('ProgramFiles(x86)')) 'Microsoft Visual Studio\Installer\vswhere.exe'
+          if (-not (Test-Path -LiteralPath $vswhere -PathType Leaf)) { throw '找不到 vswhere.exe。' }
+          $vs = & $vswhere -latest -products '*' -requires Microsoft.VisualStudio.Component.VC.Tools.x86.x64 -property installationPath
+          if ($LASTEXITCODE -ne 0 -or [string]::IsNullOrWhiteSpace(($vs | Select-Object -First 1))) { throw '找不到 x64 MSVC。' }
+          $vcvars = Join-Path ($vs | Select-Object -First 1) 'VC\Auxiliary\Build\vcvars64.bat'
+          if (-not (Test-Path -LiteralPath $vcvars -PathType Leaf)) { throw '找不到 vcvars64.bat。' }
+          "ANTIDUPL_DLL_DIR=$($dll.DirectoryName)" >> $env:GITHUB_ENV
+          "ANTIDUPL_VCVARS=$vcvars" >> $env:GITHUB_ENV
+      - name: 建立 UKBench 隔離資料與報告目錄
+        shell: pwsh
+        run: |
+          foreach ($name in @('antidupl-ukbench-data','antidupl-ukbench-reports','antidupl-ukbench-user')) { New-Item -ItemType Directory -Path (Join-Path $env:RUNNER_TEMP $name) -Force | Out-Null }
+          "UKBENCH_DATA_ROOT=$(Join-Path $env:RUNNER_TEMP 'antidupl-ukbench-data')" >> $env:GITHUB_ENV
+          "UKBENCH_REPORT_ROOT=$(Join-Path $env:RUNNER_TEMP 'antidupl-ukbench-reports')" >> $env:GITHUB_ENV
+          "ANTIDUPL_USER_ROOT=$(Join-Path $env:RUNNER_TEMP 'antidupl-ukbench-user')" >> $env:GITHUB_ENV
+      - name: 記錄 GitHub Runner 硬體規格
+        shell: pwsh
+        run: |
+          $cpu = Get-CimInstance Win32_Processor | Select-Object -First 1
+          $computer = Get-CimInstance Win32_ComputerSystem
+          $os = Get-CimInstance Win32_OperatingSystem
+          [pscustomobject]@{ processor_name=$cpu.Name; physical_cores=$cpu.NumberOfCores; logical_processors=$cpu.NumberOfLogicalProcessors; max_clock_mhz=$cpu.MaxClockSpeed; ram_gb=[math]::Round($computer.TotalPhysicalMemory/1GB,2); os_caption=$os.Caption; os_version=$os.Version; runner_image='windows-2022'; note='GitHub-hosted runner profile; not the user's i3-4130 PC.' } | Export-Csv -LiteralPath (Join-Path $env:UKBENCH_REPORT_ROOT 'runner_hardware_profile.csv') -NoTypeInformation -Encoding utf8
+      - name: 下載並準備固定種子的 UKBench 樣本
+        shell: pwsh
+        run: |
+          $root = Join-Path $env:UKBENCH_DATA_ROOT 'UKBench'
+          python 'tests/public_benchmark/ukbench_research/prepare_ukbench.py' --output-root $root --group-count 48 --seed 20261215
+          if ($LASTEXITCODE -ne 0) { throw 'UKBench 資料集準備失敗。' }
+          foreach ($file in @('images.csv','DATASET_INFO.txt','preparation_summary.csv')) { Copy-Item (Join-Path $root $file) (Join-Path $env:UKBENCH_REPORT_ROOT ('UKBench_'+$file)) }
+      - name: 編譯相同版本的原生測試程式
+        shell: pwsh
+        run: |
+          $exe = Join-Path $env:RUNNER_TEMP 'AntiDuplUKBenchBenchmark.exe'
+          $cmdFile = Join-Path $env:RUNNER_TEMP 'build-ukbench.cmd'
+          $src = Join-Path $env:GITHUB_WORKSPACE 'tests\public_benchmark\native_copydays_benchmark.cpp'
+          $inc = Join-Path $env:GITHUB_WORKSPACE 'src\AntiDupl'
+          @('@echo off','call "%ANTIDUPL_VCVARS%" >nul','if errorlevel 1 exit /b 1',('cl.exe /nologo /std:c++17 /EHsc /O2 /W4 /WX /DUNICODE /D_UNICODE /I "'+$inc+'" "'+$src+'" /link gdiplus.lib /OUT:"'+$exe+'"'),'exit /b %errorlevel%') | Set-Content -LiteralPath $cmdFile -Encoding ascii
+          cmd.exe /d /c $cmdFile 2>&1 | Tee-Object -FilePath (Join-Path $env:UKBENCH_REPORT_ROOT 'native-ukbench-build.log')
+          if ($LASTEXITCODE -ne 0) { throw '無法編譯 UKBench 原生測試程式。' }
+          "ANTIDUPL_UKBENCH_EXE=$exe" >> $env:GITHUB_ENV
+      - name: 執行原生基準並記錄時間
+        shell: pwsh
+        run: |
+          $root = Join-Path $env:UKBENCH_DATA_ROOT 'UKBench'
+          $timer = [Diagnostics.Stopwatch]::StartNew()
+          & $env:ANTIDUPL_UKBENCH_EXE $env:ANTIDUPL_DLL_DIR $root $env:ANTIDUPL_USER_ROOT (Join-Path $env:UKBENCH_REPORT_ROOT 'ukbench_summary.csv') (Join-Path $env:UKBENCH_REPORT_ROOT 'ukbench_predicted_pairs.csv') (Join-Path $env:UKBENCH_REPORT_ROOT 'ukbench_threshold_candidate_pairs.csv') 2>&1 | Tee-Object -FilePath (Join-Path $env:UKBENCH_REPORT_ROOT 'native-ukbench-run.log')
+          $code = $LASTEXITCODE; $timer.Stop()
+          if ($code -ne 0) { throw "UKBench 原生測試失敗，結束碼 $code。" }
+          ('native_benchmark_total_seconds='+$timer.Elapsed.TotalSeconds.ToString('F6',[Globalization.CultureInfo]::InvariantCulture)) | Set-Content -LiteralPath (Join-Path $env:UKBENCH_REPORT_ROOT 'runtime_measurements.txt') -Encoding utf8
+      - name: 分析 Native BlockSSIM 門檻曲線
+        shell: pwsh
+        run: |
+          python 'tests/public_benchmark/analyze_copydays_threshold_sweep.py' --manifest (Join-Path $env:UKBENCH_REPORT_ROOT 'UKBench_images.csv') --candidate-pairs (Join-Path $env:UKBENCH_REPORT_ROOT 'ukbench_threshold_candidate_pairs.csv') --output-dir $env:UKBENCH_REPORT_ROOT
+          if ($LASTEXITCODE -ne 0) { throw 'UKBench 原生門檻分析失敗。' }
+      - name: 擷取特徵並評分所有 UKBench 配對
+        shell: pwsh
+        run: |
+          $root = Join-Path $env:UKBENCH_DATA_ROOT 'UKBench'
+          python 'tests/public_benchmark/ukbench_research/run_ukbench_feature_research.py' --source-script 'tests/public_benchmark/feature_research/copydays_feature_research.py' --dataset-root $root --manifest (Join-Path $root 'images.csv') --output-dir $env:UKBENCH_REPORT_ROOT --native-operating-points (Join-Path $env:UKBENCH_REPORT_ROOT 'copydays_threshold_operating_points.csv') --chunk-size 64
+          if ($LASTEXITCODE -ne 0) { throw 'UKBench 特徵研究失敗。' }
+      - name: 以巢狀交叉驗證評估 HOG 互為近鄰候選
+        shell: pwsh
+        run: |
+          $root = Join-Path $env:UKBENCH_DATA_ROOT 'UKBench'
+          python 'tests/public_benchmark/ukbench_research/analyze_candidate_gate.py' --manifest (Join-Path $root 'images.csv') --feature-pairs (Join-Path $env:UKBENCH_REPORT_ROOT 'copydays_feature_research_pair_scores.csv') --native-pairs (Join-Path $env:UKBENCH_REPORT_ROOT 'copydays_threshold_pair_scores.csv') --output-dir $env:UKBENCH_REPORT_ROOT
+          if ($LASTEXITCODE -ne 0) { throw 'UKBench HOG 候選分析失敗。' }
+      - name: 整理研究時間紀錄
+        if: always()
+        shell: pwsh
+        run: |
+          $rows = @()
+          $runtime = Join-Path $env:UKBENCH_REPORT_ROOT 'runtime_measurements.txt'
+          if (Test-Path $runtime) { $line = Get-Content $runtime | Where-Object { $_ -like 'native_benchmark_total_seconds=*' } | Select-Object -Last 1; if ($line) { $rows += [pscustomobject]@{stage='native_all_algorithms_total';seconds=($line -replace '^.*=','');note='Five native algorithms; exact-commit DLL.'} } }
+          $validation = Join-Path $env:UKBENCH_REPORT_ROOT 'copydays_feature_research_validation.csv'
+          if (Test-Path $validation) { foreach ($metric in @('feature_extraction_seconds','pair_scoring_seconds','total_elapsed_seconds')) { $item = Import-Csv $validation | Where-Object metric -eq $metric | Select-Object -First 1; if ($item) { $rows += [pscustomobject]@{stage=$metric;seconds=$item.value;note=$item.note} } } }
+          if ($rows.Count -gt 0) { $rows | Export-Csv -LiteralPath (Join-Path $env:UKBENCH_REPORT_ROOT 'research_runtime_profile.csv') -NoTypeInformation -Encoding utf8 }
+      - name: 發布 UKBench 研究摘要
+        if: success()
+        shell: pwsh
+        run: |
+          $prep = Import-Csv (Join-Path $env:UKBENCH_REPORT_ROOT 'UKBench_preparation_summary.csv')
+          $gate = Import-Csv (Join-Path $env:UKBENCH_REPORT_ROOT 'Nested_Candidate_OOF_Summary.csv')
+          $native = Import-Csv (Join-Path $env:UKBENCH_REPORT_ROOT 'Native_Baseline_OOF.csv')
+          $lines = @('## UKBench 獨立研究（僅數值／文字報告）','','| 指標 | 數值 |','|---|---:|')
+          foreach ($key in @('selected_group_count','image_count','positive_pairs','negative_pairs','total_pairs')) { $item = $prep | Where-Object metric -eq $key | Select-Object -First 1; if ($item) { $lines += "| $key | $($item.value) |" } }
+          $lines += @('','### Native 基準與 HOG 候選比較','','| 方法 | TP | FP | Precision | Recall | F1 | 候選配對 | 減少比例 |','|---|---:|---:|---:|---:|---:|---:|---:|')
+          if ($native.Count -gt 0) { $n=$native[0]; $lines += "| Native BlockSSIM | $($n.tp) | $($n.fp) | $($n.precision) | $($n.recall) | $($n.f1) | $($n.candidate_pairs) | 0 |" }
+          foreach ($row in $gate) { $lines += "| HOG $($row.candidate_mode) + Native | $($row.tp) | $($row.fp) | $($row.precision) | $($row.recall) | $($row.f1) | $($row.candidate_pairs) | $($row.candidate_reduction) |" }
+          $lines += @('','這是離線巢狀交叉驗證候選集模擬，不代表正式雙階段流程，也不能證明 CPU 加速；完整 HOG 配對評分仍為 O(N²)。Runner 硬體規格不代表使用者的 i3-4130。')
+          $lines | Add-Content -LiteralPath $env:GITHUB_STEP_SUMMARY -Encoding utf8
+      - name: 清除下載資料與原始圖片
+        if: always()
+        shell: pwsh
+        run: |
+          foreach ($path in @($env:UKBENCH_DATA_ROOT,(Join-Path $env:RUNNER_TEMP 'antidupl-ukbench-package'),$env:ANTIDUPL_USER_ROOT)) { if ($path -and (Test-Path -LiteralPath $path)) { Remove-Item -LiteralPath $path -Recurse -Force } }
+          $images = @(Get-ChildItem -LiteralPath $env:UKBENCH_REPORT_ROOT -File -Recurse -ErrorAction SilentlyContinue | Where-Object { $_.Extension.ToLowerInvariant() -in @('.png','.jpg','.jpeg','.webp','.bmp','.gif') })
+          if ($images.Count -gt 0) { throw 'UKBench 報告資料夾內仍含圖片檔，拒絕上傳。' }
+          Write-Host 'PASS：下載封存檔、來源圖片及 Portable 封裝已清除。'
+      - name: 上傳 UKBench 數值研究報告
+        if: always()
+        uses: actions/upload-artifact@v7
+        with:
+          name: AntiDupl-UKBench-Feature-Research-${{ github.sha }}
+          path: ${{ runner.temp }}/antidupl-ukbench-reports/*
+          if-no-files-found: warn
+          retention-days: 14
+
+  public-dataset:
+    name: Copydays 與 TID2013 公開資料集基準
+    needs: [select-tasks, matching-build]
+    if: needs.select-tasks.outputs.public == 'true'
+    runs-on: windows-2022
+    timeout-minutes: 240
+    steps:
+      - name: 取得本次確切版本
+        uses: actions/checkout@v6
+        with:
+          ref: ${{ github.sha }}
+      - name: 設定 Python 3.12
+        uses: actions/setup-python@v6
+        with:
+          python-version: '3.12'
+      - name: 驗證公開資料集工具
+        shell: pwsh
+        run: |
+          python 'tests/public_benchmark/smoke_tests.py'
+          if ($LASTEXITCODE -ne 0) { throw '公開資料集離線冒煙測試失敗。' }
+      - name: 下載同一 SHA 的 Portable 封裝
+        uses: actions/download-artifact@v8
+        with:
+          name: ${{ needs.matching-build.outputs.artifact_name }}
+          run-id: ${{ needs.matching-build.outputs.run_id }}
+          github-token: ${{ github.token }}
+          path: ${{ runner.temp }}/antidupl-public-package
+      - name: 定位原生 DLL 與 MSVC 編譯環境
+        shell: pwsh
+        run: |
+          $root = Join-Path $env:RUNNER_TEMP 'antidupl-public-package'
+          $dll = Get-ChildItem -LiteralPath $root -Filter 'AntiDupl.dll' -File -Recurse | Where-Object { Test-Path -LiteralPath (Join-Path $_.DirectoryName 'AntiDupl.NET.WinForms.exe') -PathType Leaf } | Select-Object -First 1
+          if ($null -eq $dll) { throw 'Portable 封裝缺少 AntiDupl.dll。' }
+          $vswhere = Join-Path ([Environment]::GetEnvironmentVariable('ProgramFiles(x86)')) 'Microsoft Visual Studio\Installer\vswhere.exe'
+          if (-not (Test-Path -LiteralPath $vswhere -PathType Leaf)) { throw '找不到 vswhere.exe。' }
+          $vs = & $vswhere -latest -products '*' -requires Microsoft.VisualStudio.Component.VC.Tools.x86.x64 -property installationPath
+          if ($LASTEXITCODE -ne 0 -or [string]::IsNullOrWhiteSpace(($vs | Select-Object -First 1))) { throw '找不到 Visual Studio x64 C++ 編譯環境。' }
+          $vcvars = Join-Path ($vs | Select-Object -First 1) 'VC\Auxiliary\Build\vcvars64.bat'
+          if (-not (Test-Path -LiteralPath $vcvars -PathType Leaf)) { throw '找不到 vcvars64.bat。' }
+          "ANTIDUPL_DLL_DIR=$($dll.DirectoryName)" >> $env:GITHUB_ENV
+          "ANTIDUPL_VCVARS=$vcvars" >> $env:GITHUB_ENV
+      - name: 建立公開資料集暫存目錄
+        shell: pwsh
+        run: |
+          $data = Join-Path $env:RUNNER_TEMP 'antidupl-public-data'
+          $reports = Join-Path $env:RUNNER_TEMP 'antidupl-public-reports'
+          New-Item -ItemType Directory -Path $data,$reports -Force | Out-Null
+          "PUBLIC_BENCHMARK_DATA_ROOT=$data" >> $env:GITHUB_ENV
+          "PUBLIC_BENCHMARK_REPORT_ROOT=$reports" >> $env:GITHUB_ENV
+      - name: 準備 Copydays 資料集
+        if: needs.select-tasks.outputs.benchmark_set == 'all' || needs.select-tasks.outputs.benchmark_set == 'copydays'
+        shell: pwsh
+        env:
+          INCLUDE_COPYDAYS_JPEG: ${{ needs.select-tasks.outputs.include_jpeg }}
+        run: |
+          $pythonArgs = @('tests/public_benchmark/prepare_public_benchmarks.py','--output-root',$env:PUBLIC_BENCHMARK_DATA_ROOT,'--download-copydays','--copydays-only')
+          if ($env:INCLUDE_COPYDAYS_JPEG -eq 'true') { $pythonArgs += '--include-copydays-jpeg' }
+          & python @pythonArgs
+          if ($LASTEXITCODE -ne 0) { throw 'Copydays 資料集準備失敗。' }
+      - name: 編譯並執行 Copydays 五演算法基準
+        if: needs.select-tasks.outputs.benchmark_set == 'all' || needs.select-tasks.outputs.benchmark_set == 'copydays'
+        shell: pwsh
+        run: |
+          $exe = Join-Path $env:RUNNER_TEMP 'AntiDuplCopydaysBenchmark.exe'
+          $cmdFile = Join-Path $env:RUNNER_TEMP 'build-public-copydays.cmd'
+          $dataset = Join-Path $env:PUBLIC_BENCHMARK_DATA_ROOT 'Copydays'
+          $user = Join-Path $env:RUNNER_TEMP 'antidupl-copydays-user'
+          $src = Join-Path $env:GITHUB_WORKSPACE 'tests\public_benchmark\native_copydays_benchmark.cpp'
+          $inc = Join-Path $env:GITHUB_WORKSPACE 'src\AntiDupl'
+          $summary = Join-Path $env:PUBLIC_BENCHMARK_REPORT_ROOT 'copydays_summary.csv'
+          $details = Join-Path $env:PUBLIC_BENCHMARK_REPORT_ROOT 'copydays_predicted_pairs.csv'
+          $candidates = Join-Path $env:PUBLIC_BENCHMARK_REPORT_ROOT 'copydays_threshold_candidate_pairs.csv'
+          @('@echo off','call "%ANTIDUPL_VCVARS%" >nul','if errorlevel 1 exit /b 1',('cl.exe /nologo /std:c++17 /EHsc /O2 /W4 /WX /DUNICODE /D_UNICODE /I "'+$inc+'" "'+$src+'" /link gdiplus.lib /OUT:"'+$exe+'"'),'if errorlevel 1 exit /b %errorlevel%',('"'+$exe+'" "%ANTIDUPL_DLL_DIR%" "'+$dataset+'" "'+$user+'" "'+$summary+'" "'+$details+'" "'+$candidates+'"'),'exit /b %errorlevel%') | Set-Content -LiteralPath $cmdFile -Encoding ascii
+          cmd.exe /d /c $cmdFile 2>&1 | Tee-Object -FilePath (Join-Path $env:PUBLIC_BENCHMARK_REPORT_ROOT 'copydays-build-and-run.log')
+          if ($LASTEXITCODE -ne 0) { throw 'Copydays 原生基準失敗。' }
+          foreach ($file in @('images.csv','SHA256SUMS.txt','DATASET_INFO.txt')) { Copy-Item (Join-Path $dataset $file) (Join-Path $env:PUBLIC_BENCHMARK_REPORT_ROOT ('Copydays_'+$file)) }
+      - name: 分析 Copydays 門檻掃描
+        if: needs.select-tasks.outputs.benchmark_set == 'all' || needs.select-tasks.outputs.benchmark_set == 'copydays'
+        shell: pwsh
+        run: |
+          python 'tests/public_benchmark/analyze_copydays_threshold_sweep.py' --manifest (Join-Path $env:PUBLIC_BENCHMARK_REPORT_ROOT 'Copydays_images.csv') --candidate-pairs (Join-Path $env:PUBLIC_BENCHMARK_REPORT_ROOT 'copydays_threshold_candidate_pairs.csv') --output-dir $env:PUBLIC_BENCHMARK_REPORT_ROOT
+          if ($LASTEXITCODE -ne 0) { throw 'Copydays 門檻掃描分析失敗。' }
+      - name: 下載並解壓官方 TID2013 資料集
+        if: needs.select-tasks.outputs.benchmark_set == 'all' || needs.select-tasks.outputs.benchmark_set == 'tid2013'
+        shell: pwsh
+        run: |
+          python 'tests/public_benchmark/prepare_public_benchmarks.py' --output-root $env:PUBLIC_BENCHMARK_DATA_ROOT --download-tid2013 --tid2013-only
+          if ($LASTEXITCODE -ne 0) { throw 'TID2013 封存檔下載失敗。' }
+          $rar = Join-Path $env:PUBLIC_BENCHMARK_DATA_ROOT 'TID2013\archives\tid2013.rar'
+          $extract = Join-Path $env:PUBLIC_BENCHMARK_DATA_ROOT 'TID2013\extracted'
+          New-Item -ItemType Directory -Path $extract -Force | Out-Null
+          $sevenZip = (Get-Command '7z.exe' -ErrorAction SilentlyContinue).Source
+          if ([string]::IsNullOrWhiteSpace($sevenZip)) { choco install 7zip -y --no-progress; if ($LASTEXITCODE -ne 0) { throw '無法安裝 7-Zip。' }; $sevenZip = Join-Path $env:ProgramFiles '7-Zip\7z.exe' }
+          if (-not (Test-Path -LiteralPath $sevenZip -PathType Leaf)) { throw "找不到 7-Zip：$sevenZip" }
+          & $sevenZip x $rar "-o$extract" -y
+          if ($LASTEXITCODE -ne 0) { throw 'TID2013 RAR 解壓縮失敗。' }
+          python 'tests/public_benchmark/prepare_public_benchmarks.py' --output-root $env:PUBLIC_BENCHMARK_DATA_ROOT --tid2013-root $extract --tid2013-only
+          if ($LASTEXITCODE -ne 0) { throw 'TID2013 清單準備失敗。' }
+      - name: 編譯並執行 TID2013 原生品質量測
+        if: needs.select-tasks.outputs.benchmark_set == 'all' || needs.select-tasks.outputs.benchmark_set == 'tid2013'
+        shell: pwsh
+        run: |
+          $exe = Join-Path $env:RUNNER_TEMP 'AntiDuplImageQualityDataset.exe'
+          $cmdFile = Join-Path $env:RUNNER_TEMP 'build-tid2013.cmd'
+          $dataset = Join-Path $env:PUBLIC_BENCHMARK_DATA_ROOT 'TID2013_AntiDupl'
+          $user = Join-Path $env:RUNNER_TEMP 'antidupl-tid2013-user'
+          $report = Join-Path $env:PUBLIC_BENCHMARK_REPORT_ROOT 'tid2013_native_measurements.csv'
+          $src = Join-Path $env:GITHUB_WORKSPACE 'tests\native_image_quality_dataset.cpp'
+          $inc = Join-Path $env:GITHUB_WORKSPACE 'src\AntiDupl'
+          @('@echo off','call "%ANTIDUPL_VCVARS%" >nul','if errorlevel 1 exit /b 1',('cl.exe /nologo /std:c++17 /EHsc /O2 /W4 /WX /DUNICODE /D_UNICODE /I "'+$inc+'" "'+$src+'" /Fe:"'+$exe+'"'),'if errorlevel 1 exit /b %errorlevel%',('"'+$exe+'" "%ANTIDUPL_DLL_DIR%" "'+$dataset+'" "'+$user+'" "'+$report+'"'),'exit /b %errorlevel%') | Set-Content -LiteralPath $cmdFile -Encoding ascii
+          cmd.exe /d /c $cmdFile 2>&1 | Tee-Object -FilePath (Join-Path $env:PUBLIC_BENCHMARK_REPORT_ROOT 'tid2013-native-measurements.log')
+          if ($LASTEXITCODE -ne 0) { throw 'TID2013 原生量測失敗。' }
+      - name: 分析 TID2013 MOS 相關性
+        if: needs.select-tasks.outputs.benchmark_set == 'all' || needs.select-tasks.outputs.benchmark_set == 'tid2013'
+        shell: pwsh
+        run: |
+          $dataset = Join-Path $env:PUBLIC_BENCHMARK_DATA_ROOT 'TID2013_AntiDupl'
+          python 'tests/public_benchmark/analyze_tid2013_quality.py' --measurements (Join-Path $env:PUBLIC_BENCHMARK_REPORT_ROOT 'tid2013_native_measurements.csv') --mos (Join-Path $dataset 'tid2013_mos.csv') --output-dir $env:PUBLIC_BENCHMARK_REPORT_ROOT
+          if ($LASTEXITCODE -ne 0) { throw 'TID2013 MOS 相關性分析失敗。' }
+          foreach ($file in @('manifest.csv','tid2013_mos.csv','DATASET_INFO.txt','SHA256SUMS.txt')) { Copy-Item (Join-Path $dataset $file) (Join-Path $env:PUBLIC_BENCHMARK_REPORT_ROOT ('TID2013_'+$file)) }
+      - name: 清除公開資料集原始圖片與 Portable 封裝
+        if: always()
+        shell: pwsh
+        run: |
+          foreach ($path in @($env:PUBLIC_BENCHMARK_DATA_ROOT,(Join-Path $env:RUNNER_TEMP 'antidupl-public-package'),(Join-Path $env:RUNNER_TEMP 'antidupl-copydays-user'),(Join-Path $env:RUNNER_TEMP 'antidupl-tid2013-user'))) { if ($path -and (Test-Path -LiteralPath $path)) { Remove-Item -LiteralPath $path -Recurse -Force } }
+          Write-Host 'PASS：下載資料集、原始圖片、Portable 封裝與暫存使用者資料已清除。'
+      - name: 上傳公開資料集數值報告（不含受著作權保護的圖片）
+        if: always()
+        uses: actions/upload-artifact@v7
+        with:
+          name: AntiDupl-Public-Dataset-Benchmark-${{ github.sha }}
+          path: ${{ runner.temp }}/antidupl-public-reports/*
+          if-no-files-found: warn
+          retention-days: 14

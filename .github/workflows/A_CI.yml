@@ -1,0 +1,219 @@
+name: AntiDupl｜WinForms 編譯與封裝
+
+on:
+  push:
+    branches:
+      - a_float
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: antidupl-a-float-${{ github.ref }}
+  cancel-in-progress: true
+
+env:
+  VCPKG_DEFAULT_TRIPLET: x64-windows-static
+  VCPKG_GIT_COMMIT_ID: dc08455850e5c2ad9f78206872d4d6ddd668c4a6
+  VCPKG_BINARY_SOURCES: 'clear;files,${{ github.workspace }}/.vcpkg-cache,readwrite'
+
+jobs:
+  build:
+    name: 編譯原生核心並封裝 WinForms Portable
+    runs-on: windows-2025
+    steps:
+      - name: 取得目前分支原始碼
+        uses: actions/checkout@v7
+
+      - name: 驗證語系 XML 與演算法說明
+        shell: pwsh
+        run: |
+          $localizationDirectory = "data/resources/strings"
+          $localizationFiles = Get-ChildItem -LiteralPath $localizationDirectory -Filter "*.xml" -File
+          if ($localizationFiles.Count -eq 0) { throw "No localization XML files were found in $localizationDirectory." }
+          $readerSettings = [System.Xml.XmlReaderSettings]::new()
+          $readerSettings.DtdProcessing = [System.Xml.DtdProcessing]::Prohibit
+          $readerSettings.XmlResolver = $null
+          $traditionalChineseRoot = $null
+          foreach ($file in $localizationFiles) {
+            $document = [System.Xml.XmlDocument]::new()
+            $document.XmlResolver = $null
+            $reader = $null
+            try {
+              $reader = [System.Xml.XmlReader]::Create($file.FullName, $readerSettings)
+              $document.Load($reader)
+            } catch {
+              throw "Invalid localization XML '$($file.FullName)': $($_.Exception.Message)"
+            } finally {
+              if ($null -ne $reader) { $reader.Dispose() }
+            }
+            $root = $document.DocumentElement
+            if ($null -eq $root -or $root.LocalName -cne "Strings") { throw "Localization XML '$($file.FullName)' must have one Strings root element." }
+            $seenNames = [System.Collections.Generic.HashSet[string]]::new([System.StringComparer]::Ordinal)
+            foreach ($node in $root.ChildNodes) {
+              if ($node.NodeType -ne [System.Xml.XmlNodeType]::Element) { continue }
+              $key = $node.LocalName
+              if ([string]::IsNullOrWhiteSpace($key)) { throw "An empty localization key was found in '$($file.FullName)'." }
+              if (-not $seenNames.Add($key)) { throw "Duplicate localization key '$key' in '$($file.FullName)'." }
+            }
+            if ($file.Name -ceq "Traditional Chinese.xml") { $traditionalChineseRoot = $root }
+          }
+          if ($null -eq $traditionalChineseRoot) { throw "Traditional Chinese.xml was not found in $localizationDirectory." }
+          $traditionalChineseValues = [System.Collections.Generic.Dictionary[string, string]]::new([System.StringComparer]::Ordinal)
+          foreach ($node in $traditionalChineseRoot.ChildNodes) {
+            if ($node.NodeType -eq [System.Xml.XmlNodeType]::Element) { $traditionalChineseValues[$node.LocalName] = $node.InnerText }
+          }
+          $requiredStrings = @(
+            "CoreOptionsForm_AlgorithmComparingLabeledComboBox_SquaredSum",
+            "CoreOptionsForm_AlgorithmComparingLabeledComboBox_SSIM",
+            "CoreOptionsForm_AlgorithmComparingLabeledComboBox_LocalColor",
+            "CoreOptionsForm_AlgorithmComparingLabeledComboBox_BlockSSIM",
+            "CoreOptionsForm_AlgorithmComparingLabeledComboBox_Hybrid",
+            "CoreOptionsForm_AlgorithmComparingSquaredSumDescription",
+            "CoreOptionsForm_AlgorithmComparingSSIMDescription",
+            "CoreOptionsForm_AlgorithmComparingLocalColorDescription",
+            "CoreOptionsForm_AlgorithmComparingBlockSSIMDescription",
+            "CoreOptionsForm_AlgorithmComparingHybridDescription",
+            "CoreOptionsForm_AlgorithmComparingThresholdDescription",
+            "ColorModeMenuItem_EyeCareMenuItem_Text"
+          )
+          foreach ($name in $requiredStrings) {
+            if (-not $traditionalChineseValues.ContainsKey($name)) { throw "Traditional Chinese localization is missing required string '$name'." }
+            if ([string]::IsNullOrWhiteSpace($traditionalChineseValues[$name])) { throw "Traditional Chinese localization string '$name' must not be empty." }
+          }
+          Write-Host "Validated $($localizationFiles.Count) localization XML file(s), unique keys, and Traditional Chinese algorithm descriptions."
+          $vcpkgManifest = Get-Content -LiteralPath "src/vcpkg.json" -Raw | ConvertFrom-Json
+          if ($vcpkgManifest.'builtin-baseline' -ne $env:VCPKG_GIT_COMMIT_ID) { throw "The vcpkg manifest baseline does not match VCPKG_GIT_COMMIT_ID." }
+          Write-Host "Validated vcpkg baseline: $env:VCPKG_GIT_COMMIT_ID"
+
+      - name: 讀取版本號
+        id: version
+        shell: pwsh
+        run: |
+          $version = (Get-Content -LiteralPath "src/version.txt" -Raw).Trim()
+          if ([string]::IsNullOrWhiteSpace($version)) { throw "src/version.txt is empty." }
+          "content=$version" >> $env:GITHUB_OUTPUT
+
+      - name: 設定 MSBuild
+        uses: microsoft/setup-msbuild@v3
+        with:
+          msbuild-architecture: x64
+
+      - name: 定位 MSVC 與 vcpkg 快取工具鏈
+        id: cache-toolchain
+        shell: pwsh
+        run: |
+          $programFilesX86 = [Environment]::GetEnvironmentVariable("ProgramFiles(x86)")
+          if ([string]::IsNullOrWhiteSpace($programFilesX86)) { throw "ProgramFiles(x86) environment variable is missing." }
+          $vswhere = Join-Path $programFilesX86 "Microsoft Visual Studio\Installer\vswhere.exe"
+          if (-not (Test-Path -LiteralPath $vswhere -PathType Leaf)) { throw "vswhere.exe was not found: $vswhere" }
+          $vsInstallPath = & $vswhere -latest -products "*" -requires Microsoft.VisualStudio.Component.VC.Tools.x86.x64 -property installationPath
+          if ($LASTEXITCODE -ne 0 -or [string]::IsNullOrWhiteSpace(($vsInstallPath | Select-Object -First 1))) { throw "Could not locate the Visual Studio installation containing MSVC." }
+          $vsInstallPath = ($vsInstallPath | Select-Object -First 1).Trim()
+          $versionFile = Join-Path $vsInstallPath "VC\Auxiliary\Build\Microsoft.VCToolsVersion.default.txt"
+          if (-not (Test-Path -LiteralPath $versionFile -PathType Leaf)) { throw "MSVC toolset version file was not found: $versionFile" }
+          $msvcVersion = (Get-Content -LiteralPath $versionFile -Raw).Trim()
+          if ($msvcVersion -notmatch '^\d+\.\d+\.\d+') { throw "Invalid MSVC toolset version: $msvcVersion" }
+          $clPath = Join-Path $vsInstallPath "VC\Tools\MSVC\$msvcVersion\bin\HostX64\x64\cl.exe"
+          if (-not (Test-Path -LiteralPath $clPath -PathType Leaf)) { throw "MSVC cl.exe was not found: $clPath" }
+          "msvc_version=$msvcVersion" >> $env:GITHUB_OUTPUT
+          "cl_path=$clPath" >> $env:GITHUB_OUTPUT
+          Write-Host "MSVC toolset version: $msvcVersion"
+          Write-Host "MSVC compiler: $clPath"
+
+      - name: 驗證 MSVC 編譯器可正常使用
+        shell: pwsh
+        run: |
+          $clPath = "${{ steps.cache-toolchain.outputs.cl_path }}"
+          if (-not (Test-Path -LiteralPath $clPath -PathType Leaf)) { throw "MSVC cl.exe path is invalid: $clPath" }
+          $probeSource = Join-Path $env:RUNNER_TEMP "antidupl_cl_probe.cpp"
+          $probeObject = Join-Path $env:RUNNER_TEMP "antidupl_cl_probe.obj"
+          Set-Content -LiteralPath $probeSource -Encoding ascii -NoNewline -Value "int main() { return 0; }`n"
+          & $clPath /nologo /W4 /WX /c $probeSource "/Fo$probeObject"
+          if ($LASTEXITCODE -ne 0) { throw "MSVC cl.exe smoke test failed." }
+          if (-not (Test-Path -LiteralPath $probeObject -PathType Leaf)) { throw "MSVC cl.exe did not create the expected probe object file." }
+          Write-Host "MSVC cl.exe smoke test passed."
+
+      - name: 還原 vcpkg 二進位快取
+        uses: actions/cache@v5
+        with:
+          path: .vcpkg-cache
+          key: vcpkg-win2025-x64-static-${{ env.VCPKG_GIT_COMMIT_ID }}-${{ steps.cache-toolchain.outputs.msvc_version }}-${{ hashFiles('src/vcpkg.json', 'src/triplets/**') }}
+          restore-keys: |
+            vcpkg-win2025-x64-static-${{ env.VCPKG_GIT_COMMIT_ID }}-${{ steps.cache-toolchain.outputs.msvc_version }}-
+
+      - name: 安裝指定版本 vcpkg
+        shell: pwsh
+        run: |
+          $vcpkgRoot = Join-Path $env:GITHUB_WORKSPACE "vcpkg"
+          if (Test-Path -LiteralPath $vcpkgRoot) { Remove-Item -LiteralPath $vcpkgRoot -Recurse -Force }
+          New-Item -ItemType Directory -Path $vcpkgRoot -Force | Out-Null
+          git -C $vcpkgRoot init --quiet
+          if ($LASTEXITCODE -ne 0) { throw "Could not initialize the vcpkg checkout." }
+          git -C $vcpkgRoot remote add origin https://github.com/microsoft/vcpkg.git
+          if ($LASTEXITCODE -ne 0) { throw "Could not configure the vcpkg Git remote." }
+          git -C $vcpkgRoot fetch --no-tags --depth=1 origin $env:VCPKG_GIT_COMMIT_ID
+          if ($LASTEXITCODE -ne 0) { throw "Could not fetch the pinned vcpkg commit: $env:VCPKG_GIT_COMMIT_ID" }
+          git -C $vcpkgRoot checkout --detach --force FETCH_HEAD
+          if ($LASTEXITCODE -ne 0) { throw "Could not check out the pinned vcpkg commit." }
+          $actualCommit = (& git -C $vcpkgRoot rev-parse HEAD).Trim()
+          if ($LASTEXITCODE -ne 0 -or $actualCommit -ne $env:VCPKG_GIT_COMMIT_ID) { throw "Unexpected vcpkg commit. Expected $env:VCPKG_GIT_COMMIT_ID, got $actualCommit" }
+          & (Join-Path $vcpkgRoot "bootstrap-vcpkg.bat") -disableMetrics
+          if ($LASTEXITCODE -ne 0) { throw "vcpkg bootstrap failed." }
+          if (-not (Test-Path -LiteralPath (Join-Path $vcpkgRoot "vcpkg.exe") -PathType Leaf)) { throw "vcpkg.exe was not created by bootstrap." }
+          "VCPKG_ROOT=$vcpkgRoot" >> $env:GITHUB_ENV
+          $vcpkgRoot >> $env:GITHUB_PATH
+          Write-Host "Pinned vcpkg commit: $actualCommit"
+
+      - name: 整合 vcpkg
+        shell: pwsh
+        working-directory: ${{ github.workspace }}\vcpkg
+        run: |
+          .\vcpkg.exe integrate install
+          if ($LASTEXITCODE -ne 0) { throw "vcpkg integrate install failed." }
+
+      - name: 編譯原生圖片比對核心
+        shell: pwsh
+        run: |
+          $solutionDir = (Join-Path $env:GITHUB_WORKSPACE "src").TrimEnd('\') + '\'
+          & msbuild ".\src\AntiDupl\AntiDupl.vcxproj" /m /p:Configuration=Publish /p:Platform=x64 "/p:SolutionDir=$solutionDir"
+          if ($LASTEXITCODE -ne 0) { throw "Native AntiDupl core build failed." }
+
+      - name: 發佈 WinForms 單一版本
+        shell: pwsh
+        run: |
+          $solutionDir = (Join-Path $env:GITHUB_WORKSPACE "src").TrimEnd('\') + '\'
+          & msbuild ".\src\AntiDupl.NET.WinForms\AntiDupl.NET.WinForms.csproj" /m -restore -t:Publish /p:Configuration=Publish /p:Platform=x64 "/p:SolutionDir=$solutionDir" /p:PublishProfile="AntiDuplPublishSingleFile"
+          if ($LASTEXITCODE -ne 0) { throw "WinForms publish failed." }
+
+      - name: 封裝 WinForms SingleFilePortable
+        shell: pwsh
+        run: |
+          Push-Location .\cmd
+          try {
+            .\MakePublish.cmd
+            if ($LASTEXITCODE -ne 0) { throw "SingleFilePortable packaging failed." }
+          } finally { Pop-Location }
+
+      - name: 驗證 Portable 封裝內容
+        shell: pwsh
+        run: |
+          $packageDir = Join-Path $env:GITHUB_WORKSPACE "out/publish/AntiDupl.NET-${{ steps.version.outputs.content }}"
+          $requiredFiles = @("AntiDupl.NET.WinForms.exe", "AntiDupl.NET.WinForms.runtimeconfig.json", "AntiDupl.dll")
+          if (-not (Test-Path -LiteralPath $packageDir -PathType Container)) { throw "Portable package directory was not created: $packageDir" }
+          foreach ($file in $requiredFiles) {
+            $filePath = Join-Path $packageDir $file
+            if (-not (Test-Path -LiteralPath $filePath -PathType Leaf)) { throw "Required package file is missing: $filePath" }
+          }
+          $resourceDir = Join-Path $packageDir "data/resources"
+          if (-not (Test-Path -LiteralPath $resourceDir -PathType Container)) { throw "Application resources directory is missing: $resourceDir" }
+          Write-Host "Verified portable package directory: $packageDir"
+
+      - name: 上傳 WinForms Portable 封裝
+        uses: actions/upload-artifact@v7
+        with:
+          name: AntiDupl.NET-${{ steps.version.outputs.content }}-WinForms-Portable
+          path: out/publish/AntiDupl.NET-${{ steps.version.outputs.content }}/
+          if-no-files-found: error
+          retention-days: 30

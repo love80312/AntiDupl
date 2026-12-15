@@ -1,0 +1,145 @@
+name: AntiDupl｜舊版發佈與 VirusTotal 掃描
+
+on:
+  workflow_dispatch:
+
+env:
+  VCPKG_DEFAULT_TRIPLET: x64-windows-static
+
+jobs:
+  build:
+    name: 舊版 Debug／Release／Publish 建置
+    strategy:
+      matrix:
+        configuration: [Debug, Release, Publish]
+    runs-on: windows-latest
+    env:
+      Solution_Name: ./src/AntiDupl.sln
+    steps:
+      - name: 取得原始碼
+        uses: actions/checkout@v3
+      - name: 讀取版本號
+        id: version
+        uses: juliangruber/read-file-action@v1
+        with:
+          path: ./src/version.txt
+      - name: 設定 MSBuild
+        uses: microsoft/setup-msbuild@v2
+      - name: 還原 NuGet 套件
+        working-directory: ${{env.GITHUB_WORKSPACE}}
+        run: nuget restore ${{env.Solution_Name}}
+      - name: 執行並快取 vcpkg 相依套件
+        uses: lukka/run-vcpkg@v11
+        with:
+          vcpkgGitCommitId: 3b9d086009cc1c2256e9c28ad44a00036fbd9b26
+          vcpkgJsonGlob: src/vcpkg.json
+          runVcpkgInstall: false
+      - name: 整合 vcpkg
+        working-directory: ${{env.VCPKG_ROOT}}
+        run: |
+          ${{ github.workspace }}/vcpkg/vcpkg.exe integrate install
+      - name: 編譯 Debug／Release
+        if: matrix.configuration == 'Release' || matrix.configuration == 'Debug'
+        working-directory: ${{env.GITHUB_WORKSPACE}}
+        run: msbuild /p:Configuration=$env:Configuration /p:Platform=x64 $env:Solution_Name
+        env:
+          Configuration: ${{ matrix.configuration }}
+      - name: 發佈 Publish
+        if: matrix.configuration == 'Publish'
+        working-directory: ${{env.GITHUB_WORKSPACE}}
+        run: msbuild $env:Solution_Name /p:Configuration=$env:Configuration /p:Platform=x64 -restore -t:Publish -p:PublishProfile="AntiDuplPublishSingleFile"
+        env:
+          Configuration: ${{ matrix.configuration }}
+      - name: 製作 Release 執行檔與來源檔
+        if: matrix.configuration == 'Release'
+        working-directory: ${{env.GITHUB_WORKSPACE}}
+        run: |
+          cd cmd
+          .\MakeBin.cmd
+      - name: 製作 Publish 執行檔與來源檔
+        if: matrix.configuration == 'Publish'
+        working-directory: ${{env.GITHUB_WORKSPACE}}
+        run: |
+          cd cmd
+          .\MakePublish.cmd
+      - name: 上傳 Release 建置成果
+        if: matrix.configuration == 'Release'
+        uses: actions/upload-artifact@v4
+        with:
+          name: "AntiDupl.NET-${{ steps.version.outputs.content }} build"
+          path: |
+            ${{ github.workspace }}\out\bin\AntiDupl.NET-${{ steps.version.outputs.content }}.exe
+            ${{ github.workspace }}\out\bin\AntiDupl.NET-${{ steps.version.outputs.content }}.exe.hash.txt
+            ${{ github.workspace }}\out\bin\AntiDupl.NET-${{ steps.version.outputs.content }}.zip
+            ${{ github.workspace }}\out\bin\AntiDupl.NET-${{ steps.version.outputs.content }}.zip.hash.txt
+      - name: 上傳 SingleFilePortable 建置成果
+        if: matrix.configuration == 'Publish'
+        uses: actions/upload-artifact@v4
+        with:
+          name: "AntiDupl.NET-${{ steps.version.outputs.content }} build SingleFilePortable"
+          path: |
+            ${{ github.workspace }}\out\Publish\AntiDupl.NET-${{ steps.version.outputs.content }}_SingleFilePortable.exe
+            ${{ github.workspace }}\out\Publish\AntiDupl.NET-${{ steps.version.outputs.content }}_SingleFilePortable.exe.hash.txt
+            ${{ github.workspace }}\out\Publish\AntiDupl.NET-${{ steps.version.outputs.content }}_SingleFilePortable.zip
+            ${{ github.workspace }}\out\Publish\AntiDupl.NET-${{ steps.version.outputs.content }}_SingleFilePortable.zip.hash.txt
+
+  create-draft-release:
+    name: 建立草稿 Release 並執行 VirusTotal 掃描
+    if: startsWith(github.ref, 'refs/tags/')
+    needs: build
+    runs-on: windows-latest
+    steps:
+      - name: 設定 MSYS2
+        uses: msys2/setup-msys2@v2
+      - name: 取得原始碼
+        uses: actions/checkout@v3
+      - name: 讀取版本號
+        id: version
+        uses: juliangruber/read-file-action@v1
+        with:
+          path: ./src/version.txt
+      - name: 下載 Release 建置成果
+        uses: actions/download-artifact@v4.1.7
+        with:
+          name: "AntiDupl.NET-${{ steps.version.outputs.content }} build"
+      - name: 下載 SingleFilePortable 建置成果
+        uses: actions/download-artifact@v4.1.7
+        with:
+          name: "AntiDupl.NET-${{ steps.version.outputs.content }} build SingleFilePortable"
+      - name: 執行 VirusTotal 掃描
+        id: scan_files
+        uses: crazy-max/ghaction-virustotal@v3
+        with:
+          vt_api_key: ${{ secrets.VT_API_KEY }}
+          files: |
+            AntiDupl.NET-${{ steps.version.outputs.content }}.exe
+            AntiDupl.NET-${{ steps.version.outputs.content }}.zip
+            AntiDupl.NET-${{ steps.version.outputs.content }}_SingleFilePortable.exe
+            AntiDupl.NET-${{ steps.version.outputs.content }}_SingleFilePortable.zip
+      - name: 產生 VirusTotal 結果摘要
+        shell: msys2 {0}
+        run: |
+          echo "🛡 [VirusTotal GitHub Action](https://github.com/crazy-max/ghaction-virustotal) analysis:" >> body.txt
+          echo "" >> body.txt
+          analysis="${{ steps.scan_files.outputs.analysis }}"
+          while read -d, -r pair; do
+            IFS='=' read -r filename analysisURL <<<"$pair"
+            echo "* [$(basename $filename)]($analysisURL)" >> body.txt
+          done <<<"$analysis,"
+      - name: 發佈 GitHub 草稿 Release
+        uses: softprops/action-gh-release@v1
+        with:
+          name: "AntiDupl.NET v${{ steps.version.outputs.content }}"
+          body_path: body.txt
+          prerelease: true
+          files: |
+            AntiDupl.NET-${{ steps.version.outputs.content }}.exe
+            AntiDupl.NET-${{ steps.version.outputs.content }}.exe.hash.txt
+            AntiDupl.NET-${{ steps.version.outputs.content }}.zip
+            AntiDupl.NET-${{ steps.version.outputs.content }}.zip.hash.txt
+            AntiDupl.NET-${{ steps.version.outputs.content }}_SingleFilePortable.exe
+            AntiDupl.NET-${{ steps.version.outputs.content }}_SingleFilePortable.exe.hash.txt
+            AntiDupl.NET-${{ steps.version.outputs.content }}_SingleFilePortable.zip
+            AntiDupl.NET-${{ steps.version.outputs.content }}_SingleFilePortable.zip.hash.txt
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}

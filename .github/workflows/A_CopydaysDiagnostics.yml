@@ -1,0 +1,271 @@
+name: AntiDupl｜Copydays 區塊診斷
+run-name: AntiDupl｜Copydays（${{ inputs.diagnostic_mode || '原生 32×32 區域診斷（自動）' }}）
+
+on:
+  push:
+    branches:
+      - a_float
+    paths:
+      - '.github/workflows/A_CopydaysDiagnostics.yml'
+      - 'tests/public_benchmark/native_diagnostics/**'
+      - 'tests/public_benchmark/select_copydays_native_diagnostic_pairs.py'
+      - 'tests/public_benchmark/prepare_public_benchmarks.py'
+      - 'src/AntiDupl/**'
+      - 'src/Prop.props'
+      - 'src/vcpkg.json'
+  workflow_dispatch:
+    inputs:
+      diagnostic_mode:
+        description: 選擇區塊診斷方法
+        required: true
+        type: choice
+        options:
+          - Python 區域診斷
+          - 原生 32×32 區域診斷
+        default: Python 區域診斷
+      source_run_id:
+        description: 提供含有 Native Copydays 分數報告的公開資料集測試 Run ID
+        required: true
+        type: string
+        default: '49610311329'
+      source_artifact_name:
+        description: 來源 Run 的報告 Artifact 名稱
+        required: true
+        type: string
+        default: AntiDupl-Copydays-Feature-Research-e853086cff53ee4e0d0e18ec17517fdce005b89d
+
+permissions:
+  contents: read
+  actions: read
+
+concurrency:
+  group: antidupl-copydays-diagnostics-${{ github.ref }}
+  cancel-in-progress: true
+
+env:
+  VCPKG_DEFAULT_TRIPLET: x64-windows-static
+  VCPKG_GIT_COMMIT_ID: dc08455850e5c2ad9f78206872d4d6ddd668c4a6
+  VCPKG_BINARY_SOURCES: 'clear;files,${{ github.workspace }}/.vcpkg-cache,readwrite'
+  SOURCE_RUN_ID: ${{ inputs.source_run_id || '49610311329' }}
+  SOURCE_ARTIFACT_NAME: ${{ inputs.source_artifact_name || 'AntiDupl-Copydays-Feature-Research-e853086cff53ee4e0d0e18ec17517fdce005b89d' }}
+
+jobs:
+  python-region:
+    name: Python 影像 16 區域分數診斷
+    if: github.event_name == 'workflow_dispatch' && inputs.diagnostic_mode == 'Python 區域診斷'
+    runs-on: windows-2025
+    timeout-minutes: 60
+    steps:
+      - name: 取得指定版本程式碼
+        uses: actions/checkout@v7
+      - name: 設定 Python 3.13
+        uses: actions/setup-python@v7
+        with:
+          python-version: '3.13'
+      - name: 安裝影像分析依賴
+        shell: pwsh
+        run: |
+          python -m pip install --disable-pip-version-check --no-warn-script-location numpy pillow
+          if ($LASTEXITCODE -ne 0) { throw '無法安裝 Pillow／NumPy。' }
+      - name: 下載既有 Native 基準報告
+        uses: actions/download-artifact@v8
+        with:
+          name: ${{ env.SOURCE_ARTIFACT_NAME }}
+          run-id: ${{ env.SOURCE_RUN_ID }}
+          github-token: ${{ github.token }}
+          path: ${{ runner.temp }}/antidupl-copydays-source-reports
+      - name: 驗證來源報告並建立暫存目錄
+        id: paths
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $source = Join-Path $env:RUNNER_TEMP 'antidupl-copydays-source-reports'
+          $reports = Join-Path $env:RUNNER_TEMP 'antidupl-copydays-python-reports'
+          $data = Join-Path $env:RUNNER_TEMP 'antidupl-copydays-python-data'
+          New-Item -ItemType Directory -Path $reports -Force | Out-Null
+          foreach ($name in @('Copydays_images.csv','copydays_threshold_pair_scores.csv','copydays_threshold_operating_points.csv')) {
+            if (-not (Test-Path -LiteralPath (Join-Path $source $name) -PathType Leaf)) { throw "來源 Artifact 缺少必要檔案：$name" }
+          }
+          "source_root=$source" >> $env:GITHUB_OUTPUT
+          "report_root=$reports" >> $env:GITHUB_OUTPUT
+          "data_root=$data" >> $env:GITHUB_OUTPUT
+      - name: 下載並準備官方 Copydays 資料集
+        shell: pwsh
+        env:
+          DATA_ROOT: ${{ steps.paths.outputs.data_root }}
+        run: |
+          python 'tests/public_benchmark/prepare_public_benchmarks.py' --output-root $env:DATA_ROOT --download-copydays --copydays-only
+          if ($LASTEXITCODE -ne 0) { throw 'Copydays 資料集下載／解壓縮失敗。' }
+      - name: 計算選定配對與方向的 16 區域分數
+        shell: pwsh
+        env:
+          DATA_ROOT: ${{ steps.paths.outputs.data_root }}
+          REPORT_ROOT: ${{ steps.paths.outputs.report_root }}
+          SOURCE_ROOT: ${{ steps.paths.outputs.source_root }}
+        run: |
+          $dataset = Join-Path $env:DATA_ROOT 'Copydays'
+          python 'tests/public_benchmark/analyze_copydays_blockssim_regions.py' --dataset-root $dataset --manifest (Join-Path $env:SOURCE_ROOT 'Copydays_images.csv') --pair-scores (Join-Path $env:SOURCE_ROOT 'copydays_threshold_pair_scores.csv') --operating-points (Join-Path $env:SOURCE_ROOT 'copydays_threshold_operating_points.csv') --output-dir $env:REPORT_ROOT
+          if ($LASTEXITCODE -ne 0) { throw 'BlockSSIM Python 區域分析失敗。' }
+      - name: 清除所有 Copydays 原始圖片
+        if: always()
+        shell: pwsh
+        env:
+          DATA_ROOT: ${{ steps.paths.outputs.data_root }}
+        run: |
+          if (-not [string]::IsNullOrWhiteSpace($env:DATA_ROOT) -and (Test-Path -LiteralPath $env:DATA_ROOT)) { Remove-Item -LiteralPath $env:DATA_ROOT -Recurse -Force }
+          if ($env:DATA_ROOT -and (Test-Path -LiteralPath $env:DATA_ROOT)) { throw 'Copydays 原始圖片目錄仍存在，拒絕上傳報告。' }
+          Add-Content -LiteralPath $env:GITHUB_STEP_SUMMARY -Value 'PASS：下載封存檔與來源圖片已在上傳前移除。'
+      - name: 上傳 Python 區域診斷報告
+        if: always()
+        uses: actions/upload-artifact@v7
+        with:
+          name: AntiDupl-Copydays-BlockSSIM-Region-Diagnostics-${{ github.sha }}
+          path: ${{ steps.paths.outputs.report_root }}/*
+          if-no-files-found: warn
+          retention-days: 7
+
+  native-region:
+    name: 原生 BlockSSIM 32×32 區域稽核
+    if: github.event_name == 'push' || (github.event_name == 'workflow_dispatch' && inputs.diagnostic_mode == '原生 32×32 區域診斷')
+    runs-on: windows-2025
+    timeout-minutes: 120
+    steps:
+      - name: 取得指定版本程式碼
+        uses: actions/checkout@v7
+      - name: 設定 Python 3.13
+        uses: actions/setup-python@v6
+        with:
+          python-version: '3.13'
+      - name: 設定 MSBuild x64
+        uses: microsoft/setup-msbuild@v3
+        with:
+          msbuild-architecture: x64
+      - name: 還原固定版本 vcpkg 二進位快取
+        uses: actions/cache@v5
+        with:
+          path: .vcpkg-cache
+          key: vcpkg-win2025-x64-static-${{ env.VCPKG_GIT_COMMIT_ID }}-${{ hashFiles('src/vcpkg.json', 'src/triplets/**', 'src/ports/**') }}
+          restore-keys: |
+            vcpkg-win2025-x64-static-${{ env.VCPKG_GIT_COMMIT_ID }}-
+      - name: 安裝並驗證固定版本 vcpkg
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $root = Join-Path $env:GITHUB_WORKSPACE 'vcpkg'
+          if (Test-Path -LiteralPath $root) { Remove-Item -LiteralPath $root -Recurse -Force }
+          New-Item -ItemType Directory -Path $root -Force | Out-Null
+          git -C $root init --quiet
+          if ($LASTEXITCODE -ne 0) { throw '無法初始化 vcpkg。' }
+          git -C $root remote add origin https://github.com/microsoft/vcpkg.git
+          if ($LASTEXITCODE -ne 0) { throw '無法設定 vcpkg 遠端。' }
+          git -C $root fetch --no-tags --depth=1 origin $env:VCPKG_GIT_COMMIT_ID
+          if ($LASTEXITCODE -ne 0) { throw '無法下載指定 vcpkg 版本。' }
+          git -C $root checkout --detach --force FETCH_HEAD
+          if ($LASTEXITCODE -ne 0) { throw '無法切換指定 vcpkg 版本。' }
+          $actual = (& git -C $root rev-parse HEAD).Trim()
+          if ($LASTEXITCODE -ne 0 -or $actual -ne $env:VCPKG_GIT_COMMIT_ID) { throw "vcpkg 版本不符：$actual" }
+          & (Join-Path $root 'bootstrap-vcpkg.bat') -disableMetrics
+          if ($LASTEXITCODE -ne 0) { throw 'vcpkg bootstrap 失敗。' }
+          if (-not (Test-Path -LiteralPath (Join-Path $root 'vcpkg.exe') -PathType Leaf)) { throw '未產生 vcpkg.exe。' }
+          "VCPKG_ROOT=$root" >> $env:GITHUB_ENV
+          $root >> $env:GITHUB_PATH
+      - name: 整合 vcpkg
+        shell: pwsh
+        working-directory: ${{ github.workspace }}\vcpkg
+        run: |
+          .\vcpkg.exe integrate install
+          if ($LASTEXITCODE -ne 0) { throw 'vcpkg integrate install 失敗。' }
+      - name: 建立診斷建置與暫存目錄
+        id: paths
+        shell: pwsh
+        run: |
+          $root = Join-Path $env:RUNNER_TEMP 'antidupl-copydays-native-blockssim'
+          $paths = @{ report_root=(Join-Path $root 'reports'); data_root=(Join-Path $root 'dataset'); source_root=(Join-Path $root 'source-reports'); user_root=(Join-Path $root 'native-user-data'); pair_csv=(Join-Path $root 'selected-pairs.csv'); bin_root=(Join-Path $root 'build\bin'); obj_root=(Join-Path $root 'build\obj') }
+          foreach ($path in $paths.Values) { if ($path -like '*\reports' -or $path -like '*\bin' -or $path -like '*\obj') { New-Item -ItemType Directory -Path $path -Force | Out-Null } }
+          foreach ($key in $paths.Keys) { "$key=$($paths[$key])" >> $env:GITHUB_OUTPUT }
+      - name: 編譯獨立原生診斷程式
+        shell: pwsh
+        run: |
+          $solutionDir = (Join-Path $env:GITHUB_WORKSPACE 'src').TrimEnd('\') + '\'
+          $project = Join-Path $env:GITHUB_WORKSPACE 'tests/public_benchmark/native_diagnostics/AntiDuplCopydaysNativeDiagnostics.vcxproj'
+          $outDir = '${{ steps.paths.outputs.bin_root }}'.TrimEnd('\') + '\'
+          $intDir = '${{ steps.paths.outputs.obj_root }}'.TrimEnd('\') + '\'
+          & msbuild $project /m /p:Configuration=Release /p:Platform=x64 "/p:SolutionDir=$solutionDir" "/p:OutDir=$outDir" "/p:IntDir=$intDir"
+          if ($LASTEXITCODE -ne 0) { throw '原生 BlockSSIM 診斷程式編譯失敗。' }
+          if (-not (Test-Path -LiteralPath (Join-Path $outDir 'AntiDuplCopydaysNativeDiagnostics.exe') -PathType Leaf)) { throw '未產生原生診斷執行檔。' }
+      - name: 下載既有 Native Copydays 基準報告
+        uses: actions/download-artifact@v8
+        with:
+          name: ${{ env.SOURCE_ARTIFACT_NAME }}
+          run-id: ${{ env.SOURCE_RUN_ID }}
+          github-token: ${{ github.token }}
+          path: ${{ steps.paths.outputs.source_root }}
+      - name: 驗證基準報告檔案
+        shell: pwsh
+        env:
+          SOURCE_ROOT: ${{ steps.paths.outputs.source_root }}
+        run: |
+          foreach ($name in @('Copydays_images.csv','copydays_threshold_pair_scores.csv','copydays_threshold_operating_points.csv')) { if (-not (Test-Path -LiteralPath (Join-Path $env:SOURCE_ROOT $name) -PathType Leaf)) { throw "來源報告缺少 $name。" } }
+      - name: 下載並準備 Copydays Original 與 Strong
+        shell: pwsh
+        env:
+          DATA_ROOT: ${{ steps.paths.outputs.data_root }}
+        run: |
+          python 'tests/public_benchmark/prepare_public_benchmarks.py' --output-root $env:DATA_ROOT --download-copydays --copydays-only
+          if ($LASTEXITCODE -ne 0) { throw 'Copydays 資料集下載／準備失敗。' }
+          if (-not (Test-Path -LiteralPath (Join-Path $env:DATA_ROOT 'Copydays\raw') -PathType Container)) { throw 'Copydays raw 圖片目錄不存在。' }
+      - name: 選取 327 組正例與 Native 負例候選
+        shell: pwsh
+        env:
+          SOURCE_ROOT: ${{ steps.paths.outputs.source_root }}
+          PAIR_CSV: ${{ steps.paths.outputs.pair_csv }}
+        run: |
+          python 'tests/public_benchmark/select_copydays_native_diagnostic_pairs.py' --manifest (Join-Path $env:SOURCE_ROOT 'Copydays_images.csv') --pair-scores (Join-Path $env:SOURCE_ROOT 'copydays_threshold_pair_scores.csv') --operating-points (Join-Path $env:SOURCE_ROOT 'copydays_threshold_operating_points.csv') --output $env:PAIR_CSV
+          if ($LASTEXITCODE -ne 0) { throw 'Native 診斷配對選取失敗。' }
+          $count = (Import-Csv $env:PAIR_CSV).Count
+          if ($count -ne 327) { throw "預期 327 組診斷配對，實際 $count 組。" }
+          Write-Host "已選取 $count 組（預期 2,616 個方向／41,856 筆區域分數）。"
+      - name: 計算八種方向的原生 16 區域分數
+        shell: pwsh
+        env:
+          DATA_ROOT: ${{ steps.paths.outputs.data_root }}
+          PAIR_CSV: ${{ steps.paths.outputs.pair_csv }}
+          USER_ROOT: ${{ steps.paths.outputs.user_root }}
+          REPORT_ROOT: ${{ steps.paths.outputs.report_root }}
+          BIN_ROOT: ${{ steps.paths.outputs.bin_root }}
+        run: |
+          $exe = Join-Path $env:BIN_ROOT 'AntiDuplCopydaysNativeDiagnostics.exe'
+          & $exe (Join-Path $env:DATA_ROOT 'Copydays') $env:PAIR_CSV $env:USER_ROOT $env:REPORT_ROOT
+          if ($LASTEXITCODE -ne 0) { throw "原生區域診斷失敗，結束碼 $LASTEXITCODE。" }
+          foreach ($name in @('copydays_blockssim_native_regions.csv','copydays_blockssim_native_pair_summary.csv','copydays_blockssim_native_image_index.csv','copydays_blockssim_native_validation.csv','README_Native_BlockSSIM_Diagnostics.txt')) { if (-not (Test-Path -LiteralPath (Join-Path $env:REPORT_ROOT $name) -PathType Leaf)) { throw "缺少原生診斷輸出：$name" } }
+      - name: 發布原生區域診斷摘要
+        if: success()
+        shell: pwsh
+        env:
+          REPORT_ROOT: ${{ steps.paths.outputs.report_root }}
+        run: |
+          $validation = Import-Csv (Join-Path $env:REPORT_ROOT 'copydays_blockssim_native_validation.csv')
+          $lookup = @{}
+          foreach ($row in $validation) { $lookup[$row.metric] = $row.value }
+          $lines = @('## Native Copydays BlockSSIM 區域診斷','','| 指標 | 結果 |','|---|---:|',"| 診斷配對 | $($lookup['diagnostic_pair_count']) |","| 解碼圖片 | $($lookup['manifest_selected_image_count']) |","| 原生方向 | $($lookup['native_orientation_rows']) |","| 原生 16 區域分數 | $([int]$lookup['native_orientation_rows'] * 16) |","| Original–Strong 正例 | $($lookup['originalstrong_positive_pair_count']) |","| Strong–Strong 正例 | $($lookup['strongstrong_positive_pair_count']) |","| Native 負例候選 | $($lookup['negative_native_candidate_pair_count']) |","| 門檻 50 負例候選通過數 | $($lookup['negative_native_candidates_with_any_threshold50_pass']) |","| Native 分數校準一致 | $($lookup['native_calibration_delta_within_1e-8']) / $($lookup['native_calibration_pair_count']) |",'','負例僅限既有 Native 廣泛掃描所選候選，並非完整 specificity 基準。','此診斷不會修改正式演算法、門檻或旋轉選擇邏輯。')
+          Add-Content -LiteralPath $env:GITHUB_STEP_SUMMARY -Value ($lines -join "`n")
+      - name: 清除下載的圖片、封存檔與來源報告暫存
+        if: always()
+        shell: pwsh
+        env:
+          DATA_ROOT: ${{ steps.paths.outputs.data_root }}
+          SOURCE_ROOT: ${{ steps.paths.outputs.source_root }}
+          USER_ROOT: ${{ steps.paths.outputs.user_root }}
+          PAIR_CSV: ${{ steps.paths.outputs.pair_csv }}
+        run: |
+          foreach ($path in @($env:DATA_ROOT,$env:SOURCE_ROOT,$env:USER_ROOT,$env:PAIR_CSV)) { if (-not [string]::IsNullOrWhiteSpace($path) -and (Test-Path -LiteralPath $path)) { Remove-Item -LiteralPath $path -Recurse -Force } }
+          if ($env:DATA_ROOT -and (Test-Path -LiteralPath $env:DATA_ROOT)) { throw 'Copydays 圖片暫存目錄仍存在。' }
+          Add-Content -LiteralPath $env:GITHUB_STEP_SUMMARY -Value 'PASS：來源圖片、封存檔、來源報告暫存及使用者資料已清除。'
+      - name: 上傳原生區域數值報告
+        if: always()
+        uses: actions/upload-artifact@v7
+        with:
+          name: AntiDupl-Copydays-Native-BlockSSIM-Diagnostics-${{ github.sha }}
+          path: ${{ steps.paths.outputs.report_root }}/*
+          if-no-files-found: warn
+          retention-days: 7
