@@ -92,10 +92,9 @@ def run_feature_adapter_smoke_test(dataset_root: Path, report_root: Path) -> Non
         )
 
     pair_rows = read_rows(output_dir / "copydays_feature_research_pair_scores.csv")
-    validation = {
-        row["metric"]: row["value"]
-        for row in read_rows(output_dir / "copydays_feature_research_validation.csv")
-    }
+    validation_rows = read_rows(output_dir / "copydays_feature_research_validation.csv")
+    validation = {row["metric"]: row["value"] for row in validation_rows}
+    validation_notes = {row["metric"]: row["note"] for row in validation_rows}
     comparison = read_rows(output_dir / "copydays_feature_research_comparison.csv")
     native_rows = [
         row for row in comparison
@@ -122,8 +121,12 @@ def run_feature_adapter_smoke_test(dataset_root: Path, report_root: Path) -> Non
     if not readme_path.is_file():
         raise RuntimeError("Adapter did not rename the generated feature-research README for UKBench.")
     readme_text = readme_path.read_text(encoding="utf-8")
-    if "UKBench transformed-sample images" not in readme_text:
-        raise RuntimeError("Adapter report still describes the active corpus as Copydays Original + Strong.")
+    if "AntiDupl UKBench Feature Research" not in readme_text:
+        raise RuntimeError("Adapter README does not identify the UKBench research report.")
+    if validation_notes.get("image_count") != "UKBench transformed-sample images.":
+        raise RuntimeError(
+            "Adapter validation metadata still describes the active corpus as Copydays Original + Strong."
+        )
 
 
 def main() -> int:
