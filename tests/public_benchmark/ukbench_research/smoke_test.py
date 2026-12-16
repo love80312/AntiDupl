@@ -51,6 +51,7 @@ def run_feature_adapter_smoke_test(dataset_root: Path, report_root: Path) -> Non
     manifest_path = dataset_root / "images.csv"
     native_path = report_root / "native_operating_points.csv"
     output_dir = report_root / "adapter_feature_output"
+    output_dir.mkdir(parents=True, exist_ok=True)
     write_rows(
         native_path,
         [
