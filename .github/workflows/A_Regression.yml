@@ -1,0 +1,543 @@
+﻿name: AntiDupl｜核心與圖片品質回歸測試
+
+on:
+  push:
+    branches:
+      - a_float
+  workflow_dispatch:
+    inputs:
+      test_suite:
+        description: 選擇要執行的測試範圍
+        required: true
+        type: choice
+        options:
+          - 全部
+          - 核心回歸
+          - 圖片品質
+        default: 全部
+
+permissions:
+  contents: read
+  actions: read
+
+concurrency:
+  group: antidupl-regression-${{ github.ref }}-${{ github.sha }}
+  cancel-in-progress: true
+
+jobs:
+  native-tests:
+    if: github.event_name == 'push' || inputs.test_suite == '全部' || inputs.test_suite == '核心回歸'
+    name: 原生演算法、旋轉、記憶體、快取與介面回歸
+    runs-on: windows-2025
+    timeout-minutes: 240
+    steps:
+      - name: 取得本次測試的確切版本
+        uses: actions/checkout@v7
+        with:
+          ref: ${{ github.sha }}
+
+      - name: 等待相同 SHA 的 WinForms 建置完成
+        id: build
+        shell: pwsh
+        env:
+          GITHUB_TOKEN: ${{ github.token }}
+        run: |
+          $workflowPath = "A_CI.yml"
+          $branch = "a_float"
+          $apiUrl = "$env:GITHUB_API_URL/repos/$env:GITHUB_REPOSITORY/actions/workflows/$workflowPath/runs?branch=$branch&head_sha=$env:GITHUB_SHA&per_page=20"
+          $headers = @{
+            Accept = "application/vnd.github+json"
+            Authorization = "Bearer $env:GITHUB_TOKEN"
+            "X-GitHub-Api-Version" = "2022-11-28"
+          }
+          $deadline = [DateTimeOffset]::UtcNow.AddMinutes(120)
+          $buildRun = $null
+          while ([DateTimeOffset]::UtcNow -lt $deadline) {
+            try {
+              $response = Invoke-RestMethod -Method Get -Uri $apiUrl -Headers $headers
+              $buildRun = $response.workflow_runs | Where-Object { $_.head_sha -eq $env:GITHUB_SHA -and $_.path -eq '.github/workflows/A_CI.yml' } | Sort-Object run_number -Descending | Select-Object -First 1
+            } catch {
+              $response = $_.Exception.Response
+              $statusCode = 0
+              if ($null -ne $response -and $null -ne $response.StatusCode) { $statusCode = [int]$response.StatusCode }
+              if ($statusCode -in @(401, 403, 404)) { throw "GitHub API rejected the matching-build query (HTTP $statusCode). Check Actions: read permission and A_CI.yml workflow path. $($_.Exception.Message)" }
+              Write-Warning "Could not query the matching build run yet: $($_.Exception.Message)"
+              $buildRun = $null
+            }
+            if ($null -ne $buildRun) {
+              Write-Host "Matching WinForms build run #$($buildRun.run_number): event=$($buildRun.event), status=$($buildRun.status), conclusion=$($buildRun.conclusion)"
+              if ($buildRun.status -eq "completed") {
+                if ($buildRun.conclusion -ne "success") { throw "The matching AntiDupl WinForms build did not succeed (run $($buildRun.id), conclusion=$($buildRun.conclusion)). Native tests are not started." }
+                break
+              }
+            } else { Write-Host "Waiting for A_CI.yml to register a build for commit $env:GITHUB_SHA ..." }
+            Start-Sleep -Seconds 15
+          }
+          if ($null -eq $buildRun -or $buildRun.status -ne "completed" -or $buildRun.conclusion -ne "success") { throw "Timed out waiting for a successful A_CI.yml build for commit $env:GITHUB_SHA." }
+          $version = (Get-Content -LiteralPath "src/version.txt" -Raw).Trim()
+          if ([string]::IsNullOrWhiteSpace($version)) { throw "src/version.txt is empty." }
+          $artifactName = "AntiDupl.NET-$version-WinForms-Portable"
+          "run_id=$($buildRun.id)" >> $env:GITHUB_OUTPUT
+          "artifact_name=$artifactName" >> $env:GITHUB_OUTPUT
+          Write-Host "Build run ID: $($buildRun.id)"
+          Write-Host "Build artifact: $artifactName"
+          Write-Host "Build commit: $($buildRun.head_sha)"
+
+      - name: 下載同一版本的 WinForms Portable 封裝
+        uses: actions/download-artifact@v8
+        with:
+          name: ${{ steps.build.outputs.artifact_name }}
+          run-id: ${{ steps.build.outputs.run_id }}
+          github-token: ${{ github.token }}
+          path: ${{ runner.temp }}/antidupl-native-test-artifacts
+
+      - name: 定位並驗證原生 DLL
+        id: package
+        shell: pwsh
+        run: |
+          $artifactRoot = Join-Path $env:RUNNER_TEMP "antidupl-native-test-artifacts"
+          if (-not (Test-Path -LiteralPath $artifactRoot -PathType Container)) { throw "The build artifact download directory does not exist: $artifactRoot" }
+          $dll = Get-ChildItem -LiteralPath $artifactRoot -Filter "AntiDupl.dll" -File -Recurse |
+            Where-Object { Test-Path -LiteralPath (Join-Path $_.DirectoryName "AntiDupl.NET.WinForms.exe") -PathType Leaf } |
+            Select-Object -First 1
+          if ($null -eq $dll) { throw "The downloaded WinForms portable artifact does not contain AntiDupl.dll and AntiDupl.NET.WinForms.exe in the same directory." }
+          $resourceDirectory = Join-Path $dll.DirectoryName "data/resources"
+          if (-not (Test-Path -LiteralPath $resourceDirectory -PathType Container)) { throw "The portable package resource directory is missing: $resourceDirectory" }
+          "ANTIDUPL_DLL_DIR=$($dll.DirectoryName)" >> $env:GITHUB_ENV
+          "ready=true" >> $env:GITHUB_OUTPUT
+          Write-Host "Native DLL: $($dll.FullName)"
+
+      - name: 定位 Visual Studio C++ 編譯環境
+        id: compiler
+        shell: pwsh
+        run: |
+          $programFilesX86 = [Environment]::GetEnvironmentVariable("ProgramFiles(x86)")
+          if ([string]::IsNullOrWhiteSpace($programFilesX86)) { throw "ProgramFiles(x86) environment variable is missing." }
+          $vswhere = Join-Path $programFilesX86 "Microsoft Visual Studio\Installer\vswhere.exe"
+          if (-not (Test-Path -LiteralPath $vswhere -PathType Leaf)) { throw "vswhere.exe was not found: $vswhere" }
+          $vsInstallPath = & $vswhere -latest -products "*" -requires Microsoft.VisualStudio.Component.VC.Tools.x86.x64 -property installationPath
+          if ($LASTEXITCODE -ne 0 -or [string]::IsNullOrWhiteSpace(($vsInstallPath | Select-Object -First 1))) { throw "Could not locate the Visual Studio installation containing MSVC." }
+          $vsInstallPath = ($vsInstallPath | Select-Object -First 1).Trim()
+          $vcvars = Join-Path $vsInstallPath "VC\Auxiliary\Build\vcvars64.bat"
+          if (-not (Test-Path -LiteralPath $vcvars -PathType Leaf)) { throw "The x64 MSVC environment script was not found: $vcvars" }
+          "ANTIDUPL_VCVARS=$vcvars" >> $env:GITHUB_ENV
+          "ready=true" >> $env:GITHUB_OUTPUT
+          Write-Host "MSVC environment script: $vcvars"
+
+      - name: 建立原生回歸測試記錄目錄
+        if: ${{ always() && !cancelled() }}
+        shell: pwsh
+        run: |
+          $logDirectory = Join-Path $env:RUNNER_TEMP "antidupl-native-test-logs"
+          New-Item -ItemType Directory -Path $logDirectory -Force | Out-Null
+
+      - name: 驗證旋轉資料集清單與 SHA256
+        if: ${{ always() && !cancelled() }}
+        shell: pwsh
+        run: |
+          $logDirectory = Join-Path $env:RUNNER_TEMP "antidupl-native-test-logs"
+          $logFile = Join-Path $logDirectory "rotation-dataset-contract.log"
+          & "$env:GITHUB_WORKSPACE\tests\rotation_dataset_contract.ps1" -RepositoryRoot $env:GITHUB_WORKSPACE *>&1 | Tee-Object -FilePath $logFile
+          if (-not $?) { throw "Rotation dataset manifest and SHA256 contract tests failed. See $logFile" }
+
+      - name: 驗證圖片品質指標計算契約
+        if: ${{ always() && !cancelled() }}
+        shell: pwsh
+        run: |
+          $logDirectory = Join-Path $env:RUNNER_TEMP "antidupl-native-test-logs"
+          $logFile = Join-Path $logDirectory "image-quality-contract.log"
+          & "$env:GITHUB_WORKSPACE\tests\image_quality_contract.ps1" *>&1 | Tee-Object -FilePath $logFile
+          if (-not $?) { throw "Image quality metric and container contracts failed. See $logFile" }
+
+      - name: 編譯並執行原生演算法準確度測試
+        if: ${{ always() && !cancelled() && steps.package.outputs.ready == 'true' && steps.compiler.outputs.ready == 'true' }}
+        shell: pwsh
+        run: |
+          $logDirectory = Join-Path $env:RUNNER_TEMP "antidupl-native-test-logs"
+          $logFile = Join-Path $logDirectory "algorithm-accuracy.log"
+          $commandFile = Join-Path $env:RUNNER_TEMP "run-antidupl-algorithm-tests.cmd"
+          $fixtureRoot = Join-Path $env:RUNNER_TEMP "antidupl-algorithm-fixtures"
+          $commandLines = @(
+            "@echo off",
+            'call "%ANTIDUPL_VCVARS%" >nul',
+            'if errorlevel 1 exit /b 1',
+            'cl.exe /nologo /std:c++17 /EHsc /O2 /W4 /WX /DUNICODE /D_UNICODE /I "%GITHUB_WORKSPACE%\src\AntiDupl" "%GITHUB_WORKSPACE%\tests\native_algorithm_accuracy.cpp" /link /OUT:"%RUNNER_TEMP%\AntiDuplAlgorithmAccuracy.exe"',
+            'if errorlevel 1 exit /b %errorlevel%',
+            '"%RUNNER_TEMP%\AntiDuplAlgorithmAccuracy.exe" "%ANTIDUPL_DLL_DIR%" "%RUNNER_TEMP%\antidupl-algorithm-fixtures"',
+            'exit /b %errorlevel%'
+          )
+          Set-Content -LiteralPath $commandFile -Value $commandLines -Encoding ascii
+          $testOutput = @(& cmd.exe /d /c $commandFile 2>&1)
+          $testExitCode = $LASTEXITCODE
+          $testOutput | Tee-Object -FilePath $logFile
+          $cleanupComplete = $false
+          for ($attempt = 1; $attempt -le 12; $attempt++) {
+            try {
+              if (Test-Path -LiteralPath $fixtureRoot) { Remove-Item -LiteralPath $fixtureRoot -Recurse -Force -ErrorAction Stop }
+              if (-not (Test-Path -LiteralPath $fixtureRoot)) { $cleanupComplete = $true; break }
+            } catch { Write-Warning "Algorithm fixture cleanup attempt $attempt failed: $($_.Exception.Message)" }
+            Start-Sleep -Milliseconds 250
+          }
+          if ($cleanupComplete) { Add-Content -LiteralPath $logFile -Value "PASS algorithm fixture cleanup after test process exit" }
+          if ($testExitCode -ne 0) { throw "Native algorithm accuracy tests failed with exit code $testExitCode. See $logFile" }
+          if (-not $cleanupComplete) { throw "Algorithm fixture directory could not be removed: $fixtureRoot" }
+
+      - name: 編譯並執行旋轉與方向測試
+        if: ${{ always() && !cancelled() && steps.package.outputs.ready == 'true' && steps.compiler.outputs.ready == 'true' }}
+        shell: pwsh
+        run: |
+          $logDirectory = Join-Path $env:RUNNER_TEMP "antidupl-native-test-logs"
+          $logFile = Join-Path $logDirectory "transform-orientation.log"
+          $commandFile = Join-Path $env:RUNNER_TEMP "run-antidupl-transform-tests.cmd"
+          $fixtureRoot = Join-Path $env:RUNNER_TEMP "antidupl-transform-fixtures"
+          $commandLines = @(
+            "@echo off",
+            'call "%ANTIDUPL_VCVARS%" >nul',
+            'if errorlevel 1 exit /b 1',
+            'cl.exe /nologo /std:c++17 /EHsc /O2 /W4 /WX /DUNICODE /D_UNICODE /I "%GITHUB_WORKSPACE%\src\AntiDupl" "%GITHUB_WORKSPACE%\tests\native_transform_orientation.cpp" /link /OUT:"%RUNNER_TEMP%\AntiDuplTransformOrientation.exe"',
+            'if errorlevel 1 exit /b %errorlevel%',
+            '"%RUNNER_TEMP%\AntiDuplTransformOrientation.exe" "%ANTIDUPL_DLL_DIR%" "%GITHUB_WORKSPACE%" "%RUNNER_TEMP%\antidupl-transform-fixtures"',
+            'exit /b %errorlevel%'
+          )
+          Set-Content -LiteralPath $commandFile -Value $commandLines -Encoding ascii
+          $testOutput = @(& cmd.exe /d /c $commandFile 2>&1)
+          $testExitCode = $LASTEXITCODE
+          $testOutput | Tee-Object -FilePath $logFile
+          if ($testExitCode -ne 0) { throw "Native transform orientation tests failed with exit code $testExitCode. See $logFile" }
+
+      - name: 執行清單驅動的旋轉資料集測試
+        if: ${{ always() && !cancelled() && steps.package.outputs.ready == 'true' && steps.compiler.outputs.ready == 'true' }}
+        shell: pwsh
+        run: |
+          $logDirectory = Join-Path $env:RUNNER_TEMP "antidupl-native-test-logs"
+          $logFile = Join-Path $logDirectory "rotation-dataset.log"
+          $commandFile = Join-Path $env:RUNNER_TEMP "run-antidupl-rotation-dataset-tests.cmd"
+          $fixtureRoot = Join-Path $env:RUNNER_TEMP "antidupl-rotation-dataset-fixtures"
+          $commandLines = @(
+            "@echo off",
+            'call "%ANTIDUPL_VCVARS%" >nul',
+            'if errorlevel 1 exit /b 1',
+            'cl.exe /nologo /std:c++17 /EHsc /O2 /W4 /WX /DUNICODE /D_UNICODE /I "%GITHUB_WORKSPACE%\src\AntiDupl" "%GITHUB_WORKSPACE%\tests\native_rotation_dataset.cpp" /link /OUT:"%RUNNER_TEMP%\AntiDuplRotationDataset.exe"',
+            'if errorlevel 1 exit /b %errorlevel%',
+            '"%RUNNER_TEMP%\AntiDuplRotationDataset.exe" "%ANTIDUPL_DLL_DIR%" "%GITHUB_WORKSPACE%\AntiDupl_Rotation_Test_Dataset" "%RUNNER_TEMP%\antidupl-rotation-dataset-fixtures"',
+            'exit /b %errorlevel%'
+          )
+          Set-Content -LiteralPath $commandFile -Value $commandLines -Encoding ascii
+          $testOutput = @(& cmd.exe /d /c $commandFile 2>&1)
+          $testExitCode = $LASTEXITCODE
+          $testOutput | Tee-Object -FilePath $logFile
+          if ($testExitCode -ne 0) { throw "Manifest-driven rotation dataset tests failed with exit code $testExitCode. See $logFile" }
+
+      - name: 編譯並執行原生執行階段安全測試
+        if: ${{ always() && !cancelled() && steps.package.outputs.ready == 'true' && steps.compiler.outputs.ready == 'true' }}
+        shell: pwsh
+        run: |
+          $logDirectory = Join-Path $env:RUNNER_TEMP "antidupl-native-test-logs"
+          $logFile = Join-Path $logDirectory "runtime-safety.log"
+          $commandFile = Join-Path $env:RUNNER_TEMP "run-antidupl-runtime-tests.cmd"
+          $commandLines = @(
+            "@echo off",
+            'call "%ANTIDUPL_VCVARS%" >nul',
+            'if errorlevel 1 exit /b 1',
+            'cl.exe /nologo /std:c++17 /EHsc /O2 /W4 /WX /DUNICODE /D_UNICODE /I "%GITHUB_WORKSPACE%\src\AntiDupl" "%GITHUB_WORKSPACE%\tests\native_runtime_safety.cpp" /link Psapi.lib /OUT:"%RUNNER_TEMP%\AntiDuplRuntimeSafety.exe"',
+            'if errorlevel 1 exit /b %errorlevel%',
+            '"%RUNNER_TEMP%\AntiDuplRuntimeSafety.exe" "%ANTIDUPL_DLL_DIR%" "%RUNNER_TEMP%\antidupl-runtime-fixtures"',
+            'exit /b %errorlevel%'
+          )
+          Set-Content -LiteralPath $commandFile -Value $commandLines -Encoding ascii
+          cmd.exe /d /c $commandFile 2>&1 | Tee-Object -FilePath $logFile
+          $testExitCode = $LASTEXITCODE
+          if ($testExitCode -ne 0) { throw "Native runtime safety tests failed with exit code $testExitCode. See $logFile" }
+
+      - name: 執行候選分桶屬性測試
+        if: ${{ always() && !cancelled() && steps.package.outputs.ready == 'true' && steps.compiler.outputs.ready == 'true' }}
+        shell: pwsh
+        run: |
+          $logDirectory = Join-Path $env:RUNNER_TEMP "antidupl-native-test-logs"
+          $logFile = Join-Path $logDirectory "candidate-bucket-properties.log"
+          $commandFile = Join-Path $env:RUNNER_TEMP "run-antidupl-candidate-properties.cmd"
+          $commandLines = @(
+            "@echo off",
+            'call "%ANTIDUPL_VCVARS%" >nul',
+            'if errorlevel 1 exit /b 1',
+            'cl.exe /nologo /std:c++17 /EHsc /O2 /W4 /WX /I "%GITHUB_WORKSPACE%\src\AntiDupl" "%GITHUB_WORKSPACE%\tests\native_candidate_bucket_properties.cpp" /link /OUT:"%RUNNER_TEMP%\AntiDuplCandidateBucketProperties.exe"',
+            'if errorlevel 1 exit /b %errorlevel%',
+            '"%RUNNER_TEMP%\AntiDuplCandidateBucketProperties.exe"',
+            'exit /b %errorlevel%'
+          )
+          Set-Content -LiteralPath $commandFile -Value $commandLines -Encoding ascii
+          cmd.exe /d /c $commandFile 2>&1 | Tee-Object -FilePath $logFile
+          $testExitCode = $LASTEXITCODE
+          if ($testExitCode -ne 0) { throw "Candidate bucket property tests failed with exit code $testExitCode. See $logFile" }
+
+      - name: 執行大型圖片記憶體壓力測試
+        if: ${{ always() && !cancelled() && steps.package.outputs.ready == 'true' && steps.compiler.outputs.ready == 'true' }}
+        shell: pwsh
+        run: |
+          $logDirectory = Join-Path $env:RUNNER_TEMP "antidupl-native-test-logs"
+          $logFile = Join-Path $logDirectory "large-image-memory.log"
+          $commandFile = Join-Path $env:RUNNER_TEMP "run-antidupl-memory-stress.cmd"
+          $commandLines = @(
+            "@echo off",
+            'call "%ANTIDUPL_VCVARS%" >nul',
+            'if errorlevel 1 exit /b 1',
+            'cl.exe /nologo /std:c++17 /EHsc /O2 /W4 /WX /DUNICODE /D_UNICODE /I "%GITHUB_WORKSPACE%\src\AntiDupl" "%GITHUB_WORKSPACE%\tests\native_memory_stress.cpp" /link Psapi.lib /OUT:"%RUNNER_TEMP%\AntiDuplMemoryStress.exe"',
+            'if errorlevel 1 exit /b %errorlevel%',
+            '"%RUNNER_TEMP%\AntiDuplMemoryStress.exe" "%ANTIDUPL_DLL_DIR%" "%RUNNER_TEMP%\antidupl-large-image-fixtures"',
+            'exit /b %errorlevel%'
+          )
+          Set-Content -LiteralPath $commandFile -Value $commandLines -Encoding ascii
+          cmd.exe /d /c $commandFile 2>&1 | Tee-Object -FilePath $logFile
+          $testExitCode = $LASTEXITCODE
+          if ($testExitCode -ne 0) { throw "Large-image memory stress tests failed with exit code $testExitCode. See $logFile" }
+
+      - name: 驗證快取 v10 序列化與 v9 遷移契約
+        if: ${{ always() && !cancelled() }}
+        shell: pwsh
+        run: |
+          $logDirectory = Join-Path $env:RUNNER_TEMP "antidupl-native-test-logs"
+          $logFile = Join-Path $logDirectory "cache-format-contract.log"
+          & "$env:GITHUB_WORKSPACE\tests\cache_format_contract.ps1" *>&1 | Tee-Object -FilePath $logFile
+          if (-not $?) { throw "Cache format source-contract tests failed. See $logFile" }
+
+      - name: 同步整併後的介面契約檔案路徑
+        if: ${{ always() && !cancelled() }}
+        shell: pwsh
+        run: |
+          & "$env:GITHUB_WORKSPACE\tests\prepare_merged_workflow_contracts.ps1" -Contract ui-layout
+          if (-not $?) { throw 'UI workflow-contract normalization failed.' }
+
+      - name: 驗證 WinForms 介面配置契約
+        if: ${{ always() && !cancelled() }}
+        shell: pwsh
+        run: |
+          $logDirectory = Join-Path $env:RUNNER_TEMP "antidupl-native-test-logs"
+          $logFile = Join-Path $logDirectory "ui-layout-contract.log"
+          & "$env:GITHUB_WORKSPACE\tests\ui_layout_contract.ps1" *>&1 | Tee-Object -FilePath $logFile
+          if (-not $?) { throw "WinForms UI layout contract tests failed. See $logFile" }
+
+      - name: 驗證旋轉方向與縮短路徑顯示契約
+        if: ${{ always() && !cancelled() }}
+        shell: pwsh
+        run: |
+          $logDirectory = Join-Path $env:RUNNER_TEMP "antidupl-native-test-logs"
+          $logFile = Join-Path $logDirectory "transform-display-contract.log"
+          & "$env:GITHUB_WORKSPACE\tests\transform_display_contract.ps1" *>&1 | Tee-Object -FilePath $logFile
+          if (-not $?) { throw "Transform and shortened-path display contract tests failed. See $logFile" }
+
+      - name: 上傳核心回歸測試記錄
+        if: always()
+        uses: actions/upload-artifact@v7
+        with:
+          name: AntiDupl-Native-Regression-Logs
+          path: ${{ runner.temp }}/antidupl-native-test-logs/*.log
+          if-no-files-found: ignore
+          retention-days: 14
+
+  generate-dataset:
+    if: github.event_name == 'push' || inputs.test_suite == '全部' || inputs.test_suite == '圖片品質'
+    name: 產生並驗證圖片品質測試資料集
+    runs-on: windows-2025
+    timeout-minutes: 30
+    steps:
+      - name: 取得本次測試的確切版本
+        uses: actions/checkout@v7
+        with:
+          ref: ${{ github.sha }}
+      - name: 驗證診斷解碼保留區來源契約
+        shell: pwsh
+        run: |
+          & "$env:GITHUB_WORKSPACE\tests\image_quality_diagnostics_memory_contract.ps1" -RepositoryRoot $env:GITHUB_WORKSPACE
+          if (-not $?) { throw 'Diagnostic decode reservation source contract failed.' }
+      - name: 設定 Python 3.13
+        uses: actions/setup-python@v7
+        with:
+          python-version: '3.13'
+      - name: 安裝圖片處理套件
+        shell: pwsh
+        run: python -m pip install --disable-pip-version-check --no-warn-script-location -r tests/image_quality_dataset/requirements.txt
+      - name: 同步整併後的圖片品質契約檔案路徑
+        shell: pwsh
+        run: |
+          & "$env:GITHUB_WORKSPACE\tests\prepare_merged_workflow_contracts.ps1" -Contract image-quality
+          if (-not $?) { throw 'Image-quality workflow-contract normalization failed.' }
+      - name: 產生並驗證圖片品質測試資料集
+        shell: pwsh
+        run: |
+          & "$env:GITHUB_WORKSPACE\tests\image_quality_dataset_contract.ps1" -RepositoryRoot $env:GITHUB_WORKSPACE -PythonExecutable (Get-Command python).Source
+          if (-not $?) { throw 'Image quality dataset generation or contract verification failed.' }
+      - name: 加入並驗證延伸圖片品質案例
+        shell: pwsh
+        run: |
+          python "$env:GITHUB_WORKSPACE\tests\image_quality_dataset\augment_extended_quality_cases.py" --dataset-root "$env:GITHUB_WORKSPACE\AntiDupl_Image_Quality_Test_Dataset"
+          if ($LASTEXITCODE -ne 0) { throw "Extended image-quality dataset generation failed with exit code $LASTEXITCODE." }
+      - name: 上傳產生的圖片品質測試資料集
+        uses: actions/upload-artifact@v7
+        with:
+          name: AntiDupl-Image-Quality-Dataset
+          path: AntiDupl_Image_Quality_Test_Dataset/
+          if-no-files-found: error
+          retention-days: 14
+
+  native-measurement:
+    if: github.event_name == 'push' || inputs.test_suite == '全部' || inputs.test_suite == '圖片品質'
+    name: 執行正式演算法與實驗性圖片品質量測
+    needs: generate-dataset
+    runs-on: windows-2025
+    timeout-minutes: 180
+    steps:
+      - name: 取得本次測試的確切版本
+        uses: actions/checkout@v7
+        with:
+          ref: ${{ github.sha }}
+      - name: 下載產生的圖片品質測試資料集
+        uses: actions/download-artifact@v8
+        with:
+          name: AntiDupl-Image-Quality-Dataset
+          path: ${{ runner.temp }}/antidupl-image-quality-dataset
+      - name: 定位圖片品質資料集清單
+        id: dataset
+        shell: pwsh
+        run: |
+          $root = Join-Path $env:RUNNER_TEMP 'antidupl-image-quality-dataset'
+          $manifest = Get-ChildItem -LiteralPath $root -Filter 'manifest.csv' -File -Recurse | Select-Object -First 1
+          if ($null -eq $manifest) { throw "Generated image-quality manifest was not found under $root" }
+          $datasetRoot = $manifest.Directory.FullName
+          "directory=$datasetRoot" >> $env:GITHUB_OUTPUT
+          Write-Host "Dataset root: $datasetRoot"
+      - name: 等待相同 SHA 的 WinForms 建置完成
+        id: build
+        shell: pwsh
+        env:
+          GITHUB_TOKEN: ${{ github.token }}
+        run: |
+          $workflowPath = 'A_CI.yml'
+          $branch = 'a_float'
+          $apiUrl = "$env:GITHUB_API_URL/repos/$env:GITHUB_REPOSITORY/actions/workflows/$workflowPath/runs?branch=$branch&head_sha=$env:GITHUB_SHA&per_page=20"
+          $headers = @{ Accept = 'application/vnd.github+json'; Authorization = "Bearer $env:GITHUB_TOKEN"; 'X-GitHub-Api-Version' = '2022-11-28' }
+          $deadline = [DateTimeOffset]::UtcNow.AddMinutes(120)
+          $buildRun = $null
+          while ([DateTimeOffset]::UtcNow -lt $deadline) {
+            try {
+              $response = Invoke-RestMethod -Method Get -Uri $apiUrl -Headers $headers
+              $buildRun = $response.workflow_runs | Where-Object { $_.head_sha -eq $env:GITHUB_SHA -and $_.path -eq '.github/workflows/A_CI.yml' } | Sort-Object run_number -Descending | Select-Object -First 1
+            } catch {
+              $response = $_.Exception.Response
+              $statusCode = 0
+              if ($null -ne $response -and $null -ne $response.StatusCode) { $statusCode = [int]$response.StatusCode }
+              if ($statusCode -in @(401, 403, 404)) { throw "GitHub API rejected the matching-build query (HTTP $statusCode). $($_.Exception.Message)" }
+              Write-Warning "Could not query the matching build run yet: $($_.Exception.Message)"
+              $buildRun = $null
+            }
+            if ($null -ne $buildRun -and $buildRun.status -eq 'completed') {
+              if ($buildRun.conclusion -ne 'success') { throw "The matching WinForms build failed: run=$($buildRun.id), conclusion=$($buildRun.conclusion)." }
+              break
+            }
+            if ($null -eq $buildRun) { Write-Host "Waiting for A_CI.yml to register a build for $env:GITHUB_SHA ..." } else { Write-Host "Matching build status: $($buildRun.status)" }
+            Start-Sleep -Seconds 15
+          }
+          if ($null -eq $buildRun -or $buildRun.status -ne 'completed' -or $buildRun.conclusion -ne 'success') { throw "Timed out waiting for a successful A_CI.yml build for commit $env:GITHUB_SHA." }
+          $version = (Get-Content -LiteralPath 'src/version.txt' -Raw).Trim()
+          if ([string]::IsNullOrWhiteSpace($version)) { throw 'src/version.txt is empty.' }
+          $artifactName = "AntiDupl.NET-$version-WinForms-Portable"
+          "run_id=$($buildRun.id)" >> $env:GITHUB_OUTPUT
+          "artifact_name=$artifactName" >> $env:GITHUB_OUTPUT
+          Write-Host "Build run ID: $($buildRun.id)"
+      - name: 下載相同版本的 WinForms Portable 封裝
+        uses: actions/download-artifact@v8
+        with:
+          name: ${{ steps.build.outputs.artifact_name }}
+          run-id: ${{ steps.build.outputs.run_id }}
+          github-token: ${{ github.token }}
+          path: ${{ runner.temp }}/antidupl-image-quality-package
+      - name: 定位並驗證 AntiDupl.dll
+        id: package
+        shell: pwsh
+        run: |
+          $artifactRoot = Join-Path $env:RUNNER_TEMP 'antidupl-image-quality-package'
+          $dll = Get-ChildItem -LiteralPath $artifactRoot -Filter 'AntiDupl.dll' -File -Recurse |
+            Where-Object { Test-Path -LiteralPath (Join-Path $_.DirectoryName 'AntiDupl.NET.WinForms.exe') -PathType Leaf } |
+            Select-Object -First 1
+          if ($null -eq $dll) { throw 'The downloaded portable package does not contain AntiDupl.dll beside AntiDupl.NET.WinForms.exe.' }
+          "directory=$($dll.DirectoryName)" >> $env:GITHUB_OUTPUT
+          Write-Host "Native DLL directory: $($dll.DirectoryName)"
+      - name: 定位 Visual Studio C++ 編譯環境
+        id: compiler
+        shell: pwsh
+        run: |
+          $programFilesX86 = [Environment]::GetEnvironmentVariable('ProgramFiles(x86)')
+          if ([string]::IsNullOrWhiteSpace($programFilesX86)) { throw 'ProgramFiles(x86) is missing.' }
+          $vswhere = Join-Path $programFilesX86 'Microsoft Visual Studio\Installer\vswhere.exe'
+          if (-not (Test-Path -LiteralPath $vswhere -PathType Leaf)) { throw "vswhere.exe was not found: $vswhere" }
+          $vsInstallPath = & $vswhere -latest -products '*' -requires Microsoft.VisualStudio.Component.VC.Tools.x86.x64 -property installationPath
+          if ($LASTEXITCODE -ne 0 -or [string]::IsNullOrWhiteSpace(($vsInstallPath | Select-Object -First 1))) { throw 'Could not locate an MSVC installation.' }
+          $vsInstallPath = ($vsInstallPath | Select-Object -First 1).Trim()
+          $vcvars = Join-Path $vsInstallPath 'VC\Auxiliary\Build\vcvars64.bat'
+          if (-not (Test-Path -LiteralPath $vcvars -PathType Leaf)) { throw "vcvars64.bat was not found: $vcvars" }
+          "vcvars=$vcvars" >> $env:GITHUB_OUTPUT
+          Write-Host "MSVC environment script: $vcvars"
+      - name: 建立圖片品質量測記錄目錄
+        shell: pwsh
+        run: |
+          $logDirectory = Join-Path $env:RUNNER_TEMP 'antidupl-image-quality-logs'
+          New-Item -ItemType Directory -Path $logDirectory -Force | Out-Null
+      - name: 編譯並量測正式圖片品質演算法
+        shell: pwsh
+        env:
+          ANTIDUPL_VCVARS: ${{ steps.compiler.outputs.vcvars }}
+          ANTIDUPL_DLL_DIR: ${{ steps.package.outputs.directory }}
+          QUALITY_DATASET_DIR: ${{ steps.dataset.outputs.directory }}
+        run: |
+          $logDirectory = Join-Path $env:RUNNER_TEMP 'antidupl-image-quality-logs'
+          $logFile = Join-Path $logDirectory 'image-quality-native-measurements.log'
+          $commandFile = Join-Path $env:RUNNER_TEMP 'run-antidupl-image-quality-tests.cmd'
+          $reportFile = Join-Path $logDirectory 'image-quality-measurements.csv'
+          $commandLines = @(
+            '@echo off',
+            'call "%ANTIDUPL_VCVARS%" >nul',
+            'if errorlevel 1 exit /b 1',
+            'cl.exe /nologo /std:c++17 /EHsc /O2 /W4 /WX /DUNICODE /D_UNICODE /I "%GITHUB_WORKSPACE%\src\AntiDupl" "%GITHUB_WORKSPACE%\tests\native_image_quality_dataset.cpp" /link /OUT:"%RUNNER_TEMP%\AntiDuplImageQualityDataset.exe"',
+            'if errorlevel 1 exit /b %errorlevel%',
+            '"%RUNNER_TEMP%\AntiDuplImageQualityDataset.exe" "%ANTIDUPL_DLL_DIR%" "%QUALITY_DATASET_DIR%" "%RUNNER_TEMP%\antidupl-image-quality-user" "%RUNNER_TEMP%\antidupl-image-quality-logs\image-quality-measurements.csv"',
+            'exit /b %errorlevel%'
+          )
+          Set-Content -LiteralPath $commandFile -Value $commandLines -Encoding ascii
+          $testOutput = @(& cmd.exe /d /c $commandFile 2>&1)
+          $testExitCode = $LASTEXITCODE
+          $testOutput | Tee-Object -FilePath $logFile
+          if ($testExitCode -ne 0) { throw "Native image-quality dataset measurement failed with exit code $testExitCode. See $logFile" }
+          if (-not (Test-Path -LiteralPath $reportFile -PathType Leaf)) { throw "Native image-quality measurement CSV was not created: $reportFile" }
+      - name: 編譯並量測實驗性空間與多週期候選指標
+        shell: pwsh
+        env:
+          ANTIDUPL_VCVARS: ${{ steps.compiler.outputs.vcvars }}
+          ANTIDUPL_DLL_DIR: ${{ steps.package.outputs.directory }}
+          QUALITY_DATASET_DIR: ${{ steps.dataset.outputs.directory }}
+        run: |
+          $logDirectory = Join-Path $env:RUNNER_TEMP 'antidupl-image-quality-logs'
+          $logFile = Join-Path $logDirectory 'experimental-image-quality-diagnostics.log'
+          $commandFile = Join-Path $env:RUNNER_TEMP 'run-antidupl-image-quality-diagnostics.cmd'
+          $reportFile = Join-Path $logDirectory 'experimental-image-quality-diagnostics.csv'
+          $commandLines = @(
+            '@echo off',
+            'call "%ANTIDUPL_VCVARS%" >nul',
+            'if errorlevel 1 exit /b 1',
+            'cl.exe /nologo /std:c++17 /EHsc /O2 /W4 /WX /DUNICODE /D_UNICODE /I "%GITHUB_WORKSPACE%\src\AntiDupl" "%GITHUB_WORKSPACE%\tests\native_image_quality_diagnostics.cpp" /link /OUT:"%RUNNER_TEMP%\AntiDuplImageQualityDiagnostics.exe"',
+            'if errorlevel 1 exit /b %errorlevel%',
+            '"%RUNNER_TEMP%\AntiDuplImageQualityDiagnostics.exe" "%ANTIDUPL_DLL_DIR%" "%QUALITY_DATASET_DIR%" "%RUNNER_TEMP%\antidupl-image-quality-diagnostics-user" "%RUNNER_TEMP%\antidupl-image-quality-logs\experimental-image-quality-diagnostics.csv"',
+            'exit /b %errorlevel%'
+          )
+          Set-Content -LiteralPath $commandFile -Value $commandLines -Encoding ascii
+          $testOutput = @(& cmd.exe /d /c $commandFile 2>&1)
+          $testExitCode = $LASTEXITCODE
+          $testOutput | Tee-Object -FilePath $logFile
+          if ($testExitCode -ne 0) { throw "Experimental native diagnostics failed with exit code $testExitCode. See $logFile" }
+          if (-not (Test-Path -LiteralPath $reportFile -PathType Leaf)) { throw "Experimental diagnostics CSV was not created: $reportFile" }
+      - name: 上傳圖片品質量測報告
+        if: always()
+        uses: actions/upload-artifact@v7
+        with:
+          name: AntiDupl-Image-Quality-Measurement-Results
+          path: ${{ runner.temp }}/antidupl-image-quality-logs/*
+          if-no-files-found: warn
+          retention-days: 30
