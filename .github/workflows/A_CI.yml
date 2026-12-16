@@ -1,4 +1,4 @@
-name: AntiDupl｜WinForms 編譯與封裝
+﻿name: AntiDupl｜WinForms 編譯與封裝
 
 on:
   push:
@@ -10,7 +10,7 @@ permissions:
   contents: read
 
 concurrency:
-  group: antidupl-a-float-${{ github.ref }}
+  group: antidupl-a-float-${{ github.ref }}-${{ github.sha }}
   cancel-in-progress: true
 
 env:

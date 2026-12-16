@@ -1,4 +1,4 @@
-name: AntiDupl｜核心與圖片品質回歸測試
+﻿name: AntiDupl｜核心與圖片品質回歸測試
 
 on:
   push:
@@ -21,7 +21,7 @@ permissions:
   actions: read
 
 concurrency:
-  group: antidupl-regression-${{ github.ref }}
+  group: antidupl-regression-${{ github.ref }}-${{ github.sha }}
   cancel-in-progress: true
 
 jobs:
@@ -29,7 +29,7 @@ jobs:
     if: github.event_name == 'push' || inputs.test_suite == '全部' || inputs.test_suite == '核心回歸'
     name: 原生演算法、旋轉、記憶體、快取與介面回歸
     runs-on: windows-2025
-    timeout-minutes: 180
+    timeout-minutes: 240
     steps:
       - name: 取得本次測試的確切版本
         uses: actions/checkout@v7
@@ -50,7 +50,7 @@ jobs:
             Authorization = "Bearer $env:GITHUB_TOKEN"
             "X-GitHub-Api-Version" = "2022-11-28"
           }
-          $deadline = [DateTimeOffset]::UtcNow.AddMinutes(90)
+          $deadline = [DateTimeOffset]::UtcNow.AddMinutes(120)
           $buildRun = $null
           while ([DateTimeOffset]::UtcNow -lt $deadline) {
             try {
@@ -384,7 +384,7 @@ jobs:
     name: 執行正式演算法與實驗性圖片品質量測
     needs: generate-dataset
     runs-on: windows-2025
-    timeout-minutes: 120
+    timeout-minutes: 180
     steps:
       - name: 取得本次測試的確切版本
         uses: actions/checkout@v7
@@ -415,7 +415,7 @@ jobs:
           $branch = 'a_float'
           $apiUrl = "$env:GITHUB_API_URL/repos/$env:GITHUB_REPOSITORY/actions/workflows/$workflowPath/runs?branch=$branch&head_sha=$env:GITHUB_SHA&per_page=20"
           $headers = @{ Accept = 'application/vnd.github+json'; Authorization = "Bearer $env:GITHUB_TOKEN"; 'X-GitHub-Api-Version' = '2022-11-28' }
-          $deadline = [DateTimeOffset]::UtcNow.AddMinutes(90)
+          $deadline = [DateTimeOffset]::UtcNow.AddMinutes(120)
           $buildRun = $null
           while ([DateTimeOffset]::UtcNow -lt $deadline) {
             try {

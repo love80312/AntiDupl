@@ -1,4 +1,4 @@
-name: AntiDupl｜公開資料集與特徵研究
+﻿name: AntiDupl｜公開資料集與特徵研究
 run-name: AntiDupl｜公開資料集研究（${{ inputs.research_task || '依變更項目自動執行' }}）
 
 on:
@@ -52,7 +52,7 @@ permissions:
   actions: read
 
 concurrency:
-  group: antidupl-research-${{ github.ref }}
+  group: antidupl-research-${{ github.ref }}-${{ github.sha }}
   cancel-in-progress: true
 
 jobs:
@@ -142,6 +142,7 @@ jobs:
     needs: select-tasks
     if: needs.select-tasks.outputs.copydays == 'true' || needs.select-tasks.outputs.ukbench == 'true' || needs.select-tasks.outputs.public == 'true'
     runs-on: windows-2025
+    timeout-minutes: 150
     outputs:
       run_id: ${{ steps.build.outputs.run_id }}
       artifact_name: ${{ steps.build.outputs.artifact_name }}
@@ -157,7 +158,7 @@ jobs:
           GITHUB_TOKEN: ${{ github.token }}
         run: |
           $ErrorActionPreference = 'Stop'
-          $maxWaitMinutes = 45
+          $maxWaitMinutes = 120
           $deadline = (Get-Date).AddMinutes($maxWaitMinutes)
           $apiUrl = "$env:GITHUB_API_URL/repos/$env:GITHUB_REPOSITORY/actions/runs?head_sha=$env:GITHUB_SHA&per_page=100"
           $headers = @{ Authorization = "Bearer $env:GITHUB_TOKEN"; Accept = 'application/vnd.github+json'; 'X-GitHub-Api-Version' = '2022-11-28' }
