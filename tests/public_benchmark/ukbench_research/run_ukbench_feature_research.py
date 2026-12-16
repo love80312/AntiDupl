@@ -4,12 +4,10 @@
 The shared Copydays research script deliberately validates the published
 Copydays population (386 images / 314 positive / 73,991 negative pairs).
 This adapter creates a temporary copy with only that dataset-specific guard
-changed to the UKBench sample population (432 / 1,728 / 91,368).
-
-Feature extraction, feature descriptors, scoring, eight-orientation selection,
-fold assignment, cross-validation and threshold calculations are not changed.
-The checked-out shared source file is never modified. Output filenames remain
-stable because the next UKBench analysis step consumes those filenames.
+changed to the selected UKBench population. Feature extraction, feature
+descriptors, scoring, eight-orientation selection, fold assignment,
+cross-validation and threshold calculations are not changed. The checked-out
+shared source file is never modified.
 """
 from __future__ import annotations
 
@@ -19,6 +17,10 @@ import sys
 import tempfile
 from pathlib import Path
 
+UKBENCH_IMAGE_COUNT = 432
+UKBENCH_POSITIVE_PAIRS = 1728
+UKBENCH_NEGATIVE_PAIRS = 91368
+
 ORIGINAL_GUARD = """    if len(records) != 386 or positive_pairs != 314 or negative_pairs != 73991:
         raise RuntimeError(
             "Unexpected Copydays Original+Strong population. Expected 386 images, 314 positive and "
@@ -27,18 +29,10 @@ ORIGINAL_GUARD = """    if len(records) != 386 or positive_pairs != 314 or negat
         )
 """
 
-REPLACEMENT_GUARD = """    if len(records) != 432 or positive_pairs != 1728 or negative_pairs != 91368:
-        raise RuntimeError(
-            "Unexpected UKBench 48-group transformed-sample population. Expected 432 images, "
-            "1,728 positive and 91,368 negative pairs; received "
-            f"images={len(records)}, positive={positive_pairs}, negative={negative_pairs}. "
-            "Do not compare this run with the Native baseline."
-        )
-"""
-
 ORIGINAL_PAIR_COMMENT = """        # appears in both training and test. This retains the full 74,305-pair
         # prevalence while testing on at least one unseen source group.
 """
+
 REPLACEMENT_PAIR_COMMENT = """        # appears in both training and test. This retains the complete pair
         # prevalence while testing on at least one unseen source group.
 """
@@ -53,8 +47,41 @@ REPLACEMENT_REPORT_LINE = (
 )
 
 
-def make_ukbench_source(source: str) -> str:
-    """Patch known Copydays-only population prose and guard; fail closed on drift."""
+def make_replacement_guard(image_count: int, positive_pairs: int, negative_pairs: int) -> str:
+    """Build the dataset population guard for the requested sample size."""
+    if image_count < 2 or positive_pairs < 0 or negative_pairs < 0:
+        raise ValueError("Expected population counts must be non-negative and contain at least two images.")
+    expected_total = image_count * (image_count - 1) // 2
+    if positive_pairs + negative_pairs != expected_total:
+        raise ValueError(
+            "Expected positive and negative pair counts must sum to image_count*(image_count-1)/2."
+        )
+    return f'''    if len(records) != {image_count} or positive_pairs != {positive_pairs} or negative_pairs != {negative_pairs}:
+        raise RuntimeError(
+            "Unexpected UKBench transformed-sample population. Expected {image_count} images, "
+            "{positive_pairs:,} positive and {negative_pairs:,} negative pairs; received "
+            f"images={{len(records)}}, positive={{positive_pairs}}, negative={{negative_pairs}}. "
+            "Do not compare this run with the Native baseline."
+        )
+'''
+
+
+REPLACEMENT_GUARD = make_replacement_guard(
+    UKBENCH_IMAGE_COUNT, UKBENCH_POSITIVE_PAIRS, UKBENCH_NEGATIVE_PAIRS
+)
+
+
+def make_ukbench_source(
+    source: str,
+    *,
+    expected_image_count: int = UKBENCH_IMAGE_COUNT,
+    expected_positive_pairs: int = UKBENCH_POSITIVE_PAIRS,
+    expected_negative_pairs: int = UKBENCH_NEGATIVE_PAIRS,
+) -> str:
+    """Adapt the exact shared source and fail closed if its expected text drifted."""
+    replacement_guard = make_replacement_guard(
+        expected_image_count, expected_positive_pairs, expected_negative_pairs
+    )
     expected = {
         "population guard": (ORIGINAL_GUARD, 1),
         "pair-count comment": (ORIGINAL_PAIR_COMMENT, 1),
@@ -68,7 +95,7 @@ def make_ukbench_source(source: str) -> str:
                 "The checked-out feature script may have changed; refusing to patch it."
             )
 
-    patched = source.replace(ORIGINAL_GUARD, REPLACEMENT_GUARD, 1)
+    patched = source.replace(ORIGINAL_GUARD, replacement_guard, 1)
     patched = patched.replace(ORIGINAL_PAIR_COMMENT, REPLACEMENT_PAIR_COMMENT, 1)
     patched = patched.replace(ORIGINAL_REPORT_LINE, REPLACEMENT_REPORT_LINE, 1)
 
@@ -85,7 +112,7 @@ def make_ukbench_source(source: str) -> str:
     )
     patched = patched.replace(
         "UKBench Original + Strong images.",
-        "UKBench 48-group transformed-sample images.",
+        "UKBench transformed-sample images.",
     )
     patched = patched.replace(
         "Workflow deletes downloaded UKBench image files before upload.",
@@ -94,7 +121,7 @@ def make_ukbench_source(source: str) -> str:
 
     if ORIGINAL_GUARD in patched or ORIGINAL_REPORT_LINE in patched or ORIGINAL_PAIR_COMMENT in patched:
         raise RuntimeError("A Copydays-only population literal remains after UKBench adaptation.")
-    if REPLACEMENT_GUARD not in patched or REPLACEMENT_REPORT_LINE not in patched:
+    if replacement_guard not in patched or REPLACEMENT_REPORT_LINE not in patched:
         raise RuntimeError("The UKBench population guard/report replacement was not preserved.")
     return patched
 
@@ -120,15 +147,39 @@ def self_test() -> int:
     assert "reported by Copydays/SSCD papers" in patched
     assert ORIGINAL_GUARD not in patched
 
-    # Any unexpected source drift must fail closed rather than partially patch.
+    # The same adapter must support a small end-to-end fixture without changing
+    # the production UKBench population defaults.
+    small_guard = make_replacement_guard(45, 180, 810)
+    small = make_ukbench_source(
+        fixture,
+        expected_image_count=45,
+        expected_positive_pairs=180,
+        expected_negative_pairs=810,
+    )
+    assert small_guard in small
+    assert "len(records) != 45" in small
+    assert "positive_pairs != 180" in small
+    assert "negative_pairs != 810" in small
+    compile("def _guard(records, positive_pairs, negative_pairs):\n" + REPLACEMENT_GUARD,
+            "<ukbench-default-guard>", "exec")
+    compile("def _guard(records, positive_pairs, negative_pairs):\n" + small_guard,
+            "<ukbench-small-guard>", "exec")
+
+    # Any unexpected source drift or inconsistent fixture population must fail closed.
     try:
         make_ukbench_source(fixture.replace("386", "387", 1))
     except RuntimeError:
         pass
     else:
         raise AssertionError("Adapter must reject changed source guard text.")
+    try:
+        make_replacement_guard(45, 180, 811)
+    except ValueError:
+        pass
+    else:
+        raise AssertionError("Adapter must reject inconsistent population counts.")
 
-    print("PASS: UKBench adapter replaces only the exact dataset-specific guard and report literals.")
+    print("PASS: UKBench adapter population replacement, source-drift guard and small-fixture counts.")
     return 0
 
 
@@ -141,6 +192,9 @@ def main() -> int:
     parser.add_argument("--native-operating-points", type=Path)
     parser.add_argument("--chunk-size", type=int, default=64)
     parser.add_argument("--self-test", action="store_true")
+    parser.add_argument("--expected-image-count", type=int, default=UKBENCH_IMAGE_COUNT, help=argparse.SUPPRESS)
+    parser.add_argument("--expected-positive-pairs", type=int, default=UKBENCH_POSITIVE_PAIRS, help=argparse.SUPPRESS)
+    parser.add_argument("--expected-negative-pairs", type=int, default=UKBENCH_NEGATIVE_PAIRS, help=argparse.SUPPRESS)
     args = parser.parse_args()
 
     if args.self_test:
@@ -172,7 +226,13 @@ def main() -> int:
 
     try:
         original_source = args.source_script.read_text(encoding="utf-8")
-        adapted_source = make_ukbench_source(original_source)
+        adapted_source = make_ukbench_source(
+            original_source,
+            expected_image_count=args.expected_image_count,
+            expected_positive_pairs=args.expected_positive_pairs,
+            expected_negative_pairs=args.expected_negative_pairs,
+        )
+        compile(adapted_source, str(args.source_script), "exec")
         with tempfile.TemporaryDirectory(prefix="antidupl-ukbench-feature-") as temp_dir:
             runtime_script = Path(temp_dir) / "ukbench_feature_research_runtime.py"
             runtime_script.write_text(adapted_source, encoding="utf-8", newline="\n")
@@ -187,7 +247,8 @@ def main() -> int:
             ]
             print(
                 "UKBench adapter: running the shared feature scorer with its "
-                "432 / 1,728 / 91,368 population guard.",
+                f"{args.expected_image_count:,} / {args.expected_positive_pairs:,} / "
+                f"{args.expected_negative_pairs:,} population guard.",
                 flush=True,
             )
             result = subprocess.run(command, check=False)
