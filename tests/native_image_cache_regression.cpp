@@ -343,19 +343,44 @@ namespace
         Require(output.good(), "Could not write corrupted test file: " + path.string());
     }
 
-    std::filesystem::path FindDataFile(const std::filesystem::path& cacheDirectory)
+    bool IsImageDataFileName(const std::filesystem::path& path)
     {
+        if (path.extension() != L".adi")
+            return false;
+
+        const std::wstring stem = path.stem().wstring();
+        if (stem.size() != 4u)
+            return false;
+
+        return std::all_of(stem.begin(), stem.end(), [](wchar_t character)
+        {
+            return (character >= L'0' && character <= L'9') ||
+                (character >= L'a' && character <= L'f') ||
+                (character >= L'A' && character <= L'F');
+        });
+    }
+
+    void CorruptAllDataFiles(const std::filesystem::path& cacheDirectory)
+    {
+        std::size_t corruptedCount = 0;
         for (const std::filesystem::directory_entry& entry :
             std::filesystem::directory_iterator(cacheDirectory))
         {
             if (!entry.is_regular_file())
                 continue;
+
             const std::filesystem::path path = entry.path();
-            if (path.extension() == L".adi" && path.filename() != L"index.adi" &&
-                path.filename() != L"backup.adi")
-                return path;
+            if (!IsImageDataFileName(path))
+                continue;
+
+            WriteCorruptFile(path);
+            ++corruptedCount;
         }
-        throw std::runtime_error("No image-data .adi file was created in the cache directory.");
+
+        Require(corruptedCount > 0u,
+            "No four-digit image-data .adi files were created in the cache directory.");
+        std::cout << "Corrupted " << corruptedCount
+            << " image-data file(s), including every file that either index can reference.\n";
     }
 
     std::unique_ptr<Engine> CreateConfiguredEngine(Api& api,
@@ -440,25 +465,26 @@ namespace
         RequireCacheFiles(cacheDirectory);
         std::cout << "PASS both corrupt indexes are discarded and rebuilt from source images.\n";
 
-        // Corrupt a referenced data file while leaving both indexes intact.
-        // Both candidate generations must fail as complete units; no partial
-        // records may survive the failed primary/backup attempts.
+        // Corrupt every data file, not an arbitrary .adi file discovered by
+        // directory enumeration. Old, unreferenced data files can remain after
+        // a full rebuild, so selecting the first .adi file may miss both indexes.
+        // Every four-hex-digit data filename is corrupted while both index files
+        // remain intact; therefore every primary/backup reference is invalid.
         {
-            const std::filesystem::path dataFile = FindDataFile(cacheDirectory);
-            WriteCorruptFile(dataFile);
+            CorruptAllDataFiles(cacheDirectory);
             std::unique_ptr<Engine> engine = CreateConfiguredEngine(api, root, L"engine-data-rebuild", searchDirectory);
             Require(api.loadW(engine->Get(), AD_FILE_IMAGE_DATA_BASE,
                 cacheDirectory.c_str(), FALSE) != AD_OK,
-                "A cache with a corrupted referenced data file unexpectedly loaded.");
+                "A cache with corrupted referenced data files unexpectedly loaded.");
             Require(api.clear(engine->Get(), AD_FILE_IMAGE_DATA_BASE) == AD_OK,
-                "Could not clear partial records after the referenced data file failed.");
+                "Could not clear partial records after the referenced data files failed.");
             RunSearch(api, engine->Get(), 2u);
             Require(api.saveW(engine->Get(), AD_FILE_IMAGE_DATA_BASE,
                 cacheDirectory.c_str()) == AD_OK,
-                "A fresh cache could not be rebuilt after a data-file corruption.");
+                "A fresh cache could not be rebuilt after data-file corruption.");
         }
         RequireCacheFiles(cacheDirectory);
-        std::cout << "PASS corrupted data-file load falls back to a clean cache rebuild.\n";
+        std::cout << "PASS corrupted referenced data files invalidate both generations and permit a clean cache rebuild.\n";
 
         // Two consecutive backup-commit failures create different primary and
         // backup generations. A retry must reserve the old backup's data-file
