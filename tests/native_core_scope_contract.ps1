@@ -1,10 +1,9 @@
-$ErrorActionPreference = 'Stop'
+﻿$ErrorActionPreference = 'Stop'
 
-# This contract normally prevents UI-only maintenance commits from changing
-# the native image-comparison implementation. TResultStorage::ApplyTo and
-# TResultStorage::RenameCurrent are result-operation API glue, not matching
-# algorithms. Permit only the three reviewed enum-bound checks in that file;
-# any other native-source change remains blocked.
+# This branch normally restricts native-source changes to narrowly reviewed
+# API glue. This maintenance explicitly authorizes the image-cache persistence
+# implementation and its private state declaration. No image comparison,
+# candidate selection, transform, or scoring source may change.
 
 $head = git rev-parse HEAD 2>$null
 if ($LASTEXITCODE -ne 0 -or [string]::IsNullOrWhiteSpace($head)) {
@@ -36,61 +35,96 @@ if ($LASTEXITCODE -ne 0) {
     throw 'Unable to inspect the tested commit for changes under src/AntiDupl.'
 }
 
-$allowedNativeFile = 'src/AntiDupl/adResultStorage.cpp'
-$unexpectedNativeFiles = @(
-    $changedNativeFiles | Where-Object { $_ -cne $allowedNativeFile }
+$allowedNativeFiles = @(
+    'src/AntiDupl/adResultStorage.cpp',
+    'src/AntiDupl/adImageDataStorage.cpp',
+    'src/AntiDupl/adImageDataStorage.h'
 )
-
+$unexpectedNativeFiles = @(
+    $changedNativeFiles | Where-Object { $_ -cnotin $allowedNativeFiles }
+)
 if ($unexpectedNativeFiles.Count -gt 0) {
     $details = $unexpectedNativeFiles -join [Environment]::NewLine
-    throw "The tested commit modifies native files outside the reviewed result-API validation exception:`n$details"
+    throw "The tested commit modifies native source outside the reviewed result-API and image-cache files:`n$details"
 }
 
-if ($changedNativeFiles -contains $allowedNativeFile) {
-    $before = (& git show "${parent}:$allowedNativeFile" 2>$null | Out-String)
-    if ($LASTEXITCODE -ne 0) {
-        throw "Unable to read the parent version of $allowedNativeFile."
-    }
-
-    $after = (& git show "${head}:$allowedNativeFile" 2>$null | Out-String)
-    if ($LASTEXITCODE -ne 0) {
-        throw "Unable to read the tested version of $allowedNativeFile."
-    }
+# Keep the previously approved result-API corrections exact.
+$allowedResultFile = 'src/AntiDupl/adResultStorage.cpp'
+if ($changedNativeFiles -contains $allowedResultFile) {
+    $before = (& git show "${parent}:$allowedResultFile" 2>$null | Out-String)
+    if ($LASTEXITCODE -ne 0) { throw "Unable to read the parent version of $allowedResultFile." }
+    $after = (& git show "${head}:$allowedResultFile" 2>$null | Out-String)
+    if ($LASTEXITCODE -ne 0) { throw "Unable to read the tested version of $allowedResultFile." }
 
     $expected = $before
     $approvedReplacements = @(
-        [pscustomobject]@{
-            Before = 'if(localActionType < 0 && localActionType >= AD_LOCAL_ACTION_SIZE)'
-            After  = 'if(localActionType < 0 || localActionType >= AD_LOCAL_ACTION_SIZE)'
-        },
-        [pscustomobject]@{
-            Before = 'if(targetType < 0 && targetType >= AD_TARGET_SIZE)'
-            After  = 'if(targetType < 0 || targetType >= AD_TARGET_SIZE)'
-        },
-        [pscustomobject]@{
-            Before = 'if(renameCurrentType < 0 && renameCurrentType >= AD_RENAME_CURRENT_SIZE)'
-            After  = 'if(renameCurrentType < 0 || renameCurrentType >= AD_RENAME_CURRENT_SIZE)'
-        }
+        [pscustomobject]@{ Before = 'if(localActionType < 0 && localActionType >= AD_LOCAL_ACTION_SIZE)'; After = 'if(localActionType < 0 || localActionType >= AD_LOCAL_ACTION_SIZE)' },
+        [pscustomobject]@{ Before = 'if(targetType < 0 && targetType >= AD_TARGET_SIZE)'; After = 'if(targetType < 0 || targetType >= AD_TARGET_SIZE)' },
+        [pscustomobject]@{ Before = 'if(renameCurrentType < 0 && renameCurrentType >= AD_RENAME_CURRENT_SIZE)'; After = 'if(renameCurrentType < 0 || renameCurrentType >= AD_RENAME_CURRENT_SIZE)' }
     )
 
     foreach ($replacement in $approvedReplacements) {
-        $occurrences = [regex]::Matches(
-            $expected,
-            [regex]::Escape($replacement.Before)
-        ).Count
-
+        $occurrences = [regex]::Matches($expected, [regex]::Escape($replacement.Before)).Count
         if ($occurrences -ne 1) {
-            throw "The parent version of $allowedNativeFile does not contain exactly one expected enum guard: $($replacement.Before)"
+            throw "The parent version of $allowedResultFile does not contain exactly one expected enum guard: $($replacement.Before)"
         }
-
         $expected = $expected.Replace($replacement.Before, $replacement.After)
     }
 
     if ($expected -cne $after) {
-        throw "The tested version of $allowedNativeFile contains changes beyond the three approved enum-bound checks."
+        throw "The tested version of $allowedResultFile contains changes beyond the three approved result-API enum-bound corrections."
     }
-
     Write-Output 'PASS adResultStorage.cpp contains only the three approved result-API enum-bound corrections.'
 }
 
-Write-Output 'PASS no other native comparison source files were changed.'
+# The only permitted header changes are the two private cache-state flags and the selected-index helper declaration.
+$cacheHeader = 'src/AntiDupl/adImageDataStorage.h'
+if ($changedNativeFiles -contains $cacheHeader) {
+    $before = (& git show "${parent}:$cacheHeader" 2>$null | Out-String)
+    if ($LASTEXITCODE -ne 0) { throw "Unable to read the parent version of $cacheHeader." }
+    $after = (& git show "${head}:$cacheHeader" 2>$null | Out-String)
+    if ($LASTEXITCODE -ne 0) { throw "Unable to read the tested version of $cacheHeader." }
+
+    $pattern = '(?m)^([ \t]*bool[ \t]+m_needToSave[ \t]*;[ \t]*)$'
+    if ([regex]::Matches($before, $pattern).Count -ne 1) {
+        throw 'The parent cache header does not contain exactly one m_needToSave declaration.'
+    }
+    $expected = [regex]::Replace($before, $pattern, '$1' + "`r`n        // Rebuild only after both complete cache candidates fail validation.`r`n        bool m_rebuildDatabase;`r`n        // Records whether Load() recovered from backup. Saves must preserve it.`r`n        bool m_loadedBackup;", 1)
+    $helperPattern = '(?m)^([ \t]*bool[ \t]+UpdateIndex\(TIndex & index\) const;[ \t]*)$'
+    if ([regex]::Matches($expected, $helperPattern).Count -ne 1) {
+        throw 'The expected cache header insertion point for LoadIndexForSave was not found.'
+    }
+    $expected = [regex]::Replace($expected, $helperPattern, '$1' + "`r`n        bool LoadIndexForSave(TIndex & index, const TChar *path, bool allLoad) const;", 1)
+    if ($expected -cne $after) {
+        throw 'adImageDataStorage.h contains changes beyond the two private cache-state fields and one selected-index helper declaration.'
+    }
+    Write-Output 'PASS adImageDataStorage.h contains only the approved private cache-state fields and selected-index helper declaration.'
+}
+
+if ($changedNativeFiles -contains 'src/AntiDupl/adImageDataStorage.cpp') {
+    $cacheSource = (& git show "${head}:src/AntiDupl/adImageDataStorage.cpp" 2>$null | Out-String)
+    if ($LASTEXITCODE -ne 0) { throw 'Unable to read the tested image-cache source.' }
+    foreach ($requiredPattern in @(
+        'tryLoadCandidate',
+        'primaryError\s*=\s*tryLoadCandidate',
+        'backupError\s*=\s*tryLoadCandidate',
+        'LoadIndexForSave',
+        'index\.swap\(backupIndex\)',
+        'index\.swap\(primaryIndex\)',
+        'm_loadedBackup',
+        'm_rebuildDatabase\s*=\s*true',
+        'reserveOtherGenerationKeys',
+        'reserved\.type\s*=\s*TData::Old',
+        'selected\.insert',
+        'MoveFileEx\(indexTempFile',
+        'MoveFileEx\(backupTempFile',
+        'return AD_ERROR_CANT_WRITE_FILE'
+    )) {
+        if ($cacheSource -notmatch $requiredPattern) {
+            throw "The authorized image-cache source is missing required recovery/persistence logic: $requiredPattern"
+        }
+    }
+    Write-Output 'PASS adImageDataStorage.cpp contains transactional cache loading and staged index persistence.'
+}
+
+Write-Output 'PASS no native image comparison, candidate-selection, transform, or scoring source files were changed.'

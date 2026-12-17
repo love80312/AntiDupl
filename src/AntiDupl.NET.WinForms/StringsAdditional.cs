@@ -13,6 +13,14 @@ namespace AntiDupl.NET.WinForms
         internal static void CopyTo(Strings s)
         {
             s.ColorModeMenuItem_EyeCareMenuItem_Text = "Eye-care (soft green)";
+            s.SearchExecuterForm_ImageDatabaseLoadFailedWarning =
+                "The image-analysis cache could not be loaded. This search will continue without the cache and analyse the images again.\r\nCache folder: {0}";
+            s.SearchExecuterForm_ImageDatabaseSaveFailedWarning =
+                "The image-analysis cache could not be saved. The search results are not affected, but a later search may need to analyse the images again.\r\nCache folder: {0}";
+            s.SearchExecuterForm_ImageDatabaseClearFailed =
+                "The incomplete image-analysis cache could not be cleared from memory. The search was stopped to avoid using partial cache data.\r\nCache folder: {0}";
+            s.SearchExecuterForm_CoreOperationFailed =
+                "An AntiDupl core operation failed. See the application log for details.";
             s.CoreOptionsForm_AlgorithmComparingLabeledComboBox_SSIM = "SSIM";
             s.CoreOptionsForm_AlgorithmComparingSquaredSumDescription =
                 "Mean square difference (MSD)\r\n" +

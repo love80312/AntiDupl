@@ -130,6 +130,10 @@
   <SearchExecuterForm_Stopped>已停止搜尋</SearchExecuterForm_Stopped>
   <SearchExecuterForm_MinimizeToTaskbarButton_Text>最小化</SearchExecuterForm_MinimizeToTaskbarButton_Text>
   <SearchExecuterForm_MinimizeToSystrayButton_Text>最小化至系統匣</SearchExecuterForm_MinimizeToSystrayButton_Text>
+  <SearchExecuterForm_ImageDatabaseLoadFailedWarning>圖片分析快取無法載入。本次搜尋會略過快取，直接重新分析圖片。&#xA;快取資料夾：{0}</SearchExecuterForm_ImageDatabaseLoadFailedWarning>
+  <SearchExecuterForm_ImageDatabaseSaveFailedWarning>圖片分析快取無法儲存。搜尋結果不受影響，但下次搜尋可能需要重新分析圖片。&#xA;快取資料夾：{0}</SearchExecuterForm_ImageDatabaseSaveFailedWarning>
+  <SearchExecuterForm_ImageDatabaseClearFailed>無法清除記憶體中的不完整圖片分析快取。為避免使用部分快取資料，已停止搜尋。&#xA;快取資料夾：{0}</SearchExecuterForm_ImageDatabaseClearFailed>
+  <SearchExecuterForm_CoreOperationFailed>AntiDupl 核心作業失敗。請查看程式記錄以取得詳細資訊。</SearchExecuterForm_CoreOperationFailed>
   <ResultsPreviewBase_NextButton_ToolTip_Text>前往下一個結果</ResultsPreviewBase_NextButton_ToolTip_Text>
   <ResultsPreviewBase_PreviousButton_ToolTip_Text>前往上一個結果</ResultsPreviewBase_PreviousButton_ToolTip_Text>
   <ResultsPreviewDuplPair_DeleteFirstButton_ToolTip_Text>刪除第一張圖片</ResultsPreviewDuplPair_DeleteFirstButton_ToolTip_Text>

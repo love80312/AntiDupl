@@ -1,4 +1,4 @@
-/*
+﻿/*
 * AntiDupl.NET Program (http://ermig1979.github.io/AntiDupl).
 *
 * Copyright (c) 2002-2023 Yermalayeu Ihar.
@@ -16,7 +16,7 @@
 * THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR 
 * IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY, 
 * FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE 
-* AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER 
+* AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
 * LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
 * OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 * SOFTWARE.
@@ -52,6 +52,10 @@ namespace ad
         TStatus *m_pStatus;
         TOptions *m_pOptions;
         bool m_needToSave;
+        // Rebuild only after both complete cache candidates fail validation.
+        bool m_rebuildDatabase;
+        // Records whether Load() recovered from backup. Saves must preserve it.
+        bool m_loadedBackup;
 
         struct TData
         {
@@ -68,6 +72,7 @@ namespace ad
         void CreateSorted(TVector & sorted) const;
         void SetOld(TIndex & index, bool allLoad) const;
         bool UpdateIndex(TIndex & index) const;
+        bool LoadIndexForSave(TIndex & index, const TChar *path, bool allLoad) const;
         void DeleteOldIndex(TIndex & index, const TChar *path) const;
         TString GetDataFileName(short key) const;
         bool SaveIndex(const TIndex & index, const TChar *path) const;

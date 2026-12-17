@@ -1,22 +1,22 @@
-/*
+﻿/*
 * AntiDupl.NET Program (http://ermig1979.github.io/AntiDupl).
 *
 * Copyright (c) 2002-2018 Yermalayeu Ihar.
 *
-* Permission is hereby granted, free of charge, to any person obtaining a copy 
+* Permission is hereby granted, free of charge, to any person obtaining a copy
 * of this software and associated documentation files (the "Software"), to deal
 * in the Software without restriction, including without limitation the rights
-* to use, copy, modify, merge, publish, distribute, sublicense, and/or sell 
-* copies of the Software, and to permit persons to whom the Software is 
+* to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
+* copies of the Software, and to permit persons to whom the Software is
 * furnished to do so, subject to the following conditions:
 *
-* The above copyright notice and this permission notice shall be included in 
+* The above copyright notice and this permission notice shall be included in
 * all copies or substantial portions of the Software.
 *
-* THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR 
-* IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY, 
-* FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE 
-* AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER 
+* THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
+* IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
+* FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
+* AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
 * LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
 * OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 * SOFTWARE.
@@ -56,6 +56,7 @@ namespace AntiDupl.NET.WinForms
         private volatile bool m_stopRequested;
         private readonly object m_workerExceptionLock = new object();
         private Exception m_workerException;
+        private readonly List<string> m_workerWarnings = new List<string>();
         private Thread m_workerThread;
 
         private CoreLib m_core;
@@ -174,10 +175,17 @@ namespace AntiDupl.NET.WinForms
                 m_mainForm);
         }
 
+        private static InvalidOperationException CreateCoreOperationFailure(string operation)
+        {
+            Trace.TraceError("AntiDupl core operation '{0}' failed.", operation);
+            return new InvalidOperationException(
+                Resources.Strings.Current.SearchExecuterForm_CoreOperationFailed);
+        }
+
         private static void EnsureOperation(bool succeeded, string operation)
         {
             if (!succeeded)
-                throw new InvalidOperationException($"The AntiDupl core operation '{operation}' failed.");
+                throw CreateCoreOperationFailure(operation);
         }
 
         private void RecordWorkerException(Exception exception)
@@ -199,6 +207,40 @@ namespace AntiDupl.NET.WinForms
                 return m_workerException;
         }
 
+        private void RecordWorkerWarning(string warning)
+        {
+            if (string.IsNullOrWhiteSpace(warning))
+                return;
+
+            lock (m_workerExceptionLock)
+                m_workerWarnings.Add(warning);
+        }
+
+        private string[] GetWorkerWarnings()
+        {
+            lock (m_workerExceptionLock)
+                return m_workerWarnings.ToArray();
+        }
+
+        /// <summary>
+        /// Returns the cache directory without creating it. A missing directory
+        /// or index is a normal first-run state, not a cache-load failure.
+        /// </summary>
+        private string GetImageDataBasePath()
+        {
+            int reducedImageSize = m_coreOptions.advancedOptions.reducedImageSize;
+            return Path.Combine(
+                Resources.UserPath,
+                "images",
+                string.Format("{0}x{0}", reducedImageSize));
+        }
+
+        private static bool HasImageDataBaseIndex(string databasePath)
+        {
+            return File.Exists(Path.Combine(databasePath, "index.adi")) ||
+                File.Exists(Path.Combine(databasePath, "backup.adi"));
+        }
+
         private void CoreThreadTask()
         {
             m_startDateTime = DateTime.Now;
@@ -214,12 +256,31 @@ namespace AntiDupl.NET.WinForms
 
                 if (m_options.useImageDataBase)
                 {
-                    string databasePath = m_coreOptions.GetImageDataBasePath();
-                    if (Directory.Exists(databasePath))
+                    string databasePath = GetImageDataBasePath();
+                    // GetImageDataBasePath is deliberately side-effect free.
+                    // An empty directory is not an image database and must not
+                    // be passed to the native loader on the first cache-enabled run.
+                    if (HasImageDataBaseIndex(databasePath))
                     {
                         m_state = State.LoadImages;
-                        EnsureOperation(m_core.Load(CoreDll.FileType.ImageDataBase, databasePath, false),
-                            "Load image database");
+                        if (!m_core.Load(CoreDll.FileType.ImageDataBase, databasePath, false))
+                        {
+                            // Native loading may have inserted some records before
+                            // discovering a damaged data file. Clear that partial
+                            // state before continuing without the optional cache.
+                            if (!m_core.Clear(CoreDll.FileType.ImageDataBase))
+                            {
+                                Strings strings = Resources.Strings.Current;
+                                throw new InvalidOperationException(string.Format(
+                                    strings.SearchExecuterForm_ImageDatabaseClearFailed,
+                                    databasePath));
+                            }
+
+                            Strings strings = Resources.Strings.Current;
+                            RecordWorkerWarning(string.Format(
+                                strings.SearchExecuterForm_ImageDatabaseLoadFailedWarning,
+                                databasePath));
+                        }
                     }
                 }
 
@@ -239,8 +300,30 @@ namespace AntiDupl.NET.WinForms
                 if (m_options.useImageDataBase)
                 {
                     m_state = State.SaveImages;
-                    EnsureOperation(m_core.Save(CoreDll.FileType.ImageDataBase,
-                        m_coreOptions.GetImageDataBasePath()), "Save image database");
+                    string databasePath = GetImageDataBasePath();
+                    try
+                    {
+                        // Create the directory only when a save is actually needed.
+                        Directory.CreateDirectory(databasePath);
+                        if (!m_core.Save(CoreDll.FileType.ImageDataBase, databasePath))
+                        {
+                            Strings strings = Resources.Strings.Current;
+                            RecordWorkerWarning(string.Format(
+                                strings.SearchExecuterForm_ImageDatabaseSaveFailedWarning,
+                                databasePath));
+                        }
+                    }
+                    catch (Exception cacheSaveException)
+                    {
+                        Trace.TraceWarning(
+                            "AntiDupl image analysis cache could not be saved to '{0}': {1}",
+                            databasePath,
+                            cacheSaveException);
+                        Strings strings = Resources.Strings.Current;
+                        RecordWorkerWarning(string.Format(
+                            strings.SearchExecuterForm_ImageDatabaseSaveFailedWarning,
+                            databasePath));
+                    }
                 }
 
                 EnsureOperation(m_core.Clear(CoreDll.FileType.ImageDataBase), "Clear in-memory image database");
@@ -277,7 +360,11 @@ namespace AntiDupl.NET.WinForms
             m_mainSplitContainer.ClearResults();
             m_state = State.Start;
             m_stopRequested = false;
-            m_workerException = null;
+            lock (m_workerExceptionLock)
+            {
+                m_workerException = null;
+                m_workerWarnings.Clear();
+            }
             m_timer.Start();
             m_workerThread = new Thread(CoreThreadTask)
             {
@@ -325,13 +412,21 @@ namespace AntiDupl.NET.WinForms
                         : new AggregateException(displayException, updateException);
                 }
 
-                if (displayException != null)
+                string[] warnings = GetWorkerWarnings();
+                if (displayException != null || warnings.Length > 0)
                 {
-                    MessageBox.Show(m_mainForm,
-                        displayException.Message,
-                        Application.ProductName,
-                        MessageBoxButtons.OK,
-                        MessageBoxIcon.Error);
+                    StringBuilder message = new StringBuilder();
+                    if (displayException != null)
+                        message.Append(displayException.Message);
+
+                    foreach (string warning in warnings)
+                    {
+                        if (message.Length > 0)
+                            message.AppendLine().AppendLine();
+                        message.Append(warning);
+                    }
+
+                    ShowLocalizedMessage(message.ToString());
                 }
             }
             else
@@ -411,13 +506,75 @@ namespace AntiDupl.NET.WinForms
             }
         }
 
+        /// <summary>
+        /// Displays an application-localized dialog. MessageBox button captions
+        /// follow the Windows UI language, not AntiDupl's selected language.
+        /// </summary>
+        private void ShowLocalizedMessage(string message)
+        {
+            Strings strings = Resources.Strings.Current;
+            using (Form dialog = new Form())
+            {
+                dialog.Text = Resources.ProductName;
+                dialog.FormBorderStyle = FormBorderStyle.FixedDialog;
+                dialog.StartPosition = FormStartPosition.CenterParent;
+                dialog.ShowInTaskbar = false;
+                dialog.MinimizeBox = false;
+                dialog.MaximizeBox = false;
+                dialog.ControlBox = true;
+                dialog.AutoScaleMode = AutoScaleMode.Dpi;
+                dialog.AutoSize = true;
+                dialog.AutoSizeMode = AutoSizeMode.GrowAndShrink;
+                dialog.Padding = new Padding(16);
+
+                TableLayoutPanel layout = new TableLayoutPanel();
+                layout.AutoSize = true;
+                layout.AutoSizeMode = AutoSizeMode.GrowAndShrink;
+                layout.Dock = DockStyle.Fill;
+                layout.ColumnCount = 1;
+                layout.RowCount = 2;
+                layout.ColumnStyles.Add(new ColumnStyle(SizeType.AutoSize));
+                layout.RowStyles.Add(new RowStyle(SizeType.AutoSize));
+                layout.RowStyles.Add(new RowStyle(SizeType.AutoSize));
+                dialog.Controls.Add(layout);
+
+                Label messageLabel = new Label();
+                messageLabel.AutoSize = true;
+                messageLabel.Text = message ?? string.Empty;
+                messageLabel.MaximumSize = new Size(680, 0);
+                messageLabel.Margin = new Padding(4, 4, 4, 16);
+                layout.Controls.Add(messageLabel, 0, 0);
+
+                FlowLayoutPanel buttonPanel = new FlowLayoutPanel();
+                buttonPanel.AutoSize = true;
+                buttonPanel.AutoSizeMode = AutoSizeMode.GrowAndShrink;
+                buttonPanel.Dock = DockStyle.Fill;
+                buttonPanel.FlowDirection = FlowDirection.RightToLeft;
+                buttonPanel.WrapContents = false;
+                layout.Controls.Add(buttonPanel, 0, 1);
+
+                Button okButton = new Button();
+                okButton.Text = strings.OkButton_Text;
+                okButton.AutoSize = true;
+                okButton.AutoSizeMode = AutoSizeMode.GrowAndShrink;
+                okButton.MinimumSize = new Size(84, 0);
+                okButton.DialogResult = DialogResult.OK;
+                buttonPanel.Controls.Add(okButton);
+
+                dialog.AcceptButton = okButton;
+                dialog.CancelButton = okButton;
+                ThemeColors.Apply(dialog);
+                dialog.ShowDialog(m_mainForm);
+            }
+        }
+
         private void OnStopButtonClick(Object obj, EventArgs eventArgs)
         {
             if (m_state == State.Search && !m_stopRequested)
             {
                 m_stopRequested = true;
                 if (!m_core.Stop())
-                    RecordWorkerException(new InvalidOperationException("The AntiDupl core could not be stopped."));
+                    RecordWorkerException(CreateCoreOperationFailure("Stop search"));
                 m_state = State.Stopped;
                 m_stopButton.Enabled = false;
             }
