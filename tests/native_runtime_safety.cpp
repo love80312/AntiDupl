@@ -32,6 +32,8 @@ namespace
     using OptionsSetFunction = adError(__cdecl*)(adEngineHandle, adOptionsType, void*);
     using StatisticGetFunction = adError(__cdecl*)(adEngineHandle, adStatisticPtr);
     using StatusGetWFunction = adError(__cdecl*)(adEngineHandle, adThreadType, adSize, adStatusPtrW);
+    using ResultApplyToFunction = adError(__cdecl*)(adEngineHandle, adLocalActionType, adTargetType);
+    using RenameCurrentWFunction = adError(__cdecl*)(adEngineHandle, adRenameCurrentType, const adCharW*);
 
     struct Api
     {
@@ -45,6 +47,8 @@ namespace
         OptionsSetFunction optionsSet = nullptr;
         StatisticGetFunction statisticGet = nullptr;
         StatusGetWFunction statusGetW = nullptr;
+        ResultApplyToFunction resultApplyTo = nullptr;
+        RenameCurrentWFunction renameCurrentW = nullptr;
 
         explicit Api(const std::filesystem::path& dllDirectory)
         {
@@ -70,6 +74,8 @@ namespace
                 optionsSet = Resolve<OptionsSetFunction>("adOptionsSet");
                 statisticGet = Resolve<StatisticGetFunction>("adStatisticGet");
                 statusGetW = Resolve<StatusGetWFunction>("adStatusGetW");
+                resultApplyTo = Resolve<ResultApplyToFunction>("adResultApplyTo");
+                renameCurrentW = Resolve<RenameCurrentWFunction>("adRenameCurrentW");
             }
             catch (...)
             {
@@ -143,6 +149,45 @@ namespace
     {
         if (!condition)
             throw std::runtime_error(message);
+    }
+
+    void RunResultEnumValidationTests(Api& api, adEngineHandle engine)
+    {
+        // Invalid negative values and the one-past-the-end sentinels must be
+        // rejected by the public API before reaching undo/redo operations.
+        Require(api.resultApplyTo(engine, static_cast<adLocalActionType>(-1), AD_TARGET_CURRENT) ==
+            AD_ERROR_INVALID_LOCAL_ACTION_TYPE,
+            "adResultApplyTo accepted a negative local action type.");
+        Require(api.resultApplyTo(engine, static_cast<adLocalActionType>(AD_LOCAL_ACTION_SIZE), AD_TARGET_CURRENT) ==
+            AD_ERROR_INVALID_LOCAL_ACTION_TYPE,
+            "adResultApplyTo accepted AD_LOCAL_ACTION_SIZE.");
+
+        Require(api.resultApplyTo(engine, AD_LOCAL_ACTION_DELETE_FIRST, static_cast<adTargetType>(-1)) ==
+            AD_ERROR_INVALID_TARGET_TYPE,
+            "adResultApplyTo accepted a negative target type.");
+        Require(api.resultApplyTo(engine, AD_LOCAL_ACTION_DELETE_FIRST, static_cast<adTargetType>(AD_TARGET_SIZE)) ==
+            AD_ERROR_INVALID_TARGET_TYPE,
+            "adResultApplyTo accepted AD_TARGET_SIZE.");
+
+        const adCharW* unusedFileName = L"unused-enum-validation.tmp";
+        Require(api.renameCurrentW(engine, static_cast<adRenameCurrentType>(-1), unusedFileName) ==
+            AD_ERROR_INVALID_RENAME_CURRENT_TYPE,
+            "adRenameCurrentW accepted a negative rename-current type.");
+        Require(api.renameCurrentW(engine, static_cast<adRenameCurrentType>(AD_RENAME_CURRENT_SIZE), unusedFileName) ==
+            AD_ERROR_INVALID_RENAME_CURRENT_TYPE,
+            "adRenameCurrentW accepted AD_RENAME_CURRENT_SIZE.");
+
+        // Valid enum values must continue through normal validation. With a
+        // newly created engine and no result rows, both operations return the
+        // existing no-target error rather than an enum-validation error.
+        Require(api.resultApplyTo(engine, AD_LOCAL_ACTION_DELETE_FIRST, AD_TARGET_CURRENT) ==
+            AD_ERROR_ZERO_TARGET,
+            "adResultApplyTo changed behavior for valid enum values on an empty result set.");
+        Require(api.renameCurrentW(engine, AD_RENAME_CURRENT_FIRST, unusedFileName) ==
+            AD_ERROR_ZERO_TARGET,
+            "adRenameCurrentW changed behavior for valid enum values on an empty result set.");
+
+        std::cout << "PASS result API enum validation: negative, upper-bound, and valid-control cases\n";
     }
 
     void WriteBitmap(const std::filesystem::path& path, std::uint32_t width,
@@ -532,6 +577,8 @@ int wmain(int argc, wchar_t* argv[])
 
             try
             {
+                RunResultEnumValidationTests(api, engine);
+
                 // Take the baseline after loading the production DLL and
                 // creating the persistent engine, but before scanning fixtures.
                 const SIZE_T memoryBaseline = GetPrivateBytes();
