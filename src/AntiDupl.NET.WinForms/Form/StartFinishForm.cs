@@ -52,7 +52,9 @@ namespace AntiDupl.NET.WinForms
             ClearTemporary,
             Finish
         }
-        State m_state = State.Start;
+        private volatile State m_state = State.Start;
+        private Exception m_workerException;
+        private Thread m_workerThread;
 
         private CoreLib m_core;
         private Options m_options;
@@ -115,7 +117,6 @@ namespace AntiDupl.NET.WinForms
             m_timer = new System.Windows.Forms.Timer();
             m_timer.Interval = 100;
             m_timer.Tick += new EventHandler(TimerCallback);
-            m_timer.Start();
 
             FormClosed += new FormClosedEventHandler(OnFormClosed);
         }
@@ -162,69 +163,140 @@ namespace AntiDupl.NET.WinForms
                 contentBottom + m_aboutProgramPanel.Padding.Vertical + 4);
         }
 
+        private static void EnsureOperation(bool succeeded, string operation)
+        {
+            if (!succeeded)
+                throw new InvalidOperationException($"The AntiDupl core operation '{operation}' failed.");
+        }
+
         private void CoreStartThreadTask()
         {
             DateTime startTime = DateTime.Now;
-
-            m_state = State.LoadMistakes;
-            m_core.Load(CoreDll.FileType.MistakeDataBase, Options.GetMistakeDataBaseFileName(), m_options.checkMistakesAtLoading);
-
-            if (UseResultsFile)
+            try
             {
-                m_state = State.LoadResults;
-                m_core.Load(CoreDll.FileType.Result, m_options.GetResultsFileName(), m_options.checkResultsAtLoading);
-            }
+                string mistakeDatabasePath = Options.GetMistakeDataBaseFileName();
+                if (File.Exists(mistakeDatabasePath))
+                {
+                    m_state = State.LoadMistakes;
+                    EnsureOperation(m_core.Load(CoreDll.FileType.MistakeDataBase, mistakeDatabasePath,
+                        m_options.checkMistakesAtLoading), "Load mistake database");
+                }
 
-            TimeSpan viewTime = DateTime.Now - startTime;
-            if (viewTime < VIEW_START_TIME_MIN)
+                string resultsPath = m_options.GetResultsFileName();
+                if (UseResultsFile && File.Exists(resultsPath))
+                {
+                    m_state = State.LoadResults;
+                    EnsureOperation(m_core.Load(CoreDll.FileType.Result, resultsPath,
+                        m_options.checkResultsAtLoading), "Load saved results");
+                }
+
+                TimeSpan viewTime = DateTime.Now - startTime;
+                if (viewTime < VIEW_START_TIME_MIN)
+                {
+                    m_state = State.ViewStart;
+                    Thread.Sleep(VIEW_START_TIME_MIN - viewTime);
+                }
+            }
+            catch (Exception exception)
             {
-                m_state = State.ViewStart;
-                Thread.Sleep(VIEW_START_TIME_MIN - viewTime);
+                m_workerException = exception;
             }
-
-            m_state = State.Finish;
+            finally
+            {
+                m_state = State.Finish;
+            }
         }
 
         private void CoreFinishThreadTask()
         {
-            m_state = State.SaveMistakes;
-            m_core.Save(CoreDll.FileType.MistakeDataBase, Options.GetMistakeDataBaseFileName());
-
-            if (UseResultsFile)
+            List<Exception> saveErrors = new List<Exception>();
+            try
             {
-                m_state = State.SaveResults;
-                m_core.Save(CoreDll.FileType.Result, m_options.GetResultsFileName());
+                m_state = State.SaveMistakes;
+                try
+                {
+                    EnsureOperation(m_core.Save(CoreDll.FileType.MistakeDataBase,
+                        Options.GetMistakeDataBaseFileName()), "Save mistake database");
+                }
+                catch (Exception exception)
+                {
+                    saveErrors.Add(exception);
+                }
+
+                if (UseResultsFile)
+                {
+                    m_state = State.SaveResults;
+                    try
+                    {
+                        EnsureOperation(m_core.Save(CoreDll.FileType.Result,
+                            m_options.GetResultsFileName()), "Save results");
+                    }
+                    catch (Exception exception)
+                    {
+                        saveErrors.Add(exception);
+                    }
+                }
+
+                if (saveErrors.Count == 0)
+                {
+                    m_state = State.ClearResults;
+                    EnsureOperation(m_core.Clear(CoreDll.FileType.Result), "Clear results");
+
+                    m_state = State.ClearTemporary;
+                    EnsureOperation(m_core.Clear(CoreDll.FileType.Temporary), "Clear temporary data");
+                }
+                else
+                {
+                    // Preserve in-memory data if any save failed; report all failures.
+                    m_workerException = saveErrors.Count == 1
+                        ? saveErrors[0]
+                        : new AggregateException("One or more AntiDupl data files could not be saved; in-memory data was preserved.", saveErrors);
+                }
             }
-
-            m_state = State.ClearResults;
-            m_core.Clear(CoreDll.FileType.Result);
-
-            m_state = State.ClearTemporary;
-            m_core.Clear(CoreDll.FileType.Temporary);
-
-            m_state = State.Finish;
+            catch (Exception exception)
+            {
+                m_workerException = m_workerException == null
+                    ? exception
+                    : new AggregateException(m_workerException, exception);
+            }
+            finally
+            {
+                m_state = State.Finish;
+            }
         }
 
         public void ExecuteStart()
         {
             ShowInTaskbar = true;
             m_state = State.Start;
-            Thread searchThread = new Thread(CoreStartThreadTask);
-            searchThread.Start();
+            m_workerException = null;
+            m_timer.Start();
+            m_workerThread = new Thread(CoreStartThreadTask)
+            {
+                IsBackground = true,
+                Name = "AntiDupl startup load"
+            };
+            m_workerThread.Start();
             ShowDialog();
         }
 
         public void ExecuteFinish()
         {
             m_state = State.Start;
-            Thread searchThread = new Thread(CoreFinishThreadTask);
-            searchThread.Start();
+            m_workerException = null;
+            m_timer.Start();
+            m_workerThread = new Thread(CoreFinishThreadTask)
+            {
+                IsBackground = true,
+                Name = "AntiDupl shutdown save"
+            };
+            m_workerThread.Start();
             ShowDialog();
         }
 
         void TimerCallback(Object obj, EventArgs eventArgs)
         {
-            if (m_state == State.Finish)
+            if (m_state == State.Finish && (m_workerThread == null || m_workerThread.Join(0)))
             {
                 Close();
             }
@@ -273,7 +345,9 @@ namespace AntiDupl.NET.WinForms
                 {
                     if (status.total > 0)
                     {
-                        m_progressBar.Value = status.current * m_progressBar.Maximum / status.total;
+                        long scaled = (long)status.current * m_progressBar.Maximum / status.total;
+                        m_progressBar.Value = (int)Math.Max(m_progressBar.Minimum,
+                            Math.Min(m_progressBar.Maximum, scaled));
                     }
                     else
                     {
@@ -287,6 +361,14 @@ namespace AntiDupl.NET.WinForms
         {
             m_timer.Stop();
             m_timer.Dispose();
+            if (m_workerException != null)
+            {
+                MessageBox.Show(this,
+                    m_workerException.Message,
+                    Application.ProductName,
+                    MessageBoxButtons.OK,
+                    MessageBoxIcon.Error);
+            }
         }
     }
 }

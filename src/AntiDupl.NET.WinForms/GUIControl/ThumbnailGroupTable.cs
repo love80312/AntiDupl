@@ -24,6 +24,7 @@
 using System;
 using System.Collections.Generic;
 using System.Drawing;
+using System.Diagnostics;
 using System.Threading;
 using System.Windows.Forms;
 
@@ -44,6 +45,7 @@ namespace AntiDupl.NET.WinForms
 
         private ThumbnailStorage m_thumbnailStorage = null;
         private volatile bool m_abortUpdateThumbnailsThread = false;
+        private volatile int m_updateThumbnailsGeneration;
         private Thread m_updateThumbnailsThread = null;
 
         private ThumbnailGroupPanel[] m_thumbnailGroupPanels;
@@ -339,7 +341,8 @@ namespace AntiDupl.NET.WinForms
 
             UpdateThumbnailsStop();
             m_abortUpdateThumbnailsThread = false;
-            m_updateThumbnailsThread = new Thread(UpdateThumbnailsThread);
+            int generation = m_updateThumbnailsGeneration;
+            m_updateThumbnailsThread = new Thread(() => UpdateThumbnailsThread(generation));
             m_updateThumbnailsThread.IsBackground = true;
             m_updateThumbnailsThread.Name = "AntiDupl thumbnail loader";
             m_updateThumbnailsThread.Start();
@@ -347,6 +350,9 @@ namespace AntiDupl.NET.WinForms
 
         public void UpdateThumbnailsStop()
         {
+            // Invalidate callbacks that the old worker may already have queued
+            // with BeginInvoke before its thread exits.
+            ++m_updateThumbnailsGeneration;
             m_abortUpdateThumbnailsThread = true;
             Thread worker = m_updateThumbnailsThread;
             if (worker != null)
@@ -369,36 +375,60 @@ namespace AntiDupl.NET.WinForms
         /// Decode and warm the bounded cache on a worker thread. Controls are only
         /// inspected or changed on the UI thread after the warm-up completes.
         /// </summary>
-        private void UpdateThumbnailsThread()
+        private void UpdateThumbnailsThread(int generation)
         {
-            CoreGroup[] groups = m_groups;
-            if (groups == null)
-                return;
-
-            for (int i = 0; i < groups.Length; ++i)
+            try
             {
-                CoreImageInfo[] images = groups[i].images;
-                for (int j = 0; j < images.Length; ++j)
+                CoreGroup[] groups = m_groups;
+                if (groups == null)
+                    return;
+
+                for (int i = 0; i < groups.Length; ++i)
                 {
-                    if (m_abortUpdateThumbnailsThread)
+                    if (m_abortUpdateThumbnailsThread || generation != m_updateThumbnailsGeneration)
                         return;
-                    m_thumbnailStorage.Warm(images[j]);
+
+                    CoreGroup group = groups[i];
+                    if (group == null || group.images == null)
+                    {
+                        Trace.TraceError("Thumbnail warm-up skipped invalid group record at index {0}.", i);
+                        continue;
+                    }
+
+                    CoreImageInfo[] images = group.images;
+                    for (int j = 0; j < images.Length; ++j)
+                    {
+                        if (m_abortUpdateThumbnailsThread || generation != m_updateThumbnailsGeneration)
+                            return;
+                        if (images[j] == null)
+                        {
+                            Trace.TraceError("Thumbnail warm-up skipped an empty image record at group {0}, index {1}.", i, j);
+                            continue;
+                        }
+                        m_thumbnailStorage.Warm(images[j]);
+                    }
                 }
 
+                if (!m_abortUpdateThumbnailsThread && generation == m_updateThumbnailsGeneration &&
+                    !m_disposing && IsHandleCreated && !IsDisposed)
+                {
+                    try
+                    {
+                        BeginInvoke(new MethodInvoker(() => RefreshVisibleThumbnails(generation)));
+                    }
+                    catch (ObjectDisposedException)
+                    {
+                        // The control was disposed while the worker was finishing.
+                    }
+                    catch (InvalidOperationException)
+                    {
+                        // The control handle was destroyed while the worker was finishing.
+                    }
+                }
             }
-
-            if (!m_abortUpdateThumbnailsThread && !m_disposing && IsHandleCreated && !IsDisposed)
+            catch (Exception exception)
             {
-                try
-                {
-                    BeginInvoke(new MethodInvoker(RefreshVisibleThumbnails));
-                }
-                catch (ObjectDisposedException)
-                {
-                }
-                catch (InvalidOperationException)
-                {
-                }
+                Trace.TraceError("Thumbnail warm-up worker failed: {0}", exception);
             }
         }
 
@@ -435,6 +465,15 @@ namespace AntiDupl.NET.WinForms
                 if (!thumbnailPanel.ThumbnailLoadAttempted)
                     thumbnailPanel.Thumbnail = m_thumbnailStorage.Get(thumbnailPanel.ImageInfo);
             }
+        }
+
+        private void RefreshVisibleThumbnails(int generation)
+        {
+            if (m_abortUpdateThumbnailsThread || generation != m_updateThumbnailsGeneration ||
+                m_disposing || IsDisposed)
+                return;
+
+            RefreshVisibleThumbnails();
         }
 
         private void RefreshVisibleThumbnails()

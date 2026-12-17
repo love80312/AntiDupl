@@ -1,6 +1,7 @@
 using System;
 using System.Drawing;
 using System.Drawing.Imaging;
+using System.Diagnostics;
 
 using AntiDupl.NET.Core;
 using AntiDupl.NET.Core.Enums;
@@ -55,8 +56,9 @@ namespace AntiDupl.NET.WinForms
                     }
                 }
             }
-            catch (Exception)
+            catch (Exception exception)
             {
+                Trace.TraceWarning("Could not decode thumbnail '{0}': {1}", path, exception);
                 loaded = false;
             }
             finally
@@ -67,8 +69,9 @@ namespace AntiDupl.NET.WinForms
                     {
                         bitmap.UnlockBits(bitmapData);
                     }
-                    catch (Exception)
+                    catch (Exception exception)
                     {
+                        Trace.TraceError("Could not unlock thumbnail bitmap '{0}': {1}", path, exception);
                         loaded = false;
                     }
                 }

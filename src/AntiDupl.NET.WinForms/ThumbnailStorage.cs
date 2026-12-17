@@ -24,6 +24,7 @@
 using System;
 using System.Collections.Generic;
 using System.Drawing;
+using System.Diagnostics;
 
 using AntiDupl.NET.Core;
 
@@ -216,8 +217,9 @@ namespace AntiDupl.NET.WinForms
             {
                 return BitmapWorker.LoadBitmap(m_core, size, imageInfo.path);
             }
-            catch (Exception)
+            catch (Exception exception)
             {
+                Trace.TraceWarning("Thumbnail decode failed for '{0}': {1}", imageInfo?.path, exception);
                 return null;
             }
         }
@@ -228,8 +230,9 @@ namespace AntiDupl.NET.WinForms
             {
                 return bitmap == null ? null : new Bitmap(bitmap);
             }
-            catch (Exception)
+            catch (Exception exception)
             {
+                Trace.TraceWarning("A cached thumbnail could not be cloned: {0}", exception);
                 return null;
             }
         }

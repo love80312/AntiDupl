@@ -122,6 +122,12 @@ namespace AntiDupl.NET.WinForms
 
         public void SetViewMode(ResultsOptions.ViewMode viewMode)
         {
+            // The hidden thumbnail table can keep warming images through the
+            // native CoreLib API. Stop and join that worker before switching to
+            // the result-table mode, where another core operation may begin.
+            if (viewMode != ResultsOptions.ViewMode.GroupedThumbnails)
+                m_thumbnailGroupTable.UpdateThumbnailsStop();
+
             Panel2.Controls.Clear();
             Panel1.Controls.Clear();
             if (viewMode == ResultsOptions.ViewMode.VerticalPairTable || viewMode == ResultsOptions.ViewMode.HorizontalPairTable)

@@ -52,7 +52,11 @@ namespace AntiDupl.NET.WinForms
             Stopped,
             Finish
         }
-        State m_state = State.Start;
+        private volatile State m_state = State.Start;
+        private volatile bool m_stopRequested;
+        private readonly object m_workerExceptionLock = new object();
+        private Exception m_workerException;
+        private Thread m_workerThread;
 
         private CoreLib m_core;
         private Options m_options;
@@ -157,9 +161,9 @@ namespace AntiDupl.NET.WinForms
             m_timer = new System.Windows.Forms.Timer();
             m_timer.Interval = 100;
             m_timer.Tick += new EventHandler(TimerCallback);
-            m_timer.Start();
 
             KeyDown += new KeyEventHandler(OnKeyDown);
+            FormClosed += OnFormClosed;
         }
 
         private void FitToWorkingArea()
@@ -170,59 +174,165 @@ namespace AntiDupl.NET.WinForms
                 m_mainForm);
         }
 
+        private static void EnsureOperation(bool succeeded, string operation)
+        {
+            if (!succeeded)
+                throw new InvalidOperationException($"The AntiDupl core operation '{operation}' failed.");
+        }
+
+        private void RecordWorkerException(Exception exception)
+        {
+            if (exception == null)
+                return;
+
+            lock (m_workerExceptionLock)
+            {
+                m_workerException = m_workerException == null
+                    ? exception
+                    : new AggregateException(m_workerException, exception);
+            }
+        }
+
+        private Exception GetWorkerException()
+        {
+            lock (m_workerExceptionLock)
+                return m_workerException;
+        }
+
         private void CoreThreadTask()
         {
             m_startDateTime = DateTime.Now;
-            m_coreOptions.Set(m_core, m_options.onePath);
-            m_state = State.ClearResults;
-            m_core.Clear(CoreDll.FileType.Result);
-            m_state = State.ClearTemporary;
-            m_core.Clear(CoreDll.FileType.Temporary);
-            if (m_options.useImageDataBase)
+            try
             {
-                m_state = State.LoadImages;
-                m_core.Load(CoreDll.FileType.ImageDataBase, m_coreOptions.GetImageDataBasePath(), false);
+                m_coreOptions.Set(m_core, m_options.onePath);
+
+                m_state = State.ClearResults;
+                EnsureOperation(m_core.Clear(CoreDll.FileType.Result), "Clear results");
+
+                m_state = State.ClearTemporary;
+                EnsureOperation(m_core.Clear(CoreDll.FileType.Temporary), "Clear temporary data");
+
+                if (m_options.useImageDataBase)
+                {
+                    string databasePath = m_coreOptions.GetImageDataBasePath();
+                    if (Directory.Exists(databasePath))
+                    {
+                        m_state = State.LoadImages;
+                        EnsureOperation(m_core.Load(CoreDll.FileType.ImageDataBase, databasePath, false),
+                            "Load image database");
+                    }
+                }
+
+                m_state = State.Search;
+                bool searchStarted = m_core.Search();
+                if (!searchStarted && !m_stopRequested)
+                    EnsureOperation(false, "Start search");
+
+                // Keep the established stop behavior: the core may have produced
+                // valid partial results, so group/hint/sort finalization still runs.
+                m_state = State.SetGroup;
+                EnsureOperation(m_core.ApplyToResult(CoreDll.GlobalActionType.SetGroup), "Build result groups");
+
+                m_state = State.SetHint;
+                EnsureOperation(m_core.ApplyToResult(CoreDll.GlobalActionType.SetHint), "Set result hints");
+
+                if (m_options.useImageDataBase)
+                {
+                    m_state = State.SaveImages;
+                    EnsureOperation(m_core.Save(CoreDll.FileType.ImageDataBase,
+                        m_coreOptions.GetImageDataBasePath()), "Save image database");
+                }
+
+                EnsureOperation(m_core.Clear(CoreDll.FileType.ImageDataBase), "Clear in-memory image database");
+                EnsureOperation(m_core.SortResult((CoreDll.SortType)m_options.resultsOptions.sortTypeDefault,
+                    m_options.resultsOptions.increasingDefault), "Sort results");
+
+                try
+                {
+                    CoreStatistic statistic = m_core.GetStatistic();
+                    if (statistic != null)
+                        LogPerformance(DateTime.Now - m_startDateTime, statistic);
+                }
+                catch (Exception logException)
+                {
+                    // Logging is secondary to a completed search, but preserve the
+                    // failure so it is visible instead of silently discarding it.
+                    RecordWorkerException(logException);
+                }
             }
-            m_state = State.Search;
-            m_core.Search();
-            m_state = State.SetGroup;
-            m_core.ApplyToResult(CoreDll.GlobalActionType.SetGroup);
-            m_state = State.SetHint;
-            m_core.ApplyToResult(CoreDll.GlobalActionType.SetHint);
-            if (m_options.useImageDataBase)
+            catch (Exception exception)
             {
-                m_state = State.SaveImages;
-                m_core.Save(CoreDll.FileType.ImageDataBase, m_coreOptions.GetImageDataBasePath());
+                RecordWorkerException(exception);
             }
-            m_core.Clear(CoreDll.FileType.ImageDataBase);
-            m_core.SortResult((CoreDll.SortType)m_options.resultsOptions.sortTypeDefault, m_options.resultsOptions.increasingDefault);
-            m_state = State.Finish;
-            LogPerformance(DateTime.Now - m_startDateTime, m_core.GetStatistic());
+            finally
+            {
+                // The UI must not expose the core to another operation until this
+                // worker has completed every native call and log write.
+                m_state = State.Finish;
+            }
         }
 
         public void Execute()
         {
             m_mainSplitContainer.ClearResults();
             m_state = State.Start;
-            Thread searchThread = new Thread(CoreThreadTask);
-            searchThread.Start();
+            m_stopRequested = false;
+            m_workerException = null;
+            m_timer.Start();
+            m_workerThread = new Thread(CoreThreadTask)
+            {
+                IsBackground = true,
+                Name = "AntiDupl search"
+            };
+            m_workerThread.Start();
             m_stopButton.Enabled = true;
-            ShowDialog();
+            ShowDialog(m_mainForm);
+        }
+
+        private void OnFormClosed(object sender, FormClosedEventArgs e)
+        {
+            m_timer.Stop();
+            m_timer.Dispose();
+            m_notifyIcon.Visible = false;
+            m_notifyIcon.Dispose();
+            m_mainForm.Resize -= new EventHandler(OnMainFormResize);
         }
 
         void TimerCallback(Object obj, EventArgs eventArgs)
         {
-            if (m_state == State.Finish)
+            if (m_state == State.Finish && (m_workerThread == null || m_workerThread.Join(0)))
             {
-                if (m_notifyIcon.Visible)
-                    OnNotifyIconDoubleClick(null, null);
                 m_timer.Stop();
+                if (m_notifyIcon.Visible)
+                {
+                    m_notifyIcon.Visible = false;
+                    Process.GetCurrentProcess().PriorityClass = ProcessPriorityClass.Normal;
+                }
                 Close();
-                m_mainForm.Resize -= new EventHandler(OnMainFormResize);
                 m_mainForm.WindowState = m_mainFormWindowState;
                 m_mainForm.UpdateCaption();
                 m_mainForm.Activate();
-                m_mainSplitContainer.UpdateResults();
+
+                Exception displayException = GetWorkerException();
+                try
+                {
+                    m_mainSplitContainer.UpdateResults();
+                }
+                catch (Exception updateException)
+                {
+                    displayException = displayException == null
+                        ? updateException
+                        : new AggregateException(displayException, updateException);
+                }
+
+                if (displayException != null)
+                {
+                    MessageBox.Show(m_mainForm,
+                        displayException.Message,
+                        Application.ProductName,
+                        MessageBoxButtons.OK,
+                        MessageBoxIcon.Error);
+                }
             }
             else
             {
@@ -303,9 +413,11 @@ namespace AntiDupl.NET.WinForms
 
         private void OnStopButtonClick(Object obj, EventArgs eventArgs)
         {
-            if (m_state == State.Search)
+            if (m_state == State.Search && !m_stopRequested)
             {
-                m_core.Stop();
+                m_stopRequested = true;
+                if (!m_core.Stop())
+                    RecordWorkerException(new InvalidOperationException("The AntiDupl core could not be stopped."));
                 m_state = State.Stopped;
                 m_stopButton.Enabled = false;
             }
@@ -360,10 +472,19 @@ namespace AntiDupl.NET.WinForms
             m_minimizeToSystrayButton.Text = s.SearchExecuterForm_MinimizeToSystrayButton_Text;
         }
 
+        private static int ClampDisplayCount(long value)
+        {
+            if (value <= 0)
+                return 0;
+            return value >= int.MaxValue ? int.MaxValue : (int)value;
+        }
+
         private double EstimateSearchProgress()
         {
             double progress = 0;
-            int total = 0, currentFirst = 0, currentSecond = 0;
+            int total = 0;
+            long currentFirstValue = 0;
+            long currentSecondValue = 0;
             string path = "";
 
             CoreStatus mainThreadStatus = m_core.StatusGet(CoreDll.ThreadType.Main, 0);
@@ -383,13 +504,13 @@ namespace AntiDupl.NET.WinForms
                             {
                                 path = compareThreadStatus.path;
                             }
-                            currentFirst += compareThreadStatus.current;
-                            currentSecond += compareThreadStatus.total;
+                            currentFirstValue += compareThreadStatus.current;
+                            currentSecondValue += compareThreadStatus.total;
                         }
                     }
                     else
                     {
-                        currentFirst = mainThreadStatus.current;
+                        currentFirstValue = mainThreadStatus.current;
                         for (int i = 0; ; i++)
                         {
                             CoreStatus collectThreadStatus = m_core.StatusGet(CoreDll.ThreadType.Collect, i);
@@ -399,8 +520,7 @@ namespace AntiDupl.NET.WinForms
                             {
                                 path = collectThreadStatus.path;
                             }
-                            currentFirst += collectThreadStatus.current;
-                            currentFirst -= collectThreadStatus.total;
+                            currentFirstValue += (long)collectThreadStatus.current - collectThreadStatus.total;
                         }
                     }
                 }
@@ -410,6 +530,8 @@ namespace AntiDupl.NET.WinForms
                 }
             }
 
+            int currentFirst = ClampDisplayCount(currentFirstValue);
+            int currentSecond = ClampDisplayCount(currentSecondValue);
             m_progressPanel.UpdateStatus(total, currentFirst, currentSecond, path);
 
             if (total > 0)
@@ -433,9 +555,11 @@ namespace AntiDupl.NET.WinForms
         {
             if (e.KeyData == Keys.Escape)
             {
-                if (m_state == State.Search)
+                if (m_state == State.Search && !m_stopRequested)
                 {
-                    m_core.Stop();
+                    m_stopRequested = true;
+                    if (!m_core.Stop())
+                        RecordWorkerException(new InvalidOperationException("The AntiDupl core could not be stopped."));
                     m_state = State.Stopped;
                     m_stopButton.Enabled = false;
                 }
@@ -448,8 +572,7 @@ namespace AntiDupl.NET.WinForms
 
         private void LogPerformance(TimeSpan time, CoreStatistic statistic)
         {
-            StreamWriter writer = File.AppendText(Resources.Logs.Performance);
-
+            using StreamWriter writer = File.AppendText(Resources.Logs.Performance);
             writer.WriteLine("---------------------------------------------------------------");
             writer.WriteLine(string.Format("Search start time: {0}", m_startDateTime.ToString()));
             writer.WriteLine(string.Format("Elapsed time: {0}", time.ToString()));
@@ -460,7 +583,6 @@ namespace AntiDupl.NET.WinForms
             writer.WriteLine(string.Format("Use image database: {0}.", m_options.useImageDataBase));
             writer.WriteLine(string.Format("Use libjpeg-turbo: {0}.", m_coreOptions.advancedOptions.useLibJpegTurbo));
 
-            writer.Close();
         }
 
         private string MemoryString(ulong size)

@@ -337,10 +337,22 @@ namespace AntiDupl.NET.WinForms
 
         private void OnCheckBoxClick(object sender, EventArgs e)
         {
-            if (m_checkBox.Checked)
-                m_core.SetSelection(m_group.id, m_index, CoreDll.SelectionType.SelectCurrent);
-            else
-                m_core.SetSelection(m_group.id, m_index, CoreDll.SelectionType.UnselectCurrent);
+            bool requestedSelection = m_checkBox.Checked;
+            CoreDll.SelectionType selectionType = requestedSelection
+                ? CoreDll.SelectionType.SelectCurrent
+                : CoreDll.SelectionType.UnselectCurrent;
+
+            if (!m_core.SetSelection(m_group.id, m_index, selectionType))
+            {
+                m_checkBox.Checked = !requestedSelection;
+                MessageBox.Show(FindForm(),
+                    "The AntiDupl core could not update the image selection.",
+                    Application.ProductName,
+                    MessageBoxButtons.OK,
+                    MessageBoxIcon.Error);
+                return;
+            }
+
             m_thumbnailGroupPanel.Table.ChangeCurrentThumbnail(m_group, m_index);
         }
 

@@ -171,17 +171,74 @@ namespace AntiDupl.NET.WinForms
 
         private void OnFormClosed(object sender, FormClosedEventArgs e)
         {
+            List<Exception> closeErrors = new List<Exception>();
+
             if (m_options.saveProfileOnClosing)
-                m_coreOptions.Save(m_options.coreOptionsFileName);
+            {
+                try
+                {
+                    m_coreOptions.Save(m_options.coreOptionsFileName);
+                }
+                catch (Exception exception)
+                {
+                    closeErrors.Add(exception);
+                }
+            }
 
-            m_mainSplitContainer.ClearResults();
-            GetSavedViewOptions();
-            m_options.Save();
+            try
+            {
+                m_mainSplitContainer.ClearResults();
+                GetSavedViewOptions();
+            }
+            catch (Exception exception)
+            {
+                closeErrors.Add(exception);
+            }
 
-            StartFinishForm startFinishForm = new StartFinishForm(m_core, m_options);
-            startFinishForm.UseResultsFile = !m_coreOptions.IsOneOffRun;
-            startFinishForm.ExecuteFinish();
-            m_core.Dispose();
+            // A failure to save the optional profile or view state must not skip
+            // persistence of the result and mistake databases.
+            try
+            {
+                m_options.Save();
+            }
+            catch (Exception exception)
+            {
+                closeErrors.Add(exception);
+            }
+
+            try
+            {
+                StartFinishForm startFinishForm = new StartFinishForm(m_core, m_options);
+                startFinishForm.UseResultsFile = !m_coreOptions.IsOneOffRun;
+                startFinishForm.ExecuteFinish();
+            }
+            catch (Exception exception)
+            {
+                closeErrors.Add(exception);
+            }
+            finally
+            {
+                try
+                {
+                    m_core.Dispose();
+                }
+                catch (Exception disposeException)
+                {
+                    closeErrors.Add(disposeException);
+                }
+            }
+
+            if (closeErrors.Count > 0)
+            {
+                Exception closeException = closeErrors.Count == 1
+                    ? closeErrors[0]
+                    : new AggregateException("One or more errors occurred while saving or releasing AntiDupl data.", closeErrors);
+                MessageBox.Show(
+                    closeException.Message,
+                    Application.ProductName,
+                    MessageBoxButtons.OK,
+                    MessageBoxIcon.Error);
+            }
         }
 
         /// <summary>

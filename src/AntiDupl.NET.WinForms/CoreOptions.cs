@@ -116,11 +116,20 @@ namespace AntiDupl.NET.WinForms
 
         public void SetDefault(CoreLib core, bool onePath)
         {
+            ArgumentNullException.ThrowIfNull(core);
             CoreOptions old = new CoreOptions();
             old.Get(core, onePath);
-            core.SetDefaultOptions();
-            Get(core, onePath);
-            old.Set(core, onePath);
+            try
+            {
+                if (!core.SetDefaultOptions())
+                    throw new InvalidOperationException("The AntiDupl core could not apply its default options.");
+                Get(core, onePath);
+            }
+            finally
+            {
+                // Restore the active options even when reading the defaults fails.
+                old.Set(core, onePath);
+            }
 
             ignorePath = new CorePathWithSubFolder[1];
             ignorePath[0] = new CorePathWithSubFolder();
@@ -133,6 +142,7 @@ namespace AntiDupl.NET.WinForms
         /// </summary>
         public void Get(CoreLib core, bool onePath)
         {
+            ArgumentNullException.ThrowIfNull(core);
             searchOptions = core.searchOptions.Clone();
             compareOptions = core.compareOptions.Clone();
             defectOptions = core.defectOptions.Clone();
@@ -162,6 +172,11 @@ namespace AntiDupl.NET.WinForms
         /// </summary>
         public void Set(CoreLib core, bool onePath)
         {
+            ArgumentNullException.ThrowIfNull(core);
+            ArgumentNullException.ThrowIfNull(searchOptions);
+            ArgumentNullException.ThrowIfNull(compareOptions);
+            ArgumentNullException.ThrowIfNull(defectOptions);
+            ArgumentNullException.ThrowIfNull(advancedOptions);
             core.searchOptions = searchOptions.Clone();
             core.compareOptions = compareOptions.Clone();
             core.defectOptions = defectOptions.Clone();

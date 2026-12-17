@@ -342,6 +342,18 @@ namespace AntiDupl.NET.WinForms
         /// </summary>
         private void CalculateRectanglesOfDifferences(ComparableBitmap[] bitmap1, ComparableBitmap[] bitmap2, int generation)
         {
+            try
+            {
+                CalculateRectanglesOfDifferencesCore(bitmap1, bitmap2, generation);
+            }
+            catch (Exception exception)
+            {
+                Trace.TraceError("Difference-preview worker failed: {0}", exception);
+            }
+        }
+
+        private void CalculateRectanglesOfDifferencesCore(ComparableBitmap[] bitmap1, ComparableBitmap[] bitmap2, int generation)
+        {
             if (bitmap1 == null || bitmap2 == null || bitmap1.Length != bitmap2.Length)
                 return;
 
@@ -459,7 +471,7 @@ namespace AntiDupl.NET.WinForms
 
         private void HighlightCompleteEventHandler(List<Rectangle> rectangles, int generation)
         {
-            if (IsDisposed || Disposing || generation != _highlightGeneration)
+            if (IsDisposed || Disposing || !IsHandleCreated || generation != _highlightGeneration)
                 return;
 
             if (InvokeRequired)
@@ -496,6 +508,10 @@ namespace AntiDupl.NET.WinForms
         {
             if (disposing)
             {
+                Resources.Strings.OnCurrentChange -= new Resources.Strings.CurrentChangeHandler(UpdateStrings);
+                m_options.OnChange -= new Options.ChangeHandler(OnOptionsChanged);
+                m_options.resultsOptions.OnHighlightDifferenceChange -=
+                    new ResultsOptions.HighlightDifferenceChangeHandler(OnHighlightDifferenceChange);
                 ++_highlightGeneration;
                 HighlightCompleteEvent -= new HighlightCompleteDelegate(HighlightCompleteEventHandler);
                 _highlightStop = true;

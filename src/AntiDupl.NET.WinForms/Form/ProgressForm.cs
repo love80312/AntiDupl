@@ -58,7 +58,7 @@ namespace AntiDupl.NET.WinForms
             LoadImages,
             SaveImages,
         }
-        private Type m_type;
+        private volatile Type m_type;
 
         private CoreDll.LocalActionType m_action;
         private CoreDll.TargetType m_target;
@@ -74,7 +74,11 @@ namespace AntiDupl.NET.WinForms
             Stopped,
             Finish
         }
-        private State m_state = State.Start;
+        private volatile State m_state = State.Start;
+        private volatile bool m_cancelRequested;
+        private readonly object m_workerExceptionLock = new object();
+        private Exception m_workerException;
+        private Thread m_workerThread;
 
         private CoreLib m_core;
         private Options m_options;
@@ -163,7 +167,6 @@ namespace AntiDupl.NET.WinForms
             m_timer = new System.Windows.Forms.Timer();
             m_timer.Interval = 100;
             m_timer.Tick += TimerCallback;
-            m_timer.Start();
 
             FormClosed += OnFormClosed;
             KeyDown += OnKeyDown;
@@ -173,116 +176,198 @@ namespace AntiDupl.NET.WinForms
         public void Execute()
         {
             m_state = State.Start;
-            Thread coreThread = new Thread(CoreThreadTask);
-            coreThread.Start();
-            if (m_type >= Type.ApplyAction && m_type <= Type.RefreshResults)
-                m_cancelButton.Enabled = true;
-            else
-                m_cancelButton.Enabled = false;
+            m_cancelRequested = false;
+            m_workerException = null;
+            m_updateResults = false;
+            m_timer.Start();
+            m_workerThread = new Thread(CoreThreadTask)
+            {
+                IsBackground = true,
+                Name = "AntiDupl operation"
+            };
+            m_workerThread.Start();
 
-            Thread.Sleep(200);
+            m_cancelButton.Enabled = false;
+            ShowDialog();
+        }
 
-            if (m_state != State.Finish)
-                ShowDialog();
-            else
-                OnFormClosed(this, null);
+        private static void EnsureOperation(bool succeeded, string operation)
+        {
+            if (!succeeded)
+                throw new InvalidOperationException($"The AntiDupl core operation '{operation}' failed.");
+        }
+
+        private void RecordWorkerException(Exception exception)
+        {
+            if (exception == null)
+                return;
+
+            lock (m_workerExceptionLock)
+            {
+                m_workerException = m_workerException == null
+                    ? exception
+                    : new AggregateException(m_workerException, exception);
+            }
+        }
+
+        private Exception GetWorkerException()
+        {
+            lock (m_workerExceptionLock)
+                return m_workerException;
         }
 
         /// <summary>Executes the operation on its worker thread.</summary>
         private void CoreThreadTask()
         {
             m_startDateTime = DateTime.Now;
-            m_state = State.Work;
-            m_coreOptions.Set(m_core, m_options.onePath);
-            switch (m_type)
+            try
             {
-                case Type.ApplyAction:
-                    {
-                        m_updateResults = m_core.ApplyToResult(m_action, m_target);
+                m_state = State.Work;
+                m_coreOptions.Set(m_core, m_options.onePath);
+                switch (m_type)
+                {
+                    case Type.ApplyAction:
+                        m_updateResults = true;
+                        bool applySucceeded = m_core.ApplyToResult(m_action, m_target);
+                        m_updateResults = applySucceeded || m_cancelRequested;
+                        EnsureOperation(m_updateResults || m_cancelRequested, "Apply result action");
                         m_type = Type.ClearTemporary;
-                        m_core.Clear(CoreDll.FileType.Temporary);
+                        EnsureOperation(m_core.Clear(CoreDll.FileType.Temporary), "Clear temporary data");
                         break;
-                    }
-                case Type.RenameCurrent:
-                    {
-                        m_updateResults = m_core.RenameCurrent(m_renameCurrentType, m_newFileName);
+                    case Type.RenameCurrent:
+                        m_updateResults = true;
+                        bool renameSucceeded = m_core.RenameCurrent(m_renameCurrentType, m_newFileName);
+                        m_updateResults = renameSucceeded;
+                        EnsureOperation(m_updateResults, "Rename current image");
                         m_type = Type.ClearTemporary;
-                        m_core.Clear(CoreDll.FileType.Temporary);
+                        EnsureOperation(m_core.Clear(CoreDll.FileType.Temporary), "Clear temporary data");
                         break;
-                    }
-                case Type.MoveCurrentGroup:
-                    {
-                        m_updateResults = m_core.MoveCurrentGroup(m_directoryForMove);
+                    case Type.MoveCurrentGroup:
+                        m_updateResults = true;
+                        bool moveSucceeded = m_core.MoveCurrentGroup(m_directoryForMove);
+                        m_updateResults = moveSucceeded;
+                        EnsureOperation(m_updateResults, "Move current group");
                         m_type = Type.ClearTemporary;
-                        m_core.Clear(CoreDll.FileType.Temporary);
+                        EnsureOperation(m_core.Clear(CoreDll.FileType.Temporary), "Clear temporary data");
                         break;
-                    }
-                case Type.RenameCurrentGroupAs:
-                    {
-                        m_updateResults = m_core.RenameCurrentGroupAs(m_newFileName);
+                    case Type.RenameCurrentGroupAs:
+                        m_updateResults = true;
+                        bool renameGroupSucceeded = m_core.RenameCurrentGroupAs(m_newFileName);
+                        m_updateResults = renameGroupSucceeded;
+                        EnsureOperation(m_updateResults, "Rename current group");
                         m_type = Type.ClearTemporary;
-                        m_core.Clear(CoreDll.FileType.Temporary);
+                        EnsureOperation(m_core.Clear(CoreDll.FileType.Temporary), "Clear temporary data");
                         break;
-                    }
-                case Type.RefreshResults:
-                    {
-                        m_updateResults = m_core.ApplyToResult(CoreDll.GlobalActionType.Refresh);
+                    case Type.RefreshResults:
+                        m_updateResults = true;
+                        bool refreshSucceeded = m_core.ApplyToResult(CoreDll.GlobalActionType.Refresh);
+                        m_updateResults = refreshSucceeded || m_cancelRequested;
+                        EnsureOperation(m_updateResults || m_cancelRequested, "Refresh results");
                         m_type = Type.ClearTemporary;
-                        m_core.Clear(CoreDll.FileType.Temporary);
+                        EnsureOperation(m_core.Clear(CoreDll.FileType.Temporary), "Clear temporary data");
                         break;
-                    }
-                case Type.Undo:
-                    {
-                        m_updateResults = m_core.ApplyToResult(CoreDll.GlobalActionType.Undo);
+                    case Type.Undo:
+                        m_updateResults = true;
+                        bool undoSucceeded = m_core.ApplyToResult(CoreDll.GlobalActionType.Undo);
+                        m_updateResults = undoSucceeded;
+                        EnsureOperation(m_updateResults, "Undo result action");
                         break;
-                    }
-                case Type.Redo:
-                    {
-                        m_updateResults = m_core.ApplyToResult(CoreDll.GlobalActionType.Redo);
+                    case Type.Redo:
+                        m_updateResults = true;
+                        bool redoSucceeded = m_core.ApplyToResult(CoreDll.GlobalActionType.Redo);
+                        m_updateResults = redoSucceeded;
+                        EnsureOperation(m_updateResults, "Redo result action");
                         break;
-                    }
-                case Type.LoadResults:
-                    {
+                    case Type.LoadResults:
+                        m_updateResults = true;
                         m_type = Type.ClearResults;
-                        m_core.Clear(CoreDll.FileType.Result);
+                        EnsureOperation(m_core.Clear(CoreDll.FileType.Result), "Clear results");
                         m_type = Type.ClearTemporary;
-                        m_core.Clear(CoreDll.FileType.Temporary);
+                        EnsureOperation(m_core.Clear(CoreDll.FileType.Temporary), "Clear temporary data");
                         m_type = Type.LoadResults;
-                        m_core.Load(CoreDll.FileType.Result, m_options.GetResultsFileName(), m_options.checkResultsAtLoading);
+                        EnsureOperation(m_core.Load(CoreDll.FileType.Result, m_options.GetResultsFileName(),
+                            m_options.checkResultsAtLoading), "Load results");
                         m_updateResults = true;
                         break;
-                    }
-                case Type.SaveResults:
-                    {
-                        m_core.Save(CoreDll.FileType.Result, m_options.GetResultsFileName());
+                    case Type.SaveResults:
+                        EnsureOperation(m_core.Save(CoreDll.FileType.Result, m_options.GetResultsFileName()), "Save results");
                         m_updateResults = false;
                         break;
-                    }
-                case Type.ClearDatabase:
-                    {
+                    case Type.ClearDatabase:
                         m_type = Type.LoadImages;
-                        m_core.Load(CoreDll.FileType.ImageDataBase, m_coreOptions.GetImageDataBasePath(), true);
+                        EnsureOperation(m_core.Load(CoreDll.FileType.ImageDataBase,
+                            m_coreOptions.GetImageDataBasePath(), true), "Clear image database");
                         m_updateResults = false;
                         break;
-                    }
-                default:
-                    throw new Exception("Unknown Action!!!");
+                    case Type.ClearResults:
+                        m_updateResults = true;
+                        EnsureOperation(m_core.Clear(CoreDll.FileType.Result), "Clear results");
+                        break;
+                    case Type.ClearTemporary:
+                        EnsureOperation(m_core.Clear(CoreDll.FileType.Temporary), "Clear temporary data");
+                        m_updateResults = false;
+                        break;
+                    case Type.LoadImages:
+                        EnsureOperation(m_core.Load(CoreDll.FileType.ImageDataBase,
+                            m_coreOptions.GetImageDataBasePath(), false), "Load image database");
+                        m_updateResults = false;
+                        break;
+                    case Type.SaveImages:
+                        EnsureOperation(m_core.Save(CoreDll.FileType.ImageDataBase,
+                            m_coreOptions.GetImageDataBasePath()), "Save image database");
+                        m_updateResults = false;
+                        break;
+                    default:
+                        throw new ArgumentOutOfRangeException(nameof(m_type), m_type, "Unknown progress operation.");
+                }
             }
-            m_state = State.Finish;
+            catch (Exception exception)
+            {
+                RecordWorkerException(exception);
+            }
+            finally
+            {
+                m_state = State.Finish;
+            }
         }
 
         private void OnFormClosed(object sender, FormClosedEventArgs e)
         {
             m_timer.Stop();
+            m_timer.Dispose();
+
+            Exception displayException = GetWorkerException();
             if (m_updateResults)
-                m_mainSplitContainer.UpdateResults();
+            {
+                try
+                {
+                    m_mainSplitContainer.UpdateResults();
+                }
+                catch (Exception updateException)
+                {
+                    displayException = displayException == null
+                        ? updateException
+                        : new AggregateException(displayException, updateException);
+                }
+            }
+
+            if (displayException != null)
+            {
+                MessageBox.Show(this,
+                    displayException.Message,
+                    Application.ProductName,
+                    MessageBoxButtons.OK,
+                    MessageBoxIcon.Error);
+            }
         }
 
         private void OnCancelButtonClick(Object obj, EventArgs eventArgs)
         {
-            if (m_state == State.Work)
+            if (m_state == State.Work && !m_cancelRequested)
             {
-                m_core.Stop();
+                m_cancelRequested = true;
+                if (!m_core.Stop())
+                    RecordWorkerException(new InvalidOperationException("The AntiDupl core could not be stopped."));
                 m_state = State.Stopped;
                 m_cancelButton.Enabled = false;
             }
@@ -296,7 +381,7 @@ namespace AntiDupl.NET.WinForms
 
         private void TimerCallback(Object obj, EventArgs eventArgs)
         {
-            if (m_state == State.Finish)
+            if (m_state == State.Finish && (m_workerThread == null || m_workerThread.Join(0)))
             {
                 Close();
             }
@@ -369,7 +454,7 @@ namespace AntiDupl.NET.WinForms
                                     break;
                                 case Type.ClearTemporary:
                                     builder.Append(s.StartFinishForm_ClearTemporary_Text);
-                                    m_cancelButton.Enabled = true;
+                                    m_cancelButton.Enabled = false;
                                     break;
                                 case Type.ClearDatabase:
                                     builder.Append(s.StartFinishForm_LoadImages_Text);
@@ -413,9 +498,11 @@ namespace AntiDupl.NET.WinForms
         {
             if (e.KeyData == Keys.Escape)
             {
-                if (m_state == State.Work)
+                if (m_state == State.Work && !m_cancelRequested)
                 {
-                    m_core.Stop();
+                    m_cancelRequested = true;
+                    if (!m_core.Stop())
+                        RecordWorkerException(new InvalidOperationException("The AntiDupl core could not be stopped."));
                     m_state = State.Stopped;
                     m_cancelButton.Enabled = false;
                 }

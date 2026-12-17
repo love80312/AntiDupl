@@ -487,7 +487,7 @@ namespace AntiDupl.NET.WinForms
                     DataGridViewCustomRow row = (DataGridViewCustomRow)Rows[i];
                     row.updated = false;
                     if (selection != null)
-                        row.selected = selection[i];
+                        row.selected = i < selection.Length && selection[i];
                 }
                 int current = m_core.GetCurrent();
                 if (current != -1)
@@ -505,8 +505,14 @@ namespace AntiDupl.NET.WinForms
         protected override void OnRowPrePaint(DataGridViewRowPrePaintEventArgs e)
         {
             int index = e.RowIndex;
+            if (index < 0 || index >= Rows.Count)
+            {
+                base.OnRowPrePaint(e);
+                return;
+            }
+
             DataGridViewCustomRow row = (DataGridViewCustomRow)Rows[index];
-            if (!row.updated && index >= 0 && index < m_results.Length)
+            if (!row.updated && index < m_results.Length)
             {
                 m_resultRowSetter.Set(m_results[index], row);
                 row.updated = true;
@@ -668,10 +674,19 @@ namespace AntiDupl.NET.WinForms
                 if (col != e.ColumnIndex)
                     Columns[col].HeaderCell.SortGlyphDirection = SortOrder.None;
 
+            if (!m_core.SortResult(sortType, direction == ListSortDirection.Ascending))
+            {
+                dataGridViewColumn.HeaderCell.SortGlyphDirection = SortOrder.None;
+                MessageBox.Show(FindForm(),
+                    "The AntiDupl core could not sort the current results.",
+                    Application.ProductName,
+                    MessageBoxButtons.OK,
+                    MessageBoxIcon.Error);
+                return;
+            }
+
             m_options.resultsOptions.sortTypeDefault = (int)sortType;
             m_options.resultsOptions.increasingDefault = direction == ListSortDirection.Ascending;
-            m_core.SortResult(sortType, direction == ListSortDirection.Ascending);
-
             m_mainSplitContainer.UpdateResults();
         }
 
@@ -872,37 +887,41 @@ namespace AntiDupl.NET.WinForms
 
         private void SetCurrentRow(int index)
         {
-            if (index >= 0 && index < Rows.Count)
+            if (index < 0 || index >= Rows.Count)
+                return;
+
+            int nativeIndex = m_results.Length > 0 ? index : -1;
+            if (!m_core.SetCurrent(nativeIndex))
             {
-                if (m_currentRowIndex >= 0 && m_currentRowIndex < Rows.Count)
-                    ((DataGridViewCustomRow)Rows[m_currentRowIndex]).current = false;
-                if (m_results.Length > 0)
-                {
-                    ((DataGridViewCustomRow)Rows[index]).current = true;
-                    m_core.SetCurrent(index);
-                }
-                else
-                {
-                    m_core.SetCurrent(-1);
-                }
-                m_currentRowIndex = index;
+                MessageBox.Show(FindForm(),
+                    "The AntiDupl core could not change the current result.",
+                    Application.ProductName,
+                    MessageBoxButtons.OK,
+                    MessageBoxIcon.Error);
+                return;
+            }
 
-                if (m_firstSelectedRowIndex >= Rows.Count)
-                    m_firstSelectedRowIndex = m_currentRowIndex;
+            if (m_currentRowIndex >= 0 && m_currentRowIndex < Rows.Count)
+                ((DataGridViewCustomRow)Rows[m_currentRowIndex]).current = false;
+            if (m_results.Length > 0)
+                ((DataGridViewCustomRow)Rows[index]).current = true;
 
-                if (m_makeAction)
+            m_currentRowIndex = index;
+            if (m_firstSelectedRowIndex >= Rows.Count)
+                m_firstSelectedRowIndex = m_currentRowIndex;
+
+            if (m_makeAction)
+            {
+                for (int col = 0; col < Rows[index].Cells.Count; col++)
                 {
-                    for (int col = 0; col < Rows[index].Cells.Count; col++)
+                    if (Rows[index].Cells[col].Visible)
                     {
-                        if (Rows[index].Cells[col].Visible)
-                        {
-                            CurrentCell = Rows[index].Cells[col];
-                            break;
-                        }
+                        CurrentCell = Rows[index].Cells[col];
+                        break;
                     }
                 }
-                m_mainSplitContainer.CurrentResultChanged();
             }
+            m_mainSplitContainer.CurrentResultChanged();
         }
 
         public void SetRowSelection(bool isControlA)
@@ -943,12 +962,30 @@ namespace AntiDupl.NET.WinForms
 
         private void SetRowSelection(int beginRowIndex, int endRowIndex, bool value)
         {
+            beginRowIndex = Math.Max(0, beginRowIndex);
+            // In virtual mode the grid keeps one display row when there are no
+            // results. That placeholder is not a native result and must never be
+            // included in a selection request.
+            int resultCount = Math.Min(Rows.Count, m_results.Length);
+            endRowIndex = Math.Min(resultCount, endRowIndex);
+            if (endRowIndex <= beginRowIndex)
+                return;
+
+            if (!m_core.SetSelection((uint)beginRowIndex, (uint)(endRowIndex - beginRowIndex), value))
+            {
+                MessageBox.Show(FindForm(),
+                    "The AntiDupl core could not update the result selection.",
+                    Application.ProductName,
+                    MessageBoxButtons.OK,
+                    MessageBoxIcon.Error);
+                return;
+            }
+
             for (int i = beginRowIndex; i < endRowIndex; i++)
             {
                 DataGridViewCustomRow row = (DataGridViewCustomRow)Rows[i];
                 row.selected = value;
             }
-            m_core.SetSelection((UInt32)beginRowIndex, (UInt32)(endRowIndex - beginRowIndex), value);
         }
 
         protected override void OnVisibleChanged(EventArgs e)

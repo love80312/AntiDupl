@@ -94,6 +94,16 @@ namespace AntiDupl.NET.WinForms
             m_mistakeButton.Enabled = m_coreOptions.advancedOptions.mistakeDataBase;
         }
 
+        protected override void Dispose(bool disposing)
+        {
+            if (disposing)
+            {
+                Resources.Strings.OnCurrentChange -= new Resources.Strings.CurrentChangeHandler(UpdateStrings);
+                m_options.OnChange -= new Options.ChangeHandler(OnOptionsChanged);
+            }
+            base.Dispose(disposing);
+        }
+
         protected override void AddItems(ResultsOptions.ViewMode viewMode)
         {
             if (viewMode == ResultsOptions.ViewMode.VerticalPairTable)

@@ -162,6 +162,14 @@ namespace AntiDupl.NET.WinForms
             m_previousButton.ToolTipText = GetToolTip(s.ResultsPreviewBase_PreviousButton_ToolTip_Text, Keys.Up);
         }
 
+
+        protected override void Dispose(bool disposing)
+        {
+            if (disposing)
+                Resources.Strings.OnCurrentChange -= new Resources.Strings.CurrentChangeHandler(UpdateStrings);
+            base.Dispose(disposing);
+        }
+
         protected string GetToolTip(string toolTip, Keys hotKey)
         {
             return string.Concat(toolTip, string.Format(" ({0})", HotKeyOptions.Text(hotKey)));
