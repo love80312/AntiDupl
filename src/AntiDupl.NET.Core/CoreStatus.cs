@@ -61,8 +61,30 @@ namespace AntiDupl.NET.Core
         {
             state = status.state;
             path = status.path;
-            current = (int)status.current.ToUInt32();
-            total = (int)status.total.ToUInt32();
+            ulong nativeCurrent = status.current.ToUInt64();
+            ulong nativeTotal = status.total.ToUInt64();
+
+            if (nativeTotal == 0)
+            {
+                current = 0;
+                total = 0;
+            }
+            else if (nativeTotal > int.MaxValue)
+            {
+                // Keep the displayed ratio when the native size_t counters exceed
+                // the Int32 range used by WinForms progress controls.
+                nativeCurrent = Math.Min(nativeCurrent, nativeTotal);
+                current = nativeCurrent >= nativeTotal
+                    ? int.MaxValue
+                    : (int)((double)nativeCurrent / nativeTotal * int.MaxValue);
+                total = int.MaxValue;
+            }
+            else
+            {
+                nativeCurrent = Math.Min(nativeCurrent, nativeTotal);
+                current = checked((int)nativeCurrent);
+                total = checked((int)nativeTotal);
+            }
         }
     }
 }

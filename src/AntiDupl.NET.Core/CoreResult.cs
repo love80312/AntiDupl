@@ -85,15 +85,21 @@ namespace AntiDupl.NET.Core
         /// </summary>
         public CoreResult(ref CoreDll.adResultW result)
         {
-            ArgumentNullException.ThrowIfNull(result);
             type = result.type;
             first = new CoreImageInfo(ref result.first);
             second = new CoreImageInfo(ref result.second);
             defect = result.defect;
             difference = result.difference;
             transform = result.transform;
-            group = result.group.ToInt32();
-            groupSize = result.groupSize.ToInt32();
+            long nativeGroup = result.group.ToInt64();
+            long nativeGroupSize = result.groupSize.ToInt64();
+            if (nativeGroup < -1 || nativeGroup > int.MaxValue)
+                throw new InvalidOperationException("The native result group identifier is outside the supported range.");
+            if (nativeGroupSize < -1 || nativeGroupSize > int.MaxValue)
+                throw new InvalidOperationException("The native result group size is outside the supported range.");
+
+            group = (int)nativeGroup;
+            groupSize = (int)nativeGroupSize;
             hint = result.hint;
         }
     }

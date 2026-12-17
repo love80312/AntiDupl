@@ -57,12 +57,26 @@ namespace AntiDupl.NET.Core
         public CoreGroup(ref CoreDll.adGroup group, CoreLib core)
         {
             ArgumentNullException.ThrowIfNull(core);
-            id = group.id.ToInt32();
-            images = core.GetImageInfo(id, 0, (uint)group.size);
+            long nativeId = group.id.ToInt64();
+            long nativeSize = group.size.ToInt64();
+            if (nativeId < 0 || nativeId > int.MaxValue)
+                throw new InvalidOperationException("The native image-group identifier is outside the supported range.");
+            if (nativeSize < 0 || nativeSize > uint.MaxValue)
+                throw new InvalidOperationException("The native image-group size is outside the supported range.");
+
+            id = (int)nativeId;
+            images = core.GetImageInfo(id, 0, (uint)nativeSize);
+            if (images == null)
+                throw new InvalidOperationException("The native image-group query returned a null image list.");
+
             for (int i = 0; i < images.Length; ++i)
             {
-                sizeMax.Width = Math.Max(sizeMax.Width, (int)images[i].width);
-                sizeMax.Height = Math.Max(sizeMax.Height, (int)images[i].height);
+                CoreImageInfo image = images[i] ?? throw new InvalidOperationException("The native image-group query returned an empty image record.");
+                if (image.width > int.MaxValue || image.height > int.MaxValue)
+                    throw new InvalidOperationException("The native image dimensions exceed the supported display-size range.");
+
+                sizeMax.Width = Math.Max(sizeMax.Width, (int)image.width);
+                sizeMax.Height = Math.Max(sizeMax.Height, (int)image.height);
             }
         }
     }

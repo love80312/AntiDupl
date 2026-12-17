@@ -100,6 +100,9 @@ namespace AntiDupl.NET.Core
         /// </summary>
         public CoreImageInfo(ref CoreDll.adImageInfoW imageInfo)
         {
+            if (imageInfo.width > int.MaxValue || imageInfo.height > int.MaxValue)
+                throw new InvalidOperationException("The native image dimensions exceed the supported .NET display-size range.");
+
             id = (ulong)imageInfo.id;
             path = imageInfo.path;
             size = imageInfo.size;

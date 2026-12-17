@@ -24,15 +24,12 @@
 using System;
 using System.Collections.Generic;
 using System.Diagnostics;
-using System.Text;
 using System.Runtime.InteropServices;
 using System.Threading;
 
 using AntiDupl.NET.Core.Enums;
 using AntiDupl.NET.Core.Original;
 
-
-using System.Diagnostics.CodeAnalysis;
 namespace AntiDupl.NET.Core
 {
     /// <summary>
@@ -46,6 +43,36 @@ namespace AntiDupl.NET.Core
         private IntPtr m_handle = IntPtr.Zero;
         private CoreDll m_dll;
 
+        //-----------Native interop helpers-----------------------------------------
+
+        private static IntPtr PinArray<T>(T[] array, out GCHandle handle)
+        {
+            if (array == null || array.Length == 0)
+                throw new ArgumentException("A non-empty array is required for native interoperation.", nameof(array));
+
+            handle = GCHandle.Alloc(array, GCHandleType.Pinned);
+            return handle.AddrOfPinnedObject();
+        }
+
+        private static uint ToUInt32Checked(UIntPtr value, string valueName)
+        {
+            ulong rawValue = value.ToUInt64();
+            if (rawValue > uint.MaxValue)
+                throw new InvalidOperationException($"The native {valueName} value ({rawValue}) exceeds the supported 32-bit range.");
+            return (uint)rawValue;
+        }
+
+        private static UIntPtr GetMaximumNativeSize()
+        {
+            return UIntPtr.Size == 8 ? new UIntPtr(ulong.MaxValue) : new UIntPtr(uint.MaxValue);
+        }
+
+        private static void EnsureNativeSuccess(Error error, string operation)
+        {
+            if (error != Error.Ok)
+                throw new InvalidOperationException($"The AntiDupl native operation '{operation}' failed: {error}.");
+        }
+
         //-----------Public functions----------------------------------------------
 
         /// <summary>
@@ -53,7 +80,9 @@ namespace AntiDupl.NET.Core
         /// </summary>
         public CoreLib(string userPath)
         {
-            Debug.Assert(!string.IsNullOrEmpty(userPath), nameof(userPath));
+            if (string.IsNullOrWhiteSpace(userPath))
+                throw new ArgumentException("A user data directory is required.", nameof(userPath));
+
             try
             {
                 m_dll = new CoreDll();
@@ -64,15 +93,24 @@ namespace AntiDupl.NET.Core
                 throw new InvalidOperationException("Can't load the AntiDupl core library.", ex);
             }
 
-            if (Version.Compatible(GetVersion(CoreDll.VersionType.AntiDupl)))
+            try
             {
+                CoreVersion coreVersion = GetVersion(CoreDll.VersionType.AntiDupl);
+                if (coreVersion == null)
+                    throw new InvalidOperationException("The AntiDupl core library version could not be read.");
+                if (!Version.Compatible(coreVersion))
+                    throw new InvalidOperationException("Incompatible core library version!");
+
                 m_handle = m_dll.adCreateW(userPath);
-                // Нулевой handle — движок не создан (невалидный userPath и т.п.):
-                // дальше каждый вызов уйдёт в никуда с неясной причиной.
-                Debug.Assert(m_handle != IntPtr.Zero, "adCreateW returned an invalid engine handle");
+                if (m_handle == IntPtr.Zero)
+                    throw new InvalidOperationException("The AntiDupl core engine could not be created. Check the user data directory and native library initialization.");
             }
-            else
-                throw new InvalidOperationException("Incompatible core library version!");
+            catch
+            {
+                m_dll.Dispose();
+                m_dll = null;
+                throw;
+            }
         }
 
         /// <summary>
@@ -102,11 +140,32 @@ namespace AntiDupl.NET.Core
         /// <param name="disposing">True for explicit disposal; false for finalization.</param>
         protected virtual void Dispose(bool disposing)
         {
-            ReleaseEngine();
-            if (disposing && m_dll != null)
+            if (disposing)
             {
-                m_dll.Dispose();
-                m_dll = null;
+                // Do not unload the native module when the engine could not be released:
+                // the engine may still execute code from that module.
+                ReleaseEngine();
+                if (m_dll != null)
+                {
+                    m_dll.Dispose();
+                    m_dll = null;
+                }
+            }
+            else
+            {
+                try
+                {
+                    ReleaseEngine();
+                }
+                catch (Exception exception)
+                {
+                    // A finalizer must never let an interop failure terminate the process.
+                    // Keep the native module loaded if its engine could not be released;
+                    // unloading code that may still be executing would be unsafe.
+                    Trace.TraceError("AntiDupl finalizer could not release the native engine: {0}", exception);
+                    if (m_dll != null)
+                        GC.SuppressFinalize(m_dll);
+                }
             }
         }
 
@@ -119,11 +178,22 @@ namespace AntiDupl.NET.Core
             Error result = m_dll.adRelease(handle);
             if (result == Error.AccessDenied)
             {
-                Stop();
-                Thread.Sleep(10);
-                _ = m_dll.adRelease(handle);
+                if (!Stop())
+                    throw new InvalidOperationException("The AntiDupl engine is busy and could not be stopped before release.");
+
+                // The native stop request is cooperative. Wait for its worker threads
+                // to return to the idle state before trying to destroy the engine.
+                const int MaximumReleaseAttempts = 200;
+                for (int attempt = 0; attempt < MaximumReleaseAttempts && result == Error.AccessDenied; ++attempt)
+                {
+                    Thread.Sleep(10);
+                    result = m_dll.adRelease(handle);
+                }
             }
-            // Never release the same native handle twice, even if the engine reports an error.
+
+            if (result != Error.Ok)
+                throw new InvalidOperationException($"The AntiDupl native engine could not be released: {result}.");
+
             m_handle = IntPtr.Zero;
         }
 
@@ -138,25 +208,27 @@ namespace AntiDupl.NET.Core
                 sbyte[] versionB = new sbyte[VERSION_SIZE];
                 IntPtr[] sizeB = new IntPtr[1];
                 sizeB[0] = new IntPtr(VERSION_SIZE);
-                GCHandle versionH = GCHandle.Alloc(versionB, GCHandleType.Pinned);
-                GCHandle sizeH = GCHandle.Alloc(sizeB, GCHandleType.Pinned);
+                GCHandle versionH = default;
+                GCHandle sizeH = default;
                 try
                 {
+                    versionH = GCHandle.Alloc(versionB, GCHandleType.Pinned);
+                    sizeH = GCHandle.Alloc(sizeB, GCHandleType.Pinned);
+
                     IntPtr versionP = versionH.AddrOfPinnedObject();
                     IntPtr sizeP = sizeH.AddrOfPinnedObject();
                     if (m_dll.adVersionGet(versionType, versionP, sizeP) == Error.Ok)
-                    {
                         return new CoreVersion(versionB);
-                    }
                 }
-                finally 
+                finally
                 {
-                    versionH.Free();
-                    sizeH.Free();
+                    if (sizeH.IsAllocated) sizeH.Free();
+                    if (versionH.IsAllocated) versionH.Free();
                 }
             }
-            catch(Exception)
+            catch (Exception exception)
             {
+                Trace.TraceError("AntiDupl version query failed: {0}", exception);
             }
             return null; 
         }
@@ -217,74 +289,74 @@ namespace AntiDupl.NET.Core
         /// <summary>
         /// Scans the configured paths and returns candidate file metadata without loading image data.
         /// </summary>
-        [global::System.Diagnostics.CodeAnalysis.SuppressMessage("Design", "CA1031:DoNotCatchGeneralExceptionTypes", Justification = "The native scan API is optional and can report several interop failures; the established API deliberately returns an empty candidate list on failure.")]
         public CoreCandidate[] ScanCandidates()
         {
-            CoreCandidate[] candidates = Array.Empty<CoreCandidate>();
+            if (m_dll.adScanCandidatesW == null)
+                return Array.Empty<CoreCandidate>();
+
+            const int EntryChars = CoreDll.MAX_PATH_EX + 8; // path + size_t + time_t, expressed as wchar_t slots.
+            IntPtr[] requiredCount = { IntPtr.Zero };
+            GCHandle countHandle = default;
             try
             {
-                if (m_dll.adScanCandidatesW == null)
-                    return candidates;
+                IntPtr countPointer = PinArray(requiredCount, out countHandle);
+                Error queryError = m_dll.adScanCandidatesW(m_handle, IntPtr.Zero, countPointer);
+                if (queryError == Error.Ok)
+                    return Array.Empty<CoreCandidate>();
+                if (queryError != Error.OutputBufferIsTooSmall)
+                    EnsureNativeSuccess(queryError, nameof(ScanCandidates));
 
-                // Буфер — сырой char[], закреплённый GCHandle (как в GetPath/SetPath),
-                // а НЕ массив adCandidateInfoW[]: CLR раскладывает struct-массивы с другим
-                // шагом элемента (поле string в массиве хранится ссылкой — 24 байта вместо
-                // 65552), и записи ядра с нативным шагом ушли бы за пределы массива (AV).
-                // Нативная запись записи: path — MAX_PATH_EX wchar, затем size (8), time (8).
-                const int entryChars = CoreDll.MAX_PATH_EX + 8; // 8 char = 16 байт под size+time
-                IntPtr[] size = new IntPtr[1];
-                GCHandle sizeH = GCHandle.Alloc(size, GCHandleType.Pinned);
+                long nativeCount = requiredCount[0].ToInt64();
+                if (nativeCount < 0 || nativeCount > int.MaxValue / EntryChars)
+                    throw new InvalidOperationException("The native candidate scan returned an invalid candidate count.");
+                if (nativeCount == 0)
+                    return Array.Empty<CoreCandidate>();
+
+                int count = checked((int)nativeCount);
+                int totalCharacters = checked(count * EntryChars);
+                char[] buffer = new char[totalCharacters];
+                GCHandle bufferHandle = default;
                 try
                 {
-                    // Первый вызов двухшагового соглашения: буфер не нужен (NULL допустим).
-                    if (m_dll.adScanCandidatesW(m_handle, IntPtr.Zero, sizeH.AddrOfPinnedObject()) ==
-                                    Error.OutputBufferIsTooSmall)
-                    {
-                        int count = size[0].ToInt32();
-                        if (count > 0)
-                        {
-                            int totalCharacters = checked(count * entryChars);
-                            char[] buffer = new char[totalCharacters];
-                            GCHandle bufferH = GCHandle.Alloc(buffer, GCHandleType.Pinned);
-                            try
-                            {
-                                if (m_dll.adScanCandidatesW(m_handle, bufferH.AddrOfPinnedObject(),
-                                    sizeH.AddrOfPinnedObject()) == Error.Ok)
-                                {
-                                    count = size[0].ToInt32();
-                                    if (count < 0 || count > totalCharacters / entryChars)
-                                        return candidates;
+                    IntPtr bufferPointer = PinArray(buffer, out bufferHandle);
+                    requiredCount[0] = new IntPtr(count);
+                    Error readError = m_dll.adScanCandidatesW(m_handle, bufferPointer, countPointer);
+                    EnsureNativeSuccess(readError, nameof(ScanCandidates));
 
-                                    candidates = new CoreCandidate[count];
-                                    IntPtr basePtr = bufferH.AddrOfPinnedObject();
-                                    for (int i = 0; i < count; ++i)
-                                    {
-                                        int entryOffset = checked(i * entryChars * sizeof(char));
-                                        IntPtr entry = IntPtr.Add(basePtr, entryOffset);
-                                        CoreCandidate candidate = new CoreCandidate();
-                                        candidate.path = Marshal.PtrToStringUni(entry);
-                                        candidate.size = (ulong)Marshal.ReadInt64(entry, CoreDll.MAX_PATH_EX * sizeof(char));
-                                        candidate.time = (ulong)Marshal.ReadInt64(entry, (CoreDll.MAX_PATH_EX + 4) * sizeof(char));
-                                        candidates[i] = candidate;
-                                    }
-                                }
-                            }
-                            finally
-                            {
-                                bufferH.Free();
-                            }
-                        }
+                    long returnedCountValue = requiredCount[0].ToInt64();
+                    if (returnedCountValue < 0 || returnedCountValue > count)
+                        throw new InvalidOperationException("The native candidate scan returned more records than the supplied buffer can hold.");
+
+                    int returnedCount = checked((int)returnedCountValue);
+                    CoreCandidate[] candidates = new CoreCandidate[returnedCount];
+                    IntPtr basePointer = bufferPointer;
+                    for (int i = 0; i < returnedCount; ++i)
+                    {
+                        int entryOffset = checked(i * EntryChars * sizeof(char));
+                        IntPtr entryPointer = IntPtr.Add(basePointer, entryOffset);
+                        string path = BufferToString(buffer, checked(i * EntryChars), CoreDll.MAX_PATH_EX);
+                        if (string.IsNullOrEmpty(path))
+                            throw new InvalidOperationException($"The native candidate record {i} contains an empty path.");
+
+                        CoreCandidate candidate = new CoreCandidate
+                        {
+                            path = path,
+                            size = unchecked((ulong)Marshal.ReadInt64(entryPointer, CoreDll.MAX_PATH_EX * sizeof(char))),
+                            time = unchecked((ulong)Marshal.ReadInt64(entryPointer, (CoreDll.MAX_PATH_EX + 4) * sizeof(char)))
+                        };
+                        candidates[i] = candidate;
                     }
+                    return candidates;
                 }
                 finally
                 {
-                    sizeH.Free();
+                    if (bufferHandle.IsAllocated) bufferHandle.Free();
                 }
             }
-            catch (Exception)
+            finally
             {
+                if (countHandle.IsAllocated) countHandle.Free();
             }
-            return candidates;
         }
 
         /// <summary>
@@ -344,8 +416,9 @@ namespace AntiDupl.NET.Core
                     statisticH.Free();
                 }
             }
-            catch (Exception)
+            catch (Exception exception)
             {
+                Trace.TraceError("AntiDupl statistics query failed: {0}", exception);
             }
             return null;
         }
@@ -375,8 +448,9 @@ namespace AntiDupl.NET.Core
                     statusH.Free();
                 }
             }
-            catch (Exception)
+            catch (Exception exception)
             {
+                Trace.TraceError("AntiDupl status query failed: {0}", exception);
             }
             return null;
         }
@@ -428,8 +502,9 @@ namespace AntiDupl.NET.Core
                     enableH.Free();
                 }
             }
-            catch(Exception)
+            catch (Exception exception)
             {
+                Trace.TraceError("AntiDupl action-capability query failed: {0}", exception);
             }
             return false;
         }
@@ -463,71 +538,98 @@ namespace AntiDupl.NET.Core
         /// </summary>
         public CoreResult[] GetResult(uint startFrom, uint size)
         {
+            if (size == 0)
+                return Array.Empty<CoreResult>();
+
             uint resultSize = GetResultSize();
-            if (resultSize > startFrom)
+            if (startFrom >= resultSize)
+                return Array.Empty<CoreResult>();
+
+            uint requestedTotal = Math.Min(resultSize - startFrom, size);
+            if (requestedTotal > int.MaxValue)
+                throw new InvalidOperationException("The result collection is too large for a managed array.");
+
+            object resultObject = new CoreDll.adResultW();
+            int sizeOfResult = Marshal.SizeOf(resultObject);
+            int pageCapacity = checked((int)Math.Min(PAGE_SIZE, requestedTotal));
+            byte[] buffer = new byte[checked(sizeOfResult * pageCapacity)];
+            UIntPtr[] pStartFrom = new UIntPtr[1];
+            UIntPtr[] pSize = new UIntPtr[1];
+            List<CoreResult> results = new List<CoreResult>(checked((int)requestedTotal));
+
+            GCHandle startHandle = default;
+            GCHandle sizeHandle = default;
+            GCHandle bufferHandle = default;
+            try
             {
-                object resultObject = new CoreDll.adResultW();
-                int sizeOfResult = Marshal.SizeOf(resultObject);
-                byte[] buffer = new byte[sizeOfResult * PAGE_SIZE];
-                size = Math.Min(resultSize - startFrom, size);
-                CoreResult[] results = new CoreResult[size];
-                uint pageCount = (uint)(size / PAGE_SIZE + (size % PAGE_SIZE > 0 ? 1 : 0));
-                for (uint page = 0; page < pageCount; ++page)
+                IntPtr startPointer = PinArray(pStartFrom, out startHandle);
+                IntPtr sizePointer = PinArray(pSize, out sizeHandle);
+                IntPtr bufferPointer = PinArray(buffer, out bufferHandle);
+
+                uint copied = 0;
+                while (copied < requestedTotal)
                 {
-                    UIntPtr[] pStartFrom = new UIntPtr[1];
-                    pStartFrom[0] = new UIntPtr(startFrom + page * PAGE_SIZE);
+                    uint pageRequest = Math.Min(PAGE_SIZE, requestedTotal - copied);
+                    pStartFrom[0] = new UIntPtr(checked(startFrom + copied));
+                    pSize[0] = new UIntPtr(pageRequest);
 
-                    UIntPtr[] pSize = new UIntPtr[1];
-                    pSize[0] = new UIntPtr(PAGE_SIZE);
+                    Error error = m_dll.adResultGetW(m_handle, startPointer, bufferPointer, sizePointer);
+                    EnsureNativeSuccess(error, nameof(GetResult));
 
-                    if (m_dll.adResultGetW(m_handle, Marshal.UnsafeAddrOfPinnedArrayElement(pStartFrom, 0),
-                        Marshal.UnsafeAddrOfPinnedArrayElement(buffer, 0), 
-                        Marshal.UnsafeAddrOfPinnedArrayElement(pSize, 0)) == Error.Ok)
+                    uint pageCount = ToUInt32Checked(pSize[0], "result page count");
+                    if (pageCount > pageRequest)
+                        throw new InvalidOperationException("The native result API returned more records than the supplied buffer can hold.");
+                    if (pageCount == 0)
+                        break;
+
+                    for (uint i = 0; i < pageCount; ++i)
                     {
-                        for (uint i = 0; i < pSize[0].ToUInt32(); ++i)
-                        {
-                            IntPtr pResult = Marshal.UnsafeAddrOfPinnedArrayElement(buffer, (int)(i*sizeOfResult));
-                            CoreDll.adResultW result = (CoreDll.adResultW)Marshal.PtrToStructure(pResult, resultObject.GetType());
-                            results[page * PAGE_SIZE + i] = new CoreResult(ref result);
-                        }
-
+                        int offset = checked((int)(i * (uint)sizeOfResult));
+                        IntPtr recordPointer = IntPtr.Add(bufferPointer, offset);
+                        CoreDll.adResultW result = (CoreDll.adResultW)Marshal.PtrToStructure(recordPointer, resultObject.GetType());
+                        results.Add(new CoreResult(ref result));
                     }
+
+                    copied = checked(copied + pageCount);
+                    if (pageCount < pageRequest)
+                        break;
                 }
-                return results;
             }
-            return null;
+            finally
+            {
+                if (bufferHandle.IsAllocated) bufferHandle.Free();
+                if (sizeHandle.IsAllocated) sizeHandle.Free();
+                if (startHandle.IsAllocated) startHandle.Free();
+            }
+
+            if (results.Count != requestedTotal)
+                throw new InvalidOperationException("The native GetResult API returned an incomplete page sequence.");
+
+            return results.ToArray();
         }
 
         /// <summary>
         /// Returns the result size.
         /// </summary>
-        [global::System.Diagnostics.CodeAnalysis.SuppressMessage("Design", "CA1031:DoNotCatchGeneralExceptionTypes", Justification = "The native result-size query uses a sentinel buffer protocol and reports interop failures as zero.")]
         public uint GetResultSize()
         {
-            try 
+            UIntPtr[] startFrom = new UIntPtr[1];
+            startFrom[0] = GetMaximumNativeSize();
+            GCHandle startHandle = default;
+            try
             {
-                UIntPtr[] startFromB = new UIntPtr[1];
-                startFromB[0] = new UIntPtr(uint.MaxValue);
-                GCHandle startFromH = GCHandle.Alloc(startFromB, GCHandleType.Pinned);
-                try 
-                {
-                    IntPtr startFromP = startFromH.AddrOfPinnedObject();
-                    IntPtr resultP = new IntPtr(1);
-                    IntPtr resultSizeP = new IntPtr(1);
-                    if (m_dll.adResultGetW(m_handle, startFromP, resultP, resultSizeP) == Error.InvalidStartPosition)
-                    {
-                        return startFromB[0].ToUInt32();
-                    }
-                }
-                finally
-                {
-                    startFromH.Free();
-                }
+                IntPtr startPointer = PinArray(startFrom, out startHandle);
+                Error error = m_dll.adResultGetW(m_handle, startPointer, new IntPtr(1), new IntPtr(1));
+                if (error == Error.InvalidStartPosition)
+                    return ToUInt32Checked(startFrom[0], "result count");
+
+                EnsureNativeSuccess(error, nameof(GetResultSize));
+                return 0;
             }
-            catch(Exception)
+            finally
             {
+                if (startHandle.IsAllocated) startHandle.Free();
             }
-            return 0;
         }
 
         /// <summary>
@@ -535,10 +637,18 @@ namespace AntiDupl.NET.Core
         /// </summary>
         public bool SetSelection(uint startFrom, uint size, bool value)
         {
-            UIntPtr[] pStartFrom = new UIntPtr[1];
-            pStartFrom[0] = new UIntPtr(startFrom);
-            return m_dll.adSelectionSet(m_handle, Marshal.UnsafeAddrOfPinnedArrayElement(pStartFrom, 0), new UIntPtr(size), 
-                value ? CoreDll.TRUE : CoreDll.FALSE) == Error.Ok;
+            UIntPtr[] pStartFrom = { new UIntPtr(startFrom) };
+            GCHandle startHandle = default;
+            try
+            {
+                IntPtr startPointer = PinArray(pStartFrom, out startHandle);
+                return m_dll.adSelectionSet(m_handle, startPointer, new UIntPtr(size),
+                    value ? CoreDll.TRUE : CoreDll.FALSE) == Error.Ok;
+            }
+            finally
+            {
+                if (startHandle.IsAllocated) startHandle.Free();
+            }
         }
 
         /// <summary>
@@ -546,21 +656,41 @@ namespace AntiDupl.NET.Core
         /// </summary>
         public bool[] GetSelection(uint startFrom, uint size)
         {
-            int[] pSelection = new int[size];
-            UIntPtr[] pStartFrom = new UIntPtr[1];
-            pStartFrom[0] = new UIntPtr(startFrom);
-            UIntPtr[] pSelectionSize = new UIntPtr[1];
-            pSelectionSize[0] = new UIntPtr(size);
-            if (m_dll.adSelectionGet(m_handle, Marshal.UnsafeAddrOfPinnedArrayElement(pStartFrom, 0), 
-                Marshal.UnsafeAddrOfPinnedArrayElement(pSelection, 0),
-                Marshal.UnsafeAddrOfPinnedArrayElement(pSelectionSize, 0)) == Error.Ok)
+            if (size == 0)
+                return Array.Empty<bool>();
+            if (size > int.MaxValue)
+                throw new ArgumentOutOfRangeException(nameof(size), "The selection range is too large for a managed array.");
+
+            int[] selectionBuffer = new int[(int)size];
+            UIntPtr[] pStartFrom = { new UIntPtr(startFrom) };
+            UIntPtr[] pSelectionSize = { new UIntPtr(size) };
+            GCHandle startHandle = default;
+            GCHandle selectionHandle = default;
+            GCHandle sizeHandle = default;
+            try
             {
-                bool[] selection = new bool[pSelectionSize[0].ToUInt32()];
+                IntPtr startPointer = PinArray(pStartFrom, out startHandle);
+                IntPtr selectionPointer = PinArray(selectionBuffer, out selectionHandle);
+                IntPtr sizePointer = PinArray(pSelectionSize, out sizeHandle);
+
+                if (m_dll.adSelectionGet(m_handle, startPointer, selectionPointer, sizePointer) != Error.Ok)
+                    return null;
+
+                uint returnedCount = ToUInt32Checked(pSelectionSize[0], "selection count");
+                if (returnedCount > size)
+                    throw new InvalidOperationException("The native selection API returned more values than the supplied buffer can hold.");
+
+                bool[] selection = new bool[returnedCount];
                 for (int i = 0; i < selection.Length; ++i)
-                    selection[i] = pSelection[i] != CoreDll.FALSE;
+                    selection[i] = selectionBuffer[i] != CoreDll.FALSE;
                 return selection;
             }
-            return null;
+            finally
+            {
+                if (sizeHandle.IsAllocated) sizeHandle.Free();
+                if (selectionHandle.IsAllocated) selectionHandle.Free();
+                if (startHandle.IsAllocated) startHandle.Free();
+            }
         }
 
         /// <summary>
@@ -568,6 +698,9 @@ namespace AntiDupl.NET.Core
         /// </summary>
         public bool SetCurrent(int index)
         {
+            // -1 is the native sentinel used by ResultsListView when no result is current.
+            if (index < -1)
+                return false;
             return m_dll.adCurrentSet(m_handle, new IntPtr(index)) == Error.Ok;
         }
 
@@ -576,13 +709,26 @@ namespace AntiDupl.NET.Core
         /// </summary>
         public int GetCurrent()
         {
-            IntPtr[] index = new IntPtr[1];
-            index[0] = new IntPtr();
-            if (m_dll.adCurrentGet(m_handle, Marshal.UnsafeAddrOfPinnedArrayElement(index, 0)) == Error.Ok)
+            IntPtr[] index = { IntPtr.Zero };
+            GCHandle indexHandle = default;
+            try
             {
-                return index[0].ToInt32();
+                IntPtr indexPointer = PinArray(index, out indexHandle);
+                if (m_dll.adCurrentGet(m_handle, indexPointer) == Error.Ok)
+                {
+                    long nativeIndex = index[0].ToInt64();
+                    if (nativeIndex == -1)
+                        return -1;
+                    if (nativeIndex < 0 || nativeIndex > int.MaxValue)
+                        throw new InvalidOperationException("The native current-result index is outside the supported range.");
+                    return (int)nativeIndex;
+                }
+                return -1;
             }
-            return -1;
+            finally
+            {
+                if (indexHandle.IsAllocated) indexHandle.Free();
+            }
         }
 
         /// <summary>
@@ -590,48 +736,97 @@ namespace AntiDupl.NET.Core
         /// </summary>
         public CoreGroup[] GetGroup(uint startFrom, uint size)
         {
-            uint groupSize = GetGroupSize();
-            if (groupSize > startFrom)
+            if (size == 0)
+                return Array.Empty<CoreGroup>();
+
+            uint groupCount = GetGroupSize();
+            if (startFrom >= groupCount)
+                return Array.Empty<CoreGroup>();
+
+            uint requestedTotal = Math.Min(groupCount - startFrom, size);
+            if (requestedTotal > int.MaxValue)
+                throw new InvalidOperationException("The group collection is too large for a managed array.");
+
+            object groupObject = new CoreDll.adGroup();
+            int sizeOfGroup = Marshal.SizeOf(groupObject);
+            int pageCapacity = checked((int)Math.Min(PAGE_SIZE, requestedTotal));
+            byte[] buffer = new byte[checked(sizeOfGroup * pageCapacity)];
+            UIntPtr[] pStartFrom = new UIntPtr[1];
+            UIntPtr[] pSize = new UIntPtr[1];
+            List<CoreGroup> groups = new List<CoreGroup>(checked((int)requestedTotal));
+
+            GCHandle startHandle = default;
+            GCHandle sizeHandle = default;
+            GCHandle bufferHandle = default;
+            try
             {
-                object groupObject = new CoreDll.adGroup();
-                int sizeOfGroup= Marshal.SizeOf(groupObject);
-                size = Math.Min(groupSize - startFrom, size);
-                byte[] buffer = new byte[sizeOfGroup * size];
-                CoreGroup[] groups = new CoreGroup[size];
-                UIntPtr[] pStartFrom = new UIntPtr[1];
-                pStartFrom[0] = new UIntPtr(startFrom);
-                UIntPtr[] pSize = new UIntPtr[1];
-                pSize[0] = new UIntPtr(size);
-                if (m_dll.adGroupGet(m_handle, Marshal.UnsafeAddrOfPinnedArrayElement(pStartFrom, 0),
-                    Marshal.UnsafeAddrOfPinnedArrayElement(buffer, 0),
-                    Marshal.UnsafeAddrOfPinnedArrayElement(pSize, 0)) == Error.Ok)
+                IntPtr startPointer = PinArray(pStartFrom, out startHandle);
+                IntPtr sizePointer = PinArray(pSize, out sizeHandle);
+                IntPtr bufferPointer = PinArray(buffer, out bufferHandle);
+
+                uint copied = 0;
+                while (copied < requestedTotal)
                 {
-                    for (uint i = 0; i < pSize[0].ToUInt32(); ++i)
+                    uint pageRequest = Math.Min(PAGE_SIZE, requestedTotal - copied);
+                    pStartFrom[0] = new UIntPtr(checked(startFrom + copied));
+                    pSize[0] = new UIntPtr(pageRequest);
+
+                    Error error = m_dll.adGroupGet(m_handle, startPointer, bufferPointer, sizePointer);
+                    EnsureNativeSuccess(error, nameof(GetGroup));
+
+                    uint pageCount = ToUInt32Checked(pSize[0], "group page count");
+                    if (pageCount > pageRequest)
+                        throw new InvalidOperationException("The native group API returned more records than the supplied buffer can hold.");
+                    if (pageCount == 0)
+                        break;
+
+                    for (uint i = 0; i < pageCount; ++i)
                     {
-                        IntPtr pGroup = Marshal.UnsafeAddrOfPinnedArrayElement(buffer, (int)(i * sizeOfGroup));
-                        CoreDll.adGroup group = (CoreDll.adGroup)Marshal.PtrToStructure(pGroup, groupObject.GetType());
-                        groups[i] = new CoreGroup(ref group, this);
+                        int offset = checked((int)(i * (uint)sizeOfGroup));
+                        IntPtr recordPointer = IntPtr.Add(bufferPointer, offset);
+                        CoreDll.adGroup group = (CoreDll.adGroup)Marshal.PtrToStructure(recordPointer, groupObject.GetType());
+                        groups.Add(new CoreGroup(ref group, this));
                     }
+
+                    copied = checked(copied + pageCount);
+                    if (pageCount < pageRequest)
+                        break;
                 }
-                return groups;
             }
-            return null;
+            finally
+            {
+                if (bufferHandle.IsAllocated) bufferHandle.Free();
+                if (sizeHandle.IsAllocated) sizeHandle.Free();
+                if (startHandle.IsAllocated) startHandle.Free();
+            }
+
+            if (groups.Count != requestedTotal)
+                throw new InvalidOperationException("The native GetGroup API returned an incomplete page sequence.");
+
+            return groups.ToArray();
         }
 
         /// <summary>
-        /// Возврашает общее количество групп.
+        /// Returns the group count.
         /// </summary>
-        /// <returns></returns>
         public uint GetGroupSize()
         {
-            UIntPtr[] pStartFrom = new UIntPtr[1];
-            pStartFrom[0] = new UIntPtr(uint.MaxValue);
-            if (m_dll.adGroupGet(m_handle, Marshal.UnsafeAddrOfPinnedArrayElement(pStartFrom, 0),
-                new IntPtr(1), new IntPtr(1)) == Error.InvalidStartPosition)
+            UIntPtr[] startFrom = { GetMaximumNativeSize() };
+            GCHandle startHandle = default;
+            try
             {
-                return pStartFrom[0].ToUInt32();
+                IntPtr startPointer = PinArray(startFrom, out startHandle);
+                Error error = m_dll.adGroupGet(m_handle, startPointer, new IntPtr(1), new IntPtr(1));
+                if (error == Error.InvalidStartPosition)
+                    return ToUInt32Checked(startFrom[0], "group count");
+
+                EnsureNativeSuccess(error, nameof(GetGroupSize));
+                return 0;
             }
-            return 0;
+            finally
+            {
+                if (startHandle.IsAllocated) startHandle.Free();
+            }
         }
 
         /// <summary>
@@ -643,56 +838,102 @@ namespace AntiDupl.NET.Core
         /// <returns></returns>
         public CoreImageInfo[] GetImageInfo(int groupId, uint startFrom, uint size)
         {
-            uint imageInfoSize = GetImageInfoSize(groupId);
-            if (imageInfoSize > startFrom)
+            if (groupId < 0)
+                throw new ArgumentOutOfRangeException(nameof(groupId));
+            if (size == 0)
+                return Array.Empty<CoreImageInfo>();
+
+            uint imageInfoCount = GetImageInfoSize(groupId);
+            if (startFrom >= imageInfoCount)
+                return Array.Empty<CoreImageInfo>();
+
+            uint requestedTotal = Math.Min(imageInfoCount - startFrom, size);
+            if (requestedTotal > int.MaxValue)
+                throw new InvalidOperationException("The image-info collection is too large for a managed array.");
+
+            object imageInfoObject = new CoreDll.adImageInfoW();
+            int sizeOfImageInfo = Marshal.SizeOf(imageInfoObject);
+            int pageCapacity = checked((int)Math.Min(PAGE_SIZE, requestedTotal));
+            byte[] buffer = new byte[checked(sizeOfImageInfo * pageCapacity)];
+            UIntPtr[] pStartFrom = new UIntPtr[1];
+            UIntPtr[] pSize = new UIntPtr[1];
+            List<CoreImageInfo> imageInfos = new List<CoreImageInfo>(checked((int)requestedTotal));
+
+            GCHandle startHandle = default;
+            GCHandle sizeHandle = default;
+            GCHandle bufferHandle = default;
+            try
             {
-                object imageInfoObject = new CoreDll.adImageInfoW();
-                int sizeOfImageInfo = Marshal.SizeOf(imageInfoObject);
-                byte[] buffer = new byte[sizeOfImageInfo * PAGE_SIZE];
-                size = Math.Min(imageInfoSize - startFrom, size);
-                CoreImageInfo[] imageInfos = new CoreImageInfo[size];
-                uint pageCount = (uint)(size / PAGE_SIZE + (size % PAGE_SIZE > 0 ? 1 : 0));
-                for (uint page = 0; page < pageCount; ++page)
+                IntPtr startPointer = PinArray(pStartFrom, out startHandle);
+                IntPtr sizePointer = PinArray(pSize, out sizeHandle);
+                IntPtr bufferPointer = PinArray(buffer, out bufferHandle);
+
+                uint copied = 0;
+                while (copied < requestedTotal)
                 {
-                    UIntPtr[] pStartFrom = new UIntPtr[1];
-                    pStartFrom[0] = new UIntPtr(startFrom + page * PAGE_SIZE);
+                    uint pageRequest = Math.Min(PAGE_SIZE, requestedTotal - copied);
+                    pStartFrom[0] = new UIntPtr(checked(startFrom + copied));
+                    pSize[0] = new UIntPtr(pageRequest);
 
-                    UIntPtr[] pSize = new UIntPtr[1];
-                    pSize[0] = new UIntPtr(PAGE_SIZE);
+                    Error error = m_dll.adImageInfoGetW(m_handle, new IntPtr(groupId), startPointer, bufferPointer, sizePointer);
+                    EnsureNativeSuccess(error, nameof(GetImageInfo));
 
-                    if (m_dll.adImageInfoGetW(m_handle, new IntPtr(groupId), Marshal.UnsafeAddrOfPinnedArrayElement(pStartFrom, 0),
-                        Marshal.UnsafeAddrOfPinnedArrayElement(buffer, 0),
-                        Marshal.UnsafeAddrOfPinnedArrayElement(pSize, 0)) == Error.Ok)
+                    uint pageCount = ToUInt32Checked(pSize[0], "image-info page count");
+                    if (pageCount > pageRequest)
+                        throw new InvalidOperationException("The native image-info API returned more records than the supplied buffer can hold.");
+                    if (pageCount == 0)
+                        break;
+
+                    for (uint i = 0; i < pageCount; ++i)
                     {
-                        for (uint i = 0; i < pSize[0].ToUInt32(); ++i)
-                        {
-                            IntPtr pImageInfo = Marshal.UnsafeAddrOfPinnedArrayElement(buffer, (int)(i * sizeOfImageInfo));
-                            CoreDll.adImageInfoW imageInfo = (CoreDll.adImageInfoW)Marshal.PtrToStructure(pImageInfo, imageInfoObject.GetType());
-                            imageInfos[page * PAGE_SIZE + i] = new CoreImageInfo(ref imageInfo);
-                        }
-
+                        int offset = checked((int)(i * (uint)sizeOfImageInfo));
+                        IntPtr recordPointer = IntPtr.Add(bufferPointer, offset);
+                        CoreDll.adImageInfoW imageInfo = (CoreDll.adImageInfoW)Marshal.PtrToStructure(recordPointer, imageInfoObject.GetType());
+                        imageInfos.Add(new CoreImageInfo(ref imageInfo));
                     }
+
+                    copied = checked(copied + pageCount);
+                    if (pageCount < pageRequest)
+                        break;
                 }
-                return imageInfos;
             }
-            return null;
+            finally
+            {
+                if (bufferHandle.IsAllocated) bufferHandle.Free();
+                if (sizeHandle.IsAllocated) sizeHandle.Free();
+                if (startHandle.IsAllocated) startHandle.Free();
+            }
+
+            if (imageInfos.Count != requestedTotal)
+                throw new InvalidOperationException("The native GetImageInfo API returned an incomplete page sequence.");
+
+            return imageInfos.ToArray();
         }
 
         /// <summary>
-        /// Возвращает количество изображений в переданной группе.
+        /// Returns the number of images in the specified group.
         /// </summary>
-        /// <param name="groupId"></param>
-        /// <returns></returns>
         public uint GetImageInfoSize(int groupId)
         {
-            UIntPtr[] pStartFrom = new UIntPtr[1];
-            pStartFrom[0] = new UIntPtr(uint.MaxValue);
-            if (m_dll.adImageInfoGetW(m_handle, new IntPtr(groupId), Marshal.UnsafeAddrOfPinnedArrayElement(pStartFrom, 0),
-                new IntPtr(1), new IntPtr(1)) == Error.InvalidStartPosition)
+            if (groupId < 0)
+                throw new ArgumentOutOfRangeException(nameof(groupId));
+
+            UIntPtr[] startFrom = { GetMaximumNativeSize() };
+            GCHandle startHandle = default;
+            try
             {
-                return pStartFrom[0].ToUInt32();
+                IntPtr startPointer = PinArray(startFrom, out startHandle);
+                Error error = m_dll.adImageInfoGetW(m_handle, new IntPtr(groupId), startPointer, new IntPtr(1), new IntPtr(1));
+                if (error == Error.InvalidStartPosition)
+                    return ToUInt32Checked(startFrom[0], "image-info count");
+
+                EnsureNativeSuccess(error, nameof(GetImageInfoSize));
+                return 0;
             }
-            return 0;
+            finally
+            {
+                if (startHandle.IsAllocated) startHandle.Free();
+            }
         }
 
         /// <summary>
@@ -700,6 +941,8 @@ namespace AntiDupl.NET.Core
         /// </summary>
         public bool SetSelection(int groupId, int index, CoreDll.SelectionType selectionType)
         {
+            if (groupId < 0 || index < 0)
+                return false;
             return m_dll.adImageInfoSelectionSet(m_handle, new IntPtr(groupId), new IntPtr(index), selectionType) == Error.Ok;
         }
 
@@ -708,21 +951,44 @@ namespace AntiDupl.NET.Core
         /// </summary>
         public bool[] GetSelection(int groupId, uint startFrom, uint size)
         {
-            int[] pSelection = new int[size];
-            UIntPtr[] pStartFrom = new UIntPtr[1];
-            pStartFrom[0] = new UIntPtr(startFrom);
-            UIntPtr[] pSelectionSize = new UIntPtr[1];
-            pSelectionSize[0] = new UIntPtr(size);
-            if (m_dll.adImageInfoSelectionGet(m_handle, new IntPtr(groupId), Marshal.UnsafeAddrOfPinnedArrayElement(pStartFrom, 0),
-                Marshal.UnsafeAddrOfPinnedArrayElement(pSelection, 0),
-                Marshal.UnsafeAddrOfPinnedArrayElement(pSelectionSize, 0)) == Error.Ok)
+            if (groupId < 0)
+                throw new ArgumentOutOfRangeException(nameof(groupId));
+            if (size == 0)
+                return Array.Empty<bool>();
+            if (size > int.MaxValue)
+                throw new ArgumentOutOfRangeException(nameof(size), "The selection range is too large for a managed array.");
+
+            int[] selectionBuffer = new int[(int)size];
+            UIntPtr[] pStartFrom = { new UIntPtr(startFrom) };
+            UIntPtr[] pSelectionSize = { new UIntPtr(size) };
+            GCHandle startHandle = default;
+            GCHandle selectionHandle = default;
+            GCHandle sizeHandle = default;
+            try
             {
-                bool[] selection = new bool[pSelectionSize[0].ToUInt32()];
+                IntPtr startPointer = PinArray(pStartFrom, out startHandle);
+                IntPtr selectionPointer = PinArray(selectionBuffer, out selectionHandle);
+                IntPtr sizePointer = PinArray(pSelectionSize, out sizeHandle);
+
+                if (m_dll.adImageInfoSelectionGet(m_handle, new IntPtr(groupId), startPointer,
+                    selectionPointer, sizePointer) != Error.Ok)
+                    return null;
+
+                uint returnedCount = ToUInt32Checked(pSelectionSize[0], "image selection count");
+                if (returnedCount > size)
+                    throw new InvalidOperationException("The native image-selection API returned more values than the supplied buffer can hold.");
+
+                bool[] selection = new bool[returnedCount];
                 for (int i = 0; i < selection.Length; ++i)
-                    selection[i] = pSelection[i] != CoreDll.FALSE;
+                    selection[i] = selectionBuffer[i] != CoreDll.FALSE;
                 return selection;
             }
-            return null;
+            finally
+            {
+                if (sizeHandle.IsAllocated) sizeHandle.Free();
+                if (selectionHandle.IsAllocated) selectionHandle.Free();
+                if (startHandle.IsAllocated) startHandle.Free();
+            }
         }
 
         /// <summary>
@@ -730,6 +996,8 @@ namespace AntiDupl.NET.Core
         /// </summary>
         public bool Rename(int groupId, int index, string newFileName)
         {
+            if (groupId < 0 || index < 0 || string.IsNullOrWhiteSpace(newFileName))
+                return false;
             return m_dll.adImageInfoRenameW(m_handle, new IntPtr(groupId), new IntPtr(index), newFileName) == Error.Ok;
         }
         /// <summary>
@@ -804,11 +1072,14 @@ namespace AntiDupl.NET.Core
 
             int[] nw = new int[1];
             int[] nh = new int[1];
-            GCHandle h = GCHandle.Alloc(pBitmap, GCHandleType.Pinned);
-            GCHandle hnw = GCHandle.Alloc(nw, GCHandleType.Pinned);
-            GCHandle hnh = GCHandle.Alloc(nh, GCHandleType.Pinned);
+            GCHandle h = default;
+            GCHandle hnw = default;
+            GCHandle hnh = default;
             try
             {
+                h = GCHandle.Alloc(pBitmap, GCHandleType.Pinned);
+                hnw = GCHandle.Alloc(nw, GCHandleType.Pinned);
+                hnh = GCHandle.Alloc(nh, GCHandleType.Pinned);
                 Error e = m_dll.adLoadBitmapExW(m_handle, path, h.AddrOfPinnedObject(), hnw.AddrOfPinnedObject(), hnh.AddrOfPinnedObject());
                 nativeWidth = nw[0];
                 nativeHeight = nh[0];
@@ -816,9 +1087,9 @@ namespace AntiDupl.NET.Core
             }
             finally
             {
-                h.Free();
-                hnw.Free();
-                hnh.Free();
+                if (hnh.IsAllocated) hnh.Free();
+                if (hnw.IsAllocated) hnw.Free();
+                if (h.IsAllocated) h.Free();
             }
         }
 
@@ -842,13 +1113,18 @@ namespace AntiDupl.NET.Core
             int[] nh = new int[1];
             double[] blur = new double[1];
             double[] block = new double[1];
-            GCHandle h = GCHandle.Alloc(pBitmap, GCHandleType.Pinned);
-            GCHandle hnw = GCHandle.Alloc(nw, GCHandleType.Pinned);
-            GCHandle hnh = GCHandle.Alloc(nh, GCHandleType.Pinned);
-            GCHandle hblur = GCHandle.Alloc(blur, GCHandleType.Pinned);
-            GCHandle hblock = GCHandle.Alloc(block, GCHandleType.Pinned);
+            GCHandle h = default;
+            GCHandle hnw = default;
+            GCHandle hnh = default;
+            GCHandle hblur = default;
+            GCHandle hblock = default;
             try
             {
+                h = GCHandle.Alloc(pBitmap, GCHandleType.Pinned);
+                hnw = GCHandle.Alloc(nw, GCHandleType.Pinned);
+                hnh = GCHandle.Alloc(nh, GCHandleType.Pinned);
+                hblur = GCHandle.Alloc(blur, GCHandleType.Pinned);
+                hblock = GCHandle.Alloc(block, GCHandleType.Pinned);
                 Error e = m_dll.adLoadBitmapLetterboxMetricsW(m_handle, path, maxW, maxH, h.AddrOfPinnedObject(),
                     hnw.AddrOfPinnedObject(), hnh.AddrOfPinnedObject(), hblur.AddrOfPinnedObject(), hblock.AddrOfPinnedObject());
                 nativeWidth = nw[0];
@@ -859,11 +1135,41 @@ namespace AntiDupl.NET.Core
             }
             finally
             {
-                h.Free();
-                hnw.Free();
-                hnh.Free();
-                hblur.Free();
-                hblock.Free();
+                if (hblock.IsAllocated) hblock.Free();
+                if (hblur.IsAllocated) hblur.Free();
+                if (hnh.IsAllocated) hnh.Free();
+                if (hnw.IsAllocated) hnw.Free();
+                if (h.IsAllocated) h.Free();
+            }
+        }
+
+        private TResult GetOptions<TNative, TResult>(CoreDll.OptionsType optionsType, Func<TNative, TResult> converter)
+            where TNative : struct
+        {
+            IntPtr buffer = Marshal.AllocHGlobal(Marshal.SizeOf<TNative>());
+            try
+            {
+                EnsureNativeSuccess(m_dll.adOptionsGet(m_handle, optionsType, buffer), $"Get {optionsType} options");
+                TNative nativeOptions = Marshal.PtrToStructure<TNative>(buffer);
+                return converter(nativeOptions);
+            }
+            finally
+            {
+                Marshal.FreeHGlobal(buffer);
+            }
+        }
+
+        private void SetOptions<T>(CoreDll.OptionsType optionsType, T nativeOptions) where T : struct
+        {
+            IntPtr buffer = Marshal.AllocHGlobal(Marshal.SizeOf<T>());
+            try
+            {
+                Marshal.StructureToPtr(nativeOptions, buffer, false);
+                EnsureNativeSuccess(m_dll.adOptionsSet(m_handle, optionsType, buffer), $"Set {optionsType} options");
+            }
+            finally
+            {
+                Marshal.FreeHGlobal(buffer);
             }
         }
 
@@ -878,16 +1184,14 @@ namespace AntiDupl.NET.Core
         {
             get
             {
-                CoreDll.adSearchOptions[] options = new CoreDll.adSearchOptions[1];
-                m_dll.adOptionsGet(m_handle, CoreDll.OptionsType.Search, Marshal.UnsafeAddrOfPinnedArrayElement(options, 0));
-                return new CoreSearchOptions(options[0]);
+                return GetOptions<CoreDll.adSearchOptions, CoreSearchOptions>(CoreDll.OptionsType.Search, value => new CoreSearchOptions(value));
             }
             set
             {
                 ArgumentNullException.ThrowIfNull(value);
-                CoreDll.adSearchOptions[] options = new CoreDll.adSearchOptions[1];
-                value.ConvertTo(ref options[0]);
-                m_dll.adOptionsSet(m_handle, CoreDll.OptionsType.Search, Marshal.UnsafeAddrOfPinnedArrayElement(options, 0));
+                CoreDll.adSearchOptions nativeOptions = default;
+                value.ConvertTo(ref nativeOptions);
+                SetOptions(CoreDll.OptionsType.Search, nativeOptions);
             }
         }
 
@@ -898,16 +1202,14 @@ namespace AntiDupl.NET.Core
         {
             get
             {
-                CoreDll.adCompareOptions[] options = new CoreDll.adCompareOptions[1];
-                m_dll.adOptionsGet(m_handle, CoreDll.OptionsType.Compare, Marshal.UnsafeAddrOfPinnedArrayElement(options, 0));
-                return new CoreCompareOptions(ref options[0]);
+                return GetOptions<CoreDll.adCompareOptions, CoreCompareOptions>(CoreDll.OptionsType.Compare, value => new CoreCompareOptions(ref value));
             }
             set
             {
                 ArgumentNullException.ThrowIfNull(value);
-                CoreDll.adCompareOptions[] options = new CoreDll.adCompareOptions[1];
-                value.ConvertTo(ref options[0]);
-                m_dll.adOptionsSet(m_handle, CoreDll.OptionsType.Compare, Marshal.UnsafeAddrOfPinnedArrayElement(options, 0));
+                CoreDll.adCompareOptions nativeOptions = default;
+                value.ConvertTo(ref nativeOptions);
+                SetOptions(CoreDll.OptionsType.Compare, nativeOptions);
             }
         }
 
@@ -918,16 +1220,14 @@ namespace AntiDupl.NET.Core
         {
             get
             {
-                CoreDll.adDefectOptions[] options = new CoreDll.adDefectOptions[1];
-                m_dll.adOptionsGet(m_handle, CoreDll.OptionsType.Defect, Marshal.UnsafeAddrOfPinnedArrayElement(options, 0));
-                return new CoreDefectOptions(ref options[0]);
+                return GetOptions<CoreDll.adDefectOptions, CoreDefectOptions>(CoreDll.OptionsType.Defect, value => new CoreDefectOptions(ref value));
             }
             set
             {
                 ArgumentNullException.ThrowIfNull(value);
-                CoreDll.adDefectOptions[] options = new CoreDll.adDefectOptions[1];
-                value.ConvertTo(ref options[0]);
-                m_dll.adOptionsSet(m_handle, CoreDll.OptionsType.Defect, Marshal.UnsafeAddrOfPinnedArrayElement(options, 0));
+                CoreDll.adDefectOptions nativeOptions = default;
+                value.ConvertTo(ref nativeOptions);
+                SetOptions(CoreDll.OptionsType.Defect, nativeOptions);
             }
         }
 
@@ -938,16 +1238,14 @@ namespace AntiDupl.NET.Core
         {
             get
             {
-                CoreDll.adAdvancedOptions[] options = new CoreDll.adAdvancedOptions[1];
-                m_dll.adOptionsGet(m_handle, CoreDll.OptionsType.Advanced, Marshal.UnsafeAddrOfPinnedArrayElement(options, 0));
-                return new CoreAdvancedOptions(ref options[0]);
+                return GetOptions<CoreDll.adAdvancedOptions, CoreAdvancedOptions>(CoreDll.OptionsType.Advanced, value => new CoreAdvancedOptions(ref value));
             }
             set
             {
                 ArgumentNullException.ThrowIfNull(value);
-                CoreDll.adAdvancedOptions[] options = new CoreDll.adAdvancedOptions[1]; //создаем массив из одного значения
-                value.ConvertTo(ref options[0]); //конвертируем переданный класс
-                m_dll.adOptionsSet(m_handle, CoreDll.OptionsType.Advanced, Marshal.UnsafeAddrOfPinnedArrayElement(options, 0));
+                CoreDll.adAdvancedOptions nativeOptions = default;
+                value.ConvertTo(ref nativeOptions);
+                SetOptions(CoreDll.OptionsType.Advanced, nativeOptions);
             }
         }
 
@@ -1024,43 +1322,52 @@ namespace AntiDupl.NET.Core
         /// </summary>
         public string ignoreFilenameFilter
         {
-            [global::System.Diagnostics.CodeAnalysis.SuppressMessage("Design", "CA1031:DoNotCatchGeneralExceptionTypes", Justification = "The native filter getter is best-effort and returns an empty filter when the native API cannot provide a value.")]
             get
             {
-                try
+                const int InitialBufferSize = 256;
+                int bufferSize = InitialBufferSize;
+                while (true)
                 {
-                    const int MAX_FILTER_SIZE = 1024;
-                    char[] filterBuffer = new char[MAX_FILTER_SIZE];
-                    IntPtr[] pFilterSize = new IntPtr[1];
-                    
-                    GCHandle bufferH = GCHandle.Alloc(filterBuffer, GCHandleType.Pinned);
+                    char[] filterBuffer = new char[bufferSize];
+                    IntPtr[] filterSize = { IntPtr.Zero };
+                    GCHandle bufferHandle = default;
+                    GCHandle sizeHandle = default;
                     try
                     {
-                        IntPtr bufferPtr = bufferH.AddrOfPinnedObject();
-                        IntPtr pFilterSizePtr = Marshal.UnsafeAddrOfPinnedArrayElement(pFilterSize, 0);
-                        
-                        if (m_dll.adIgnoreFilenameFilterGetW(m_handle, bufferPtr, new IntPtr(MAX_FILTER_SIZE), pFilterSizePtr) == Error.Ok)
+                        IntPtr bufferPointer = PinArray(filterBuffer, out bufferHandle);
+                        IntPtr sizePointer = PinArray(filterSize, out sizeHandle);
+                        Error error = m_dll.adIgnoreFilenameFilterGetW(m_handle, bufferPointer,
+                            new IntPtr(bufferSize), sizePointer);
+                        long requiredLength = filterSize[0].ToInt64();
+
+                        if (error == Error.OutputBufferIsTooSmall)
                         {
-                            int filterLen = pFilterSize[0].ToInt32();
-                            if (filterLen > 0 && filterLen <= MAX_FILTER_SIZE)
-                            {
-                                return new string(filterBuffer, 0, filterLen - 1);
-                            }
+                            if (requiredLength <= bufferSize || requiredLength > int.MaxValue)
+                                throw new InvalidOperationException("The native filename filter API returned an invalid required buffer length.");
+                            bufferSize = checked((int)requiredLength);
+                            continue;
                         }
+
+                        EnsureNativeSuccess(error, "Get ignore filename filter");
+                        if (requiredLength <= 0 || requiredLength > bufferSize)
+                            throw new InvalidOperationException("The native filename filter API returned an invalid filter length.");
+
+                        int contentLength = checked((int)requiredLength) - 1;
+                        if (contentLength < 0 || filterBuffer[contentLength] != '\0')
+                            throw new InvalidOperationException("The native filename filter was not null-terminated.");
+                        return new string(filterBuffer, 0, contentLength);
                     }
                     finally
                     {
-                        bufferH.Free();
+                        if (sizeHandle.IsAllocated) sizeHandle.Free();
+                        if (bufferHandle.IsAllocated) bufferHandle.Free();
                     }
                 }
-                catch (Exception)
-                {
-                }
-                return "";
             }
             set
             {
-                m_dll.adIgnoreFilenameFilterSetW(m_handle, value ?? "");
+                EnsureNativeSuccess(m_dll.adIgnoreFilenameFilterSetW(m_handle, value ?? string.Empty),
+                    "Set ignore filename filter");
             }
         }
 
@@ -1069,59 +1376,114 @@ namespace AntiDupl.NET.Core
         //-----------Private functions:--------------------------------------------
 #region private
 
-        static private string BufferToString(char[] buffer, int startIndex, int maxSize)
+        private static string BufferToString(char[] buffer, int startIndex, int maxSize)
         {
-            if (startIndex >= buffer.Length)
-                return null;
-            int i = 0, n = Math.Min(maxSize, buffer.Length - startIndex);
-            for (; i < n; ++i)
-            {
-                if (buffer[startIndex + i] == (char)0)
-                    break;
-            }
-            return new string(buffer, startIndex, i);
+            if (buffer == null)
+                throw new ArgumentNullException(nameof(buffer));
+            if (startIndex < 0 || maxSize < 0 || startIndex > buffer.Length || maxSize > buffer.Length - startIndex)
+                throw new ArgumentOutOfRangeException(nameof(startIndex));
+
+            int length = 0;
+            while (length < maxSize && buffer[startIndex + length] != '\0')
+                ++length;
+            if (length == maxSize)
+                throw new InvalidOperationException("The native path buffer contains an unterminated path.");
+            return new string(buffer, startIndex, length);
         }
 
         private CorePathWithSubFolder[] GetPath(CoreDll.PathType pathType)
         {
-            CorePathWithSubFolder[] pathWSF = Array.Empty<CorePathWithSubFolder>();
-            IntPtr[] size = new IntPtr[1];
-            
-            if (m_dll.adPathGetW(m_handle, pathType, new IntPtr(1), Marshal.UnsafeAddrOfPinnedArrayElement(size, 0)) ==
-                            Error.OutputBufferIsTooSmall)
+            IntPtr[] pathCount = { IntPtr.Zero };
+            GCHandle countHandle = default;
+            try
             {
-                char[] buffer = new char[(CoreDll.MAX_PATH_EX + 1) * size[0].ToInt32()];
-                if (m_dll.adPathGetW(m_handle, pathType, Marshal.UnsafeAddrOfPinnedArrayElement(buffer, 0),
-                    Marshal.UnsafeAddrOfPinnedArrayElement(size, 0)) == Error.Ok)
+                IntPtr countPointer = PinArray(pathCount, out countHandle);
+                // A non-null sentinel pointer is required because the native API
+                // validates pPath before checking whether the supplied capacity is sufficient.
+                Error queryError = m_dll.adPathGetW(m_handle, pathType, new IntPtr(1), countPointer);
+                if (queryError == Error.Ok)
+                    return Array.Empty<CorePathWithSubFolder>();
+                if (queryError != Error.OutputBufferIsTooSmall)
+                    EnsureNativeSuccess(queryError, $"Get {pathType} paths");
+
+                long nativeCount = pathCount[0].ToInt64();
+                if (nativeCount <= 0 || nativeCount > int.MaxValue / (CoreDll.MAX_PATH_EX + 1))
+                    throw new InvalidOperationException("The native path API returned an invalid path count.");
+
+                int count = checked((int)nativeCount);
+                int stride = checked(CoreDll.MAX_PATH_EX + 1);
+                char[] buffer = new char[checked(count * stride)];
+                pathCount[0] = new IntPtr(count);
+                GCHandle bufferHandle = default;
+                try
                 {
-                    pathWSF = new CorePathWithSubFolder[size[0].ToInt32()];
-                    for (int i = 0; i < size[0].ToInt32(); ++i)
+                    IntPtr bufferPointer = PinArray(buffer, out bufferHandle);
+                    Error readError = m_dll.adPathGetW(m_handle, pathType, bufferPointer, countPointer);
+                    EnsureNativeSuccess(readError, $"Read {pathType} paths");
+
+                    int returnedCount = checked((int)pathCount[0].ToInt64());
+                    if (returnedCount < 0 || returnedCount > count)
+                        throw new InvalidOperationException("The native path API returned more paths than the supplied buffer can hold.");
+
+                    CorePathWithSubFolder[] paths = new CorePathWithSubFolder[returnedCount];
+                    for (int i = 0; i < returnedCount; ++i)
                     {
-                        pathWSF[i] = new CorePathWithSubFolder();
-                        pathWSF[i].path = BufferToString(buffer, i * (CoreDll.MAX_PATH_EX + 1), CoreDll.MAX_PATH_EX);
-                        if (buffer[(CoreDll.MAX_PATH_EX + 1) * i + CoreDll.MAX_PATH_EX] == (char)1)
-                            pathWSF[i].enableSubFolder = true;
-                        else
-                            pathWSF[i].enableSubFolder = false;
+                        int offset = checked(i * stride);
+                        paths[i] = new CorePathWithSubFolder
+                        {
+                            path = BufferToString(buffer, offset, CoreDll.MAX_PATH_EX),
+                            enableSubFolder = buffer[offset + CoreDll.MAX_PATH_EX] == (char)1
+                        };
                     }
+                    return paths;
+                }
+                finally
+                {
+                    if (bufferHandle.IsAllocated) bufferHandle.Free();
                 }
             }
-            return pathWSF;
+            finally
+            {
+                if (countHandle.IsAllocated) countHandle.Free();
+            }
         }
 
-        private bool SetPath(CoreDll.PathType pathType, CorePathWithSubFolder[] path)
+        private void SetPath(CoreDll.PathType pathType, CorePathWithSubFolder[] path)
         {
-            char[] buffer = new char[path.Length * (CoreDll.MAX_PATH_EX + 1)];
+            ArgumentNullException.ThrowIfNull(path);
+            int stride = checked(CoreDll.MAX_PATH_EX + 1);
+            char[] buffer = new char[checked(path.Length * stride)];
             for (int i = 0; i < path.Length; i++)
             {
-                path[i].path.CopyTo(0, buffer, i * (CoreDll.MAX_PATH_EX + 1), path[i].path.Length);
-                buffer[(CoreDll.MAX_PATH_EX + 1) * i + CoreDll.MAX_PATH_EX] = path[i].enableSubFolder ? (char)1 : (char)0;
+                CorePathWithSubFolder entry = path[i];
+                if (entry == null || string.IsNullOrWhiteSpace(entry.path))
+                    throw new ArgumentException($"Path entry {i} is null or empty.", nameof(path));
+                if (entry.path.Length >= CoreDll.MAX_PATH_EX)
+                    throw new ArgumentException($"Path entry {i} exceeds the native maximum path length ({CoreDll.MAX_PATH_EX - 1} characters).", nameof(path));
+
+                int offset = checked(i * stride);
+                entry.path.CopyTo(0, buffer, offset, entry.path.Length);
+                buffer[offset + CoreDll.MAX_PATH_EX] = entry.enableSubFolder ? (char)1 : (char)0;
             }
-            
-            return m_dll.adPathWithSubFolderSetW(m_handle, 
-                pathType, 
-                Marshal.UnsafeAddrOfPinnedArrayElement(buffer, 0),
-                new IntPtr(path.Length)) == Error.Ok;
+
+            if (path.Length == 0)
+            {
+                EnsureNativeSuccess(m_dll.adPathWithSubFolderSetW(m_handle, pathType, IntPtr.Zero, IntPtr.Zero),
+                    $"Set {pathType} paths");
+                return;
+            }
+
+            GCHandle bufferHandle = default;
+            try
+            {
+                IntPtr bufferPointer = PinArray(buffer, out bufferHandle);
+                EnsureNativeSuccess(m_dll.adPathWithSubFolderSetW(m_handle, pathType, bufferPointer, new IntPtr(path.Length)),
+                    $"Set {pathType} paths");
+            }
+            finally
+            {
+                if (bufferHandle.IsAllocated) bufferHandle.Free();
+            }
         }
 
 #endregion

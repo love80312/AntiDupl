@@ -97,19 +97,30 @@ namespace AntiDupl.NET.Core
         /// <summary>
         /// Contains aggregate search, comparison, defect, and file-operation statistics.
         /// </summary>
+        private static uint ToDisplayCount(UIntPtr value)
+        {
+            ulong count = value.ToUInt64();
+            return count > uint.MaxValue ? uint.MaxValue : (uint)count;
+        }
+
+        /// <summary>
+        /// Contains aggregate search, comparison, defect, and file-operation statistics.
+        /// Counts are saturated because this legacy public API exposes UInt32 fields while
+        /// the native engine uses size_t, which is 64-bit in the supported x64 build.
+        /// </summary>
         public CoreStatistic(ref CoreDll.adStatistic statistic)
         {
-            scanedFolderNumber = statistic.scanedFolderNumber.ToUInt32();
-            searchedImageNumber = statistic.searchedImageNumber.ToUInt32();
+            scanedFolderNumber = ToDisplayCount(statistic.scanedFolderNumber);
+            searchedImageNumber = ToDisplayCount(statistic.searchedImageNumber);
             searchedImageSize = statistic.searchedImageSize;
-            collectedImageNumber = statistic.collectedImageNumber.ToUInt32();
-            comparedImageNumber = statistic.comparedImageNumber.ToUInt32();
-            collectThreadCount = statistic.collectThreadCount.ToUInt32();
-            compareThreadCount = statistic.compareThreadCount.ToUInt32();
-            defectImageNumber = statistic.defectImageNumber.ToUInt32();
-            duplImagePairNumber = statistic.duplImagePairNumber.ToUInt32();
-            renamedImageNumber = statistic.renamedImageNumber.ToUInt32();
-            deletedImageNumber = statistic.deletedImageNumber.ToUInt32();
+            collectedImageNumber = ToDisplayCount(statistic.collectedImageNumber);
+            comparedImageNumber = ToDisplayCount(statistic.comparedImageNumber);
+            collectThreadCount = ToDisplayCount(statistic.collectThreadCount);
+            compareThreadCount = ToDisplayCount(statistic.compareThreadCount);
+            defectImageNumber = ToDisplayCount(statistic.defectImageNumber);
+            duplImagePairNumber = ToDisplayCount(statistic.duplImagePairNumber);
+            renamedImageNumber = ToDisplayCount(statistic.renamedImageNumber);
+            deletedImageNumber = ToDisplayCount(statistic.deletedImageNumber);
             deletedImageSize = statistic.deletedImageSize;
         }
     }
