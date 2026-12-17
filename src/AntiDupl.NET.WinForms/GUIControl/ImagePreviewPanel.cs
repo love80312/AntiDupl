@@ -241,7 +241,7 @@ namespace AntiDupl.NET.WinForms
                 if (m_neighbourImageInfo != null) //подсветка highlight
                 {
                     m_imageSizeLabel.ForeColor =
-                            m_currentImageInfo.height * m_currentImageInfo.width < m_neighbourImageInfo.height * m_neighbourImageInfo.width ?
+                            (ulong)m_currentImageInfo.height * m_currentImageInfo.width < (ulong)m_neighbourImageInfo.height * m_neighbourImageInfo.width ?
                             ThemeColors.Worse : ThemeColors.Text;
                     m_imageTypeLabel.ForeColor = m_currentImageInfo.type != m_neighbourImageInfo.type ?
                             ThemeColors.Worse : ThemeColors.Text;
@@ -257,7 +257,7 @@ namespace AntiDupl.NET.WinForms
             }
             else if (m_neighbourImageInfo != null)
             {
-                m_imageSizeLabel.ForeColor = m_currentImageInfo.height * m_currentImageInfo.width < m_neighbourImageInfo.height * m_neighbourImageInfo.width ?
+                m_imageSizeLabel.ForeColor = (ulong)m_currentImageInfo.height * m_currentImageInfo.width < (ulong)m_neighbourImageInfo.height * m_neighbourImageInfo.width ?
                         ThemeColors.Worse : ThemeColors.Text;
                 m_imageTypeLabel.ForeColor = m_currentImageInfo.type != m_neighbourImageInfo.type ?
                         ThemeColors.Worse : ThemeColors.Text;
@@ -418,18 +418,20 @@ namespace AntiDupl.NET.WinForms
         public void RenameImage(object sender, EventArgs e)
         {
             FileInfo fileInfo = new FileInfo(m_currentImageInfo.path);
-            SaveFileDialog dialog = new SaveFileDialog();
-            dialog.FileName = fileInfo.FullName;
-            dialog.OverwritePrompt = false;
-            dialog.AddExtension = true;
-            dialog.CheckPathExists = true;
-            dialog.DefaultExt = fileInfo.Extension;
-            dialog.FileOk += new System.ComponentModel.CancelEventHandler(OnRenameImageDialogFileOk);
-            dialog.Title = Resources.Strings.Current.ImagePreviewContextMenu_RenameImageItem_Text;
-            dialog.InitialDirectory = fileInfo.Directory.ToString();
-            if (dialog.ShowDialog() == DialogResult.OK)
+            using (SaveFileDialog dialog = new SaveFileDialog())
             {
-                m_resultsListView.RenameCurrent(m_renameCurrentType, dialog.FileName);
+                dialog.FileName = fileInfo.FullName;
+                dialog.OverwritePrompt = false;
+                dialog.AddExtension = true;
+                dialog.CheckPathExists = true;
+                dialog.DefaultExt = fileInfo.Extension;
+                dialog.FileOk += new System.ComponentModel.CancelEventHandler(OnRenameImageDialogFileOk);
+                dialog.Title = Resources.Strings.Current.ImagePreviewContextMenu_RenameImageItem_Text;
+                dialog.InitialDirectory = fileInfo.Directory.ToString();
+                if (dialog.ShowDialog() == DialogResult.OK)
+                {
+                    m_resultsListView.RenameCurrent(m_renameCurrentType, dialog.FileName);
+                }
             }
         }
 
