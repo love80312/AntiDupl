@@ -129,94 +129,100 @@ namespace AntiDupl.NET.WinForms
                     break;
             }
 
-            Pen separatorPen = new Pen(m_separatorColor);
-            int separatorX = (cellBounds.Top + cellBounds.Bottom) / 2;
-            StringFormat format = new StringFormat();
-            format.Trimming = StringTrimming.EllipsisCharacter;
-            format.FormatFlags |= StringFormatFlags.NoWrap;
-
-            switch (cellStyle.Alignment)
+            using (Pen separatorPen = new Pen(m_separatorColor))
+            using (StringFormat format = new StringFormat())
             {
-                case DataGridViewContentAlignment.BottomCenter:
-                    format.Alignment = StringAlignment.Center;
-                    format.LineAlignment = StringAlignment.Far;
-                    break;
-                case DataGridViewContentAlignment.BottomLeft:
-                    format.Alignment = StringAlignment.Near;
-                    format.LineAlignment = StringAlignment.Far;
-                    break;
-                case DataGridViewContentAlignment.BottomRight:
-                    format.Alignment = StringAlignment.Far;
-                    format.LineAlignment = StringAlignment.Far;
-                    break;
-                case DataGridViewContentAlignment.MiddleCenter:
-                    format.Alignment = StringAlignment.Center;
-                    format.LineAlignment = StringAlignment.Center;
-                    break;
-                case DataGridViewContentAlignment.MiddleLeft:
-                    format.Alignment = StringAlignment.Near;
-                    format.LineAlignment = StringAlignment.Center;
-                    break;
-                case DataGridViewContentAlignment.MiddleRight:
-                    format.Alignment = StringAlignment.Far;
-                    format.LineAlignment = StringAlignment.Center;
-                    break;
-                case DataGridViewContentAlignment.NotSet:
-                    format.Alignment = StringAlignment.Center;
-                    format.LineAlignment = StringAlignment.Center;
-                    break;
-                case DataGridViewContentAlignment.TopCenter:
-                    format.Alignment = StringAlignment.Center;
-                    format.LineAlignment = StringAlignment.Near;
-                    break;
-                case DataGridViewContentAlignment.TopLeft:
-                    format.Alignment = StringAlignment.Near;
-                    format.LineAlignment = StringAlignment.Near;
-                    break;
-                case DataGridViewContentAlignment.TopRight:
-                    format.Alignment = StringAlignment.Far;
-                    format.LineAlignment = StringAlignment.Near;
-                    break;
-            }
+                int separatorX = (cellBounds.Top + cellBounds.Bottom) / 2;
+                format.Trimming = StringTrimming.EllipsisCharacter;
+                format.FormatFlags |= StringFormatFlags.NoWrap;
 
-            Rectangle firstBounds = new Rectangle(
-              cellBounds.Left + LEFT_INTEND, cellBounds.Top + TOP_INTEND,
-              cellBounds.Width - LEFT_INTEND - RIGHT_INTEND, cellBounds.Height / 2 - TOP_INTEND);
+                switch (cellStyle.Alignment)
+                {
+                    case DataGridViewContentAlignment.BottomCenter:
+                        format.Alignment = StringAlignment.Center;
+                        format.LineAlignment = StringAlignment.Far;
+                        break;
+                    case DataGridViewContentAlignment.BottomLeft:
+                        format.Alignment = StringAlignment.Near;
+                        format.LineAlignment = StringAlignment.Far;
+                        break;
+                    case DataGridViewContentAlignment.BottomRight:
+                        format.Alignment = StringAlignment.Far;
+                        format.LineAlignment = StringAlignment.Far;
+                        break;
+                    case DataGridViewContentAlignment.MiddleCenter:
+                        format.Alignment = StringAlignment.Center;
+                        format.LineAlignment = StringAlignment.Center;
+                        break;
+                    case DataGridViewContentAlignment.MiddleLeft:
+                        format.Alignment = StringAlignment.Near;
+                        format.LineAlignment = StringAlignment.Center;
+                        break;
+                    case DataGridViewContentAlignment.MiddleRight:
+                        format.Alignment = StringAlignment.Far;
+                        format.LineAlignment = StringAlignment.Center;
+                        break;
+                    case DataGridViewContentAlignment.NotSet:
+                        format.Alignment = StringAlignment.Center;
+                        format.LineAlignment = StringAlignment.Center;
+                        break;
+                    case DataGridViewContentAlignment.TopCenter:
+                        format.Alignment = StringAlignment.Center;
+                        format.LineAlignment = StringAlignment.Near;
+                        break;
+                    case DataGridViewContentAlignment.TopLeft:
+                        format.Alignment = StringAlignment.Near;
+                        format.LineAlignment = StringAlignment.Near;
+                        break;
+                    case DataGridViewContentAlignment.TopRight:
+                        format.Alignment = StringAlignment.Far;
+                        format.LineAlignment = StringAlignment.Near;
+                        break;
+                }
 
-            Rectangle secondBounds = new Rectangle(
-              cellBounds.Left + LEFT_INTEND, separatorX + SEPARATOR_WIDTH + TOP_INTEND,
-              cellBounds.Width - LEFT_INTEND - RIGHT_INTEND, cellBounds.Height / 2 - TOP_INTEND);
+                Rectangle firstBounds = new Rectangle(
+                  cellBounds.Left + LEFT_INTEND, cellBounds.Top + TOP_INTEND,
+                  cellBounds.Width - LEFT_INTEND - RIGHT_INTEND, cellBounds.Height / 2 - TOP_INTEND);
 
-            if (m_markType == MarkType.Both)
-            {
-                // Diff-Highlighting: nur unterschiedliche Teile rot markieren
-                DrawTextWithDiff(graphics, firstBounds, m_first?.ToString() ?? "", m_second?.ToString() ?? "", cellStyle, format, ordinaryColor, markColor);
-                DrawTextWithDiff(graphics, secondBounds, m_second?.ToString() ?? "", m_first?.ToString() ?? "", cellStyle, format, ordinaryColor, markColor);
-            }
-            else
-            {
-                graphics.DrawString(m_first.ToString(), cellStyle.Font, new SolidBrush(firstColor),
-                  firstBounds, format);
-                graphics.DrawString(m_second.ToString(), cellStyle.Font, new SolidBrush(secondColor),
-                  secondBounds, format);
-            };
+                Rectangle secondBounds = new Rectangle(
+                  cellBounds.Left + LEFT_INTEND, separatorX + SEPARATOR_WIDTH + TOP_INTEND,
+                  cellBounds.Width - LEFT_INTEND - RIGHT_INTEND, cellBounds.Height / 2 - TOP_INTEND);
 
-            graphics.DrawLine(separatorPen, cellBounds.Left, separatorX, cellBounds.Right - 2, separatorX);
+                if (m_markType == MarkType.Both)
+                {
+                    // Diff-Highlighting: nur unterschiedliche Teile rot markieren
+                    DrawTextWithDiff(graphics, firstBounds, m_first?.ToString() ?? "", m_second?.ToString() ?? "", cellStyle, format, ordinaryColor, markColor);
+                    DrawTextWithDiff(graphics, secondBounds, m_second?.ToString() ?? "", m_first?.ToString() ?? "", cellStyle, format, ordinaryColor, markColor);
+                }
+                else
+                {
+                    using (SolidBrush firstBrush = new SolidBrush(firstColor))
+                    using (SolidBrush secondBrush = new SolidBrush(secondColor))
+                    {
+                        graphics.DrawString(m_first.ToString(), cellStyle.Font, firstBrush,
+                          firstBounds, format);
+                        graphics.DrawString(m_second.ToString(), cellStyle.Font, secondBrush,
+                          secondBounds, format);
+                    }
+                }
 
-            if (!string.IsNullOrEmpty(m_toolTipTextOverride))
-            {
-                ToolTipText = m_toolTipTextOverride;
-            }
-            else if (GetPreferredSize(graphics, cellStyle, rowIndex, new Size(0, 0)).Width > cellBounds.Width)
-            {
-                StringBuilder builder = new StringBuilder();
-                builder.AppendLine(m_first.ToString());
-                builder.Append(m_second.ToString());
-                ToolTipText = builder.ToString();
-            }
-            else
-            {
-                ToolTipText = "";
+                graphics.DrawLine(separatorPen, cellBounds.Left, separatorX, cellBounds.Right - 2, separatorX);
+
+                if (!string.IsNullOrEmpty(m_toolTipTextOverride))
+                {
+                    ToolTipText = m_toolTipTextOverride;
+                }
+                else if (GetPreferredSize(graphics, cellStyle, rowIndex, new Size(0, 0)).Width > cellBounds.Width)
+                {
+                    StringBuilder builder = new StringBuilder();
+                    builder.AppendLine(m_first.ToString());
+                    builder.Append(m_second.ToString());
+                    ToolTipText = builder.ToString();
+                }
+                else
+                {
+                    ToolTipText = "";
+                }
             }
         }
 
@@ -248,39 +254,47 @@ namespace AntiDupl.NET.WinForms
         {
             if (string.IsNullOrEmpty(text) || string.IsNullOrEmpty(otherText) || text == otherText)
             {
-                g.DrawString(text ?? "", style.Font, new SolidBrush(ordinaryColor), bounds, format);
+                using (SolidBrush brush = new SolidBrush(ordinaryColor))
+                {
+                    g.DrawString(text ?? "", style.Font, brush, bounds, format);
+                }
                 return;
             }
 
             g.TextRenderingHint = TextRenderingHint.AntiAlias;
 
-            // StringFormat für präzise Messung ohne extra Padding
-            StringFormat measureFormat = StringFormat.GenericTypographic;
-            measureFormat.FormatFlags = StringFormatFlags.MeasureTrailingSpaces;
-
-            // Segmente mit Gleichheit-Status erstellen
-            var segments = BuildDiffSegments(text, otherText);
-
-            // Gesamtbreite für Ausrichtung berechnen
-            float totalWidth = g.MeasureString(text, style.Font, int.MaxValue, measureFormat).Width;
-            float x = bounds.Left;
-
-            if (format.Alignment == StringAlignment.Center)
-                x = bounds.Left + (bounds.Width - totalWidth) / 2f;
-            else if (format.Alignment == StringAlignment.Far)
-                x = bounds.Right - totalWidth;
-
-            float y = bounds.Top + (bounds.Height - style.Font.Height) / 2f;
-
-            // Alle Segmente nacheinander zeichnen
-            foreach (var segment in segments)
+            // Clone the shared typographic format so this method owns and disposes it.
+            using (StringFormat measureFormat = (StringFormat)StringFormat.GenericTypographic.Clone())
             {
-                if (string.IsNullOrEmpty(segment.Text))
-                    continue;
+                measureFormat.FormatFlags = StringFormatFlags.MeasureTrailingSpaces;
 
-                Color color = segment.IsDifferent ? markColor : ordinaryColor;
-                g.DrawString(segment.Text, style.Font, new SolidBrush(color), x, y, measureFormat);
-                x += g.MeasureString(segment.Text, style.Font, int.MaxValue, measureFormat).Width;
+                // Segmente mit Gleichheit-Status erstellen
+                var segments = BuildDiffSegments(text, otherText);
+
+                // Gesamtbreite für Ausrichtung berechnen
+                float totalWidth = g.MeasureString(text, style.Font, int.MaxValue, measureFormat).Width;
+                float x = bounds.Left;
+
+                if (format.Alignment == StringAlignment.Center)
+                    x = bounds.Left + (bounds.Width - totalWidth) / 2f;
+                else if (format.Alignment == StringAlignment.Far)
+                    x = bounds.Right - totalWidth;
+
+                float y = bounds.Top + (bounds.Height - style.Font.Height) / 2f;
+
+                // Alle Segmente nacheinander zeichnen
+                foreach (var segment in segments)
+                {
+                    if (string.IsNullOrEmpty(segment.Text))
+                        continue;
+
+                    Color color = segment.IsDifferent ? markColor : ordinaryColor;
+                    using (SolidBrush brush = new SolidBrush(color))
+                    {
+                        g.DrawString(segment.Text, style.Font, brush, x, y, measureFormat);
+                    }
+                    x += g.MeasureString(segment.Text, style.Font, int.MaxValue, measureFormat).Width;
+                }
             }
         }
 
