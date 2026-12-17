@@ -85,6 +85,8 @@ namespace AntiDupl.NET.Core
         /// </summary>
         public CoreResult(ref CoreDll.adResultW result)
         {
+            ArgumentNullException.ThrowIfNull(result);
+
             type = result.type;
             first = new CoreImageInfo(ref result.first);
             second = new CoreImageInfo(ref result.second);

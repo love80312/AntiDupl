@@ -138,6 +138,7 @@ namespace AntiDupl.NET.Core
 
         /// <summary>Releases the native engine and, when requested, the managed DLL wrapper.</summary>
         /// <param name="disposing">True for explicit disposal; false for finalization.</param>
+        [global::System.Diagnostics.CodeAnalysis.SuppressMessage("Design", "CA1031:DoNotCatchGeneralExceptionTypes", Justification = "The finalizer must not allow an unexpected managed exception from native engine release to escape and terminate the process. The exception is recorded and the native module is retained for process lifetime.")]
         protected virtual void Dispose(bool disposing)
         {
             if (disposing)
@@ -159,14 +160,30 @@ namespace AntiDupl.NET.Core
                 }
                 catch (Exception exception)
                 {
-                    // A finalizer must never let an interop failure terminate the process.
-                    // Keep the native module loaded if its engine could not be released;
-                    // unloading code that may still be executing would be unsafe.
-                    Trace.TraceError("AntiDupl finalizer could not release the native engine: {0}", exception);
-                    if (m_dll != null)
-                        GC.SuppressFinalize(m_dll);
+                    // No managed exception may escape a finalizer. Retain the native
+                    // module because the engine may still be executing inside it.
+                    RetainNativeModuleAfterFinalizerFailure(exception);
                 }
             }
+        }
+
+        [global::System.Diagnostics.CodeAnalysis.SuppressMessage("Design", "CA1031:DoNotCatchGeneralExceptionTypes", Justification = "Diagnostic listeners are external code; a listener exception must not escape the finalizer failure path.")]
+        [global::System.Diagnostics.CodeAnalysis.SuppressMessage("Usage", "CA1816:Call GC.SuppressFinalize correctly", Justification = "The owned CoreDll wrapper must not finalize and unload the native module after engine release failed. This intentional process-lifetime leak prevents unloading code that may still be executing.")]
+        private void RetainNativeModuleAfterFinalizerFailure(Exception exception)
+        {
+            // Never unload a module if the native engine could still be alive.
+            // This intentionally trades a process-lifetime native-module leak for safety.
+            try
+            {
+                Trace.TraceError("AntiDupl finalizer could not release the native engine: {0}", exception);
+            }
+            catch (Exception)
+            {
+                // A user-provided trace listener must not be able to terminate finalization.
+            }
+
+            if (m_dll != null)
+                GC.SuppressFinalize(m_dll);
         }
 
         private void ReleaseEngine()
@@ -838,8 +855,7 @@ namespace AntiDupl.NET.Core
         /// <returns></returns>
         public CoreImageInfo[] GetImageInfo(int groupId, uint startFrom, uint size)
         {
-            if (groupId < 0)
-                throw new ArgumentOutOfRangeException(nameof(groupId));
+            ArgumentOutOfRangeException.ThrowIfNegative(groupId);
             if (size == 0)
                 return Array.Empty<CoreImageInfo>();
 
@@ -915,8 +931,7 @@ namespace AntiDupl.NET.Core
         /// </summary>
         public uint GetImageInfoSize(int groupId)
         {
-            if (groupId < 0)
-                throw new ArgumentOutOfRangeException(nameof(groupId));
+            ArgumentOutOfRangeException.ThrowIfNegative(groupId);
 
             UIntPtr[] startFrom = { GetMaximumNativeSize() };
             GCHandle startHandle = default;
@@ -951,8 +966,7 @@ namespace AntiDupl.NET.Core
         /// </summary>
         public bool[] GetSelection(int groupId, uint startFrom, uint size)
         {
-            if (groupId < 0)
-                throw new ArgumentOutOfRangeException(nameof(groupId));
+            ArgumentOutOfRangeException.ThrowIfNegative(groupId);
             if (size == 0)
                 return Array.Empty<bool>();
             if (size > int.MaxValue)
@@ -1378,8 +1392,7 @@ namespace AntiDupl.NET.Core
 
         private static string BufferToString(char[] buffer, int startIndex, int maxSize)
         {
-            if (buffer == null)
-                throw new ArgumentNullException(nameof(buffer));
+            ArgumentNullException.ThrowIfNull(buffer);
             if (startIndex < 0 || maxSize < 0 || startIndex > buffer.Length || maxSize > buffer.Length - startIndex)
                 throw new ArgumentOutOfRangeException(nameof(startIndex));
 
