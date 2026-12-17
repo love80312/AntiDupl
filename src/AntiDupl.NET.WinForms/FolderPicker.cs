@@ -67,83 +67,117 @@ namespace AntiDupl.NET.WinForms
         // for all .NET
         public virtual bool? ShowDialog(IntPtr owner, bool throwOnError = false)
         {
-            var dialog = (IFileOpenDialog)new FileOpenDialog();
-            if (!string.IsNullOrEmpty(InputPath))
+            ResultPath = null;
+            ResultName = null;
+            ResultPaths = null;
+
+            IFileOpenDialog dialog = (IFileOpenDialog)new FileOpenDialog();
+            IShellItem inputFolder = null;
+            IShellItem singleResult = null;
+            object resultItems = null;
+            try
             {
-                if (CheckHr(SHCreateItemFromParsingName(InputPath, null, typeof(IShellItem).GUID, out var item), throwOnError) != 0)
+                if (!string.IsNullOrEmpty(InputPath))
+                {
+                    int createFolderResult = SHCreateItemFromParsingName(
+                        InputPath, null, typeof(IShellItem).GUID, out inputFolder);
+                    if (CheckHr(createFolderResult, throwOnError) != 0)
+                        return null;
+
+                    if (CheckHr(dialog.SetFolder(inputFolder), throwOnError) != 0)
+                        return null;
+                }
+
+                var options = FOS.FOS_PICKFOLDERS;
+                options = (FOS)SetOptions((int)options);
+                if (Multiselect)
+                    options |= FOS.FOS_ALLOWMULTISELECT;
+                if (CheckHr(dialog.SetOptions(options), throwOnError) != 0)
                     return null;
 
-                dialog.SetFolder(item);
-            }
+                if (Title != null && CheckHr(dialog.SetTitle(Title), throwOnError) != 0)
+                    return null;
 
-            var options = FOS.FOS_PICKFOLDERS;
-            options = (FOS)SetOptions((int)options);
-            if (Multiselect)
-                options |= FOS.FOS_ALLOWMULTISELECT;
-            dialog.SetOptions(options);
+                if (OkButtonLabel != null && CheckHr(dialog.SetOkButtonLabel(OkButtonLabel), throwOnError) != 0)
+                    return null;
 
-            if (Title != null)
-            {
-                dialog.SetTitle(Title);
-            }
+                // This property is a label, not a suggested file name.
+                if (FileNameLabel != null && CheckHr(dialog.SetFileNameLabel(FileNameLabel), throwOnError) != 0)
+                    return null;
 
-            if (OkButtonLabel != null)
-            {
-                dialog.SetOkButtonLabel(OkButtonLabel);
-            }
-
-            if (FileNameLabel != null)
-            {
-                dialog.SetFileName(FileNameLabel);
-            }
-
-            if (owner == IntPtr.Zero)
-            {
-                owner = Process.GetCurrentProcess().MainWindowHandle;
                 if (owner == IntPtr.Zero)
                 {
-                    owner = GetDesktopWindow();
+                    using (Process process = Process.GetCurrentProcess())
+                        owner = process.MainWindowHandle;
+                    if (owner == IntPtr.Zero)
+                        owner = GetDesktopWindow();
                 }
-            }
 
-            var hr = dialog.Show(owner);
-            if (hr == ERROR_CANCELLED)
-                return null;
-
-            if (CheckHr(hr, throwOnError) != 0)
-                return null;
-
-            if (Multiselect)
-            {
-                if (CheckHr(dialog.GetResults(out var items), throwOnError) != 0)
+                int showResult = dialog.Show(owner);
+                if (showResult == ERROR_CANCELLED)
                     return null;
-                var array = (IShellItemArray)items;
-                if (CheckHr(array.GetCount(out var count), throwOnError) != 0)
+
+                if (CheckHr(showResult, throwOnError) != 0)
                     return null;
-                ResultPaths = new string[count];
-                for (int i = 0; i < count; i++)
+
+                if (Multiselect)
                 {
-                    if (CheckHr(array.GetItemAt(i, out var item), throwOnError) != 0 ||
-                        CheckHr(item.GetDisplayName(SIGDN.SIGDN_DESKTOPABSOLUTEPARSING, out var folder), throwOnError) != 0)
+                    if (CheckHr(dialog.GetResults(out resultItems), throwOnError) != 0)
                         return null;
-                    ResultPaths[i] = folder;
+
+                    IShellItemArray array = (IShellItemArray)resultItems;
+                    if (CheckHr(array.GetCount(out int count), throwOnError) != 0)
+                        return null;
+                    if (count < 0)
+                        throw new InvalidOperationException("The folder picker returned a negative item count.");
+
+                    string[] selectedPaths = new string[count];
+                    for (int i = 0; i < count; i++)
+                    {
+                        IShellItem item = null;
+                        try
+                        {
+                            if (CheckHr(array.GetItemAt(i, out item), throwOnError) != 0)
+                                return null;
+                            if (CheckHr(item.GetDisplayName(SIGDN.SIGDN_DESKTOPABSOLUTEPARSING, out string folder), throwOnError) != 0)
+                                return null;
+                            selectedPaths[i] = folder;
+                        }
+                        finally
+                        {
+                            ReleaseComObject(item);
+                        }
+                    }
+                    ResultPaths = selectedPaths;
+                    return true;
                 }
+
+                if (CheckHr(dialog.GetResult(out singleResult), throwOnError) != 0)
+                    return null;
+
+                if (CheckHr(singleResult.GetDisplayName(SIGDN.SIGDN_DESKTOPABSOLUTEPARSING, out string path), throwOnError) != 0)
+                    return null;
+
+                ResultPath = path;
+
+                if (CheckHr(singleResult.GetDisplayName(SIGDN.SIGDN_DESKTOPABSOLUTEEDITING, out path), false) == 0)
+                    ResultName = path;
+
                 return true;
             }
-
-            if (CheckHr(dialog.GetResult(out var result), throwOnError) != 0)
-                return null;
-
-            if (CheckHr(result.GetDisplayName(SIGDN.SIGDN_DESKTOPABSOLUTEPARSING, out var path), throwOnError) != 0)
-                return null;
-
-            ResultPath = path;
-
-            if (CheckHr(result.GetDisplayName(SIGDN.SIGDN_DESKTOPABSOLUTEEDITING, out path), false) == 0)
+            finally
             {
-                ResultName = path;
+                ReleaseComObject(resultItems);
+                ReleaseComObject(singleResult);
+                ReleaseComObject(inputFolder);
+                ReleaseComObject(dialog);
             }
-            return true;
+        }
+
+        private static void ReleaseComObject(object value)
+        {
+            if (value != null && Marshal.IsComObject(value))
+                Marshal.FinalReleaseComObject(value);
         }
 
         private static int CheckHr(int hr, bool throwOnError)
@@ -156,10 +190,18 @@ namespace AntiDupl.NET.WinForms
             return hr;
         }
 
-        [DllImport("shell32")]
-        private static extern int SHCreateItemFromParsingName([MarshalAs(UnmanagedType.LPWStr)] string pszPath, IBindCtx pbc, [MarshalAs(UnmanagedType.LPStruct)] Guid riid, out IShellItem ppv);
+        [DefaultDllImportSearchPaths(DllImportSearchPath.System32)]
+        [DllImport("shell32.dll", EntryPoint = "SHCreateItemFromParsingName", ExactSpelling = true,
+            CharSet = CharSet.Unicode, CallingConvention = CallingConvention.Winapi)]
+        private static extern int SHCreateItemFromParsingName(
+            [MarshalAs(UnmanagedType.LPWStr)] string pszPath,
+            IBindCtx pbc,
+            [MarshalAs(UnmanagedType.LPStruct)] Guid riid,
+            out IShellItem ppv);
 
-        [DllImport("user32")]
+        [DefaultDllImportSearchPaths(DllImportSearchPath.System32)]
+        [DllImport("user32.dll", EntryPoint = "GetDesktopWindow", ExactSpelling = true,
+            CallingConvention = CallingConvention.Winapi)]
         private static extern IntPtr GetDesktopWindow();
 
 #pragma warning disable IDE1006 // Naming Styles

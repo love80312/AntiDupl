@@ -39,6 +39,11 @@ namespace AntiDupl.NET.WinForms
     /// </summary>
     public class ResultRowSetter
     {
+        // Reuse one bold font for byte-identical results instead of allocating
+        // a new native GDI font for every row. The non-bold case inherits the
+        // same framework default font previously copied into each cell.
+        private static readonly Font s_byteIdenticalFont = new Font(DataGridView.DefaultFont, FontStyle.Bold);
+
         private AntiDupl.NET.WinForms.Options m_options;
         private DataGridView m_dataGridView;
 
@@ -442,7 +447,7 @@ namespace AntiDupl.NET.WinForms
             cells[(int)ResultsListView.ColumnsTypeHorizontal.Difference] = new DataGridViewTextBoxCell();
             cells[(int)ResultsListView.ColumnsTypeHorizontal.Difference].Value = DifferenceFormat.ToString(result.difference);
             cells[(int)ResultsListView.ColumnsTypeHorizontal.Difference].Style.Font =
-                new Font(DataGridView.DefaultFont, DifferenceFormat.IsByteIdentical(result.difference) ? FontStyle.Bold : FontStyle.Regular);
+                DifferenceFormat.IsByteIdentical(result.difference) ? s_byteIdenticalFont : DataGridView.DefaultFont;
             cells[(int)ResultsListView.ColumnsTypeHorizontal.Difference].Style.ForeColor =
                 DifferenceFormat.GetColor(result.difference, ThemeColors.Text);
             cells[(int)ResultsListView.ColumnsTypeHorizontal.Difference].Style.Alignment = DataGridViewContentAlignment.MiddleRight;
@@ -560,10 +565,12 @@ namespace AntiDupl.NET.WinForms
                 GetShortDirectoryString(result.first), GetShortDirectoryString(result.second),
                 result.first.path + Environment.NewLine + result.second.path);
 
+            ulong firstPixelArea = (ulong)result.first.height * (ulong)result.first.width;
+            ulong secondPixelArea = (ulong)result.second.height * (ulong)result.second.width;
             doubleCell = new DataGridViewDoubleTextBoxCell(result.first.GetImageSizeString(), result.second.GetImageSizeString());
-            if (result.first.height * result.first.width > result.second.height * result.second.width)
+            if (firstPixelArea > secondPixelArea)
                 doubleCell.markType = DataGridViewDoubleTextBoxCell.MarkType.Second;
-            else if (result.first.height * result.first.width < result.second.height * result.second.width)
+            else if (firstPixelArea < secondPixelArea)
                 doubleCell.markType = DataGridViewDoubleTextBoxCell.MarkType.First;
             cells[(int)ResultsListView.ColumnsTypeVertical.ImageSize] = doubleCell;
 
@@ -647,12 +654,14 @@ namespace AntiDupl.NET.WinForms
             cells[(int)ResultsListView.ColumnsTypeHorizontal.SecondFileSize].Style.Alignment = DataGridViewContentAlignment.MiddleRight;
             cells[(int)ResultsListView.ColumnsTypeHorizontal.SecondFileTime].Value = result.second.GetFileTimeString();
 
-            if (result.first.height * result.first.width > result.second.height * result.second.width) //подсветка highlight
+            ulong firstPixelArea = (ulong)result.first.height * (ulong)result.first.width;
+            ulong secondPixelArea = (ulong)result.second.height * (ulong)result.second.width;
+            if (firstPixelArea > secondPixelArea) // подсветка highlight
             {
                 cells[(int)ResultsListView.ColumnsTypeHorizontal.FirstImageSize].Style.ForeColor = m_dataGridView.DefaultCellStyle.ForeColor;
                 cells[(int)ResultsListView.ColumnsTypeHorizontal.SecondImageSize].Style.ForeColor = ThemeColors.Worse;
             }
-            else if (result.first.height * result.first.width < result.second.height * result.second.width)
+            else if (firstPixelArea < secondPixelArea)
             {
                 cells[(int)ResultsListView.ColumnsTypeHorizontal.FirstImageSize].Style.ForeColor = ThemeColors.Worse;
                 cells[(int)ResultsListView.ColumnsTypeHorizontal.SecondImageSize].Style.ForeColor = m_dataGridView.DefaultCellStyle.ForeColor;

@@ -144,8 +144,12 @@ namespace AntiDupl.NET.WinForms
         {
             static public Icon Get(Size size)
             {
-                Icon icon = Get();
-                return new Icon(icon, size);
+                // Get() returns an owned Icon. Dispose the temporary source after
+                // creating the correctly sized copy used by the form.
+                using (Icon icon = Get())
+                {
+                    return new Icon(icon, size);
+                }
             }
 
             static public Icon Get()
@@ -165,6 +169,13 @@ namespace AntiDupl.NET.WinForms
                     {
                     } 
                 }
+
+                // ExtractAssociatedIcon can return null without throwing. Always
+                // provide a valid owned fallback so a missing resource icon cannot
+                // prevent the main form from being constructed.
+                if (icon == null)
+                    icon = new Icon(SystemIcons.Application, SystemIcons.Application.Size);
+
                 return icon;
             }
 
@@ -227,10 +238,10 @@ namespace AntiDupl.NET.WinForms
                     try
                     {
                         XmlSerializer xmlSerializer = new XmlSerializer(typeof(AntiDupl.NET.WinForms.Strings));
-                        FileStream fileStream = new FileStream(path, FileMode.Open, FileAccess.Read);
-                        AntiDupl.NET.WinForms.Strings strings = (AntiDupl.NET.WinForms.Strings)xmlSerializer.Deserialize(fileStream);
-                        fileStream.Close();
-                        return strings;
+                        using (FileStream fileStream = new FileStream(path, FileMode.Open, FileAccess.Read))
+                        {
+                            return (AntiDupl.NET.WinForms.Strings)xmlSerializer.Deserialize(fileStream);
+                        }
                     }
                     catch
                     {
@@ -245,11 +256,11 @@ namespace AntiDupl.NET.WinForms
             {
                 try
                 {
-
-                    TextWriter writer = new StreamWriter(GetPath(Path, strings.Name, Extension));
                     XmlSerializer xmlSerializer = new XmlSerializer(typeof(AntiDupl.NET.WinForms.Strings));
-                    xmlSerializer.Serialize(writer, strings);
-                    writer.Close();
+                    using (TextWriter writer = new StreamWriter(GetPath(Path, strings.Name, Extension)))
+                    {
+                        xmlSerializer.Serialize(writer, strings);
+                    }
                 }
                 catch
                 {
@@ -464,4 +475,3 @@ namespace AntiDupl.NET.WinForms
         }
     }
 }
-
