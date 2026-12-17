@@ -270,9 +270,9 @@ namespace AntiDupl.NET.WinForms
                             // state before continuing without the optional cache.
                             if (!m_core.Clear(CoreDll.FileType.ImageDataBase))
                             {
-                                Strings strings = Resources.Strings.Current;
+                                Strings clearStrings = Resources.Strings.Current;
                                 throw new InvalidOperationException(string.Format(
-                                    strings.SearchExecuterForm_ImageDatabaseClearFailed,
+                                    clearStrings.SearchExecuterForm_ImageDatabaseClearFailed,
                                     databasePath));
                             }
 

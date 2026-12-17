@@ -85,16 +85,46 @@ if ($changedNativeFiles -contains $cacheHeader) {
     $after = (& git show "${head}:$cacheHeader" 2>$null | Out-String)
     if ($LASTEXITCODE -ne 0) { throw "Unable to read the tested version of $cacheHeader." }
 
+    # PowerShell captures native git output as text, and Windows checkouts may
+    # expose CRLF while other runners use LF. Compare canonical LF text so the
+    # guard validates source changes rather than the runner's newline format.
+    $before = $before.Replace("`r`n", "`n").Replace("`r", "`n")
+    $after = $after.Replace("`r`n", "`n").Replace("`r", "`n")
+
+    # One revision may carry a UTF-8 BOM while the parent revision does not.
+    # Ignore only that optional leading marker; the remaining header is still
+    # compared byte-for-byte after newline normalization.
+    if ($before.Length -gt 0 -and $before[0] -eq [char]0xFEFF) {
+        $before = $before.Substring(1)
+    }
+    if ($after.Length -gt 0 -and $after[0] -eq [char]0xFEFF) {
+        $after = $after.Substring(1)
+    }
+
     $pattern = '(?m)^([ \t]*bool[ \t]+m_needToSave[ \t]*;[ \t]*)$'
     if ([regex]::Matches($before, $pattern).Count -ne 1) {
         throw 'The parent cache header does not contain exactly one m_needToSave declaration.'
     }
-    $expected = [regex]::Replace($before, $pattern, '$1' + "`r`n        // Rebuild only after both complete cache candidates fail validation.`r`n        bool m_rebuildDatabase;`r`n        // Records whether Load() recovered from backup. Saves must preserve it.`r`n        bool m_loadedBackup;", 1)
+    $expected = [regex]::Replace($before, $pattern, '$1' + "`n        // Rebuild only after both complete cache candidates fail validation.`n        bool m_rebuildDatabase;`n        // Records whether Load() recovered from backup. Saves must preserve it.`n        bool m_loadedBackup;", 1)
     $helperPattern = '(?m)^([ \t]*bool[ \t]+UpdateIndex\(TIndex & index\) const;[ \t]*)$'
     if ([regex]::Matches($expected, $helperPattern).Count -ne 1) {
         throw 'The expected cache header insertion point for LoadIndexForSave was not found.'
     }
-    $expected = [regex]::Replace($expected, $helperPattern, '$1' + "`r`n        bool LoadIndexForSave(TIndex & index, const TChar *path, bool allLoad) const;", 1)
+    $expected = [regex]::Replace($expected, $helperPattern, '$1' + "`n        bool LoadIndexForSave(TIndex & index, const TChar *path, bool allLoad) const;", 1)
+
+    # The fix7 header also removes one trailing space from this existing
+    # license-comment line. Permit only this exact formatting-only cleanup.
+    $licenseLineWithTrailingSpace = '* AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER '
+    $licenseLineWithoutTrailingSpace = '* AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER'
+    $licenseLineCount = @($expected -split "`n" | Where-Object { $_ -ceq $licenseLineWithTrailingSpace }).Count
+    $cleanLicenseLineCount = @($after -split "`n" | Where-Object { $_ -ceq $licenseLineWithoutTrailingSpace }).Count
+    if ($licenseLineCount -gt 1) {
+        throw 'The parent cache header contains an unexpected number of matching license-comment lines.'
+    }
+    if ($licenseLineCount -eq 1 -and $cleanLicenseLineCount -eq 1) {
+        $expected = $expected.Replace($licenseLineWithTrailingSpace, $licenseLineWithoutTrailingSpace)
+    }
+
     if ($expected -cne $after) {
         throw 'adImageDataStorage.h contains changes beyond the two private cache-state fields and one selected-index helper declaration.'
     }
