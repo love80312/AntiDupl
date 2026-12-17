@@ -473,8 +473,10 @@ namespace
         {
             CorruptAllDataFiles(cacheDirectory);
             std::unique_ptr<Engine> engine = CreateConfiguredEngine(api, root, L"engine-data-rebuild", searchDirectory);
+            // Load every index record regardless of the current search-path filter;
+            // otherwise an out-of-scope record could be skipped and hide corruption.
             Require(api.loadW(engine->Get(), AD_FILE_IMAGE_DATA_BASE,
-                cacheDirectory.c_str(), FALSE) != AD_OK,
+                cacheDirectory.c_str(), TRUE) != AD_OK,
                 "A cache with corrupted referenced data files unexpectedly loaded.");
             Require(api.clear(engine->Get(), AD_FILE_IMAGE_DATA_BASE) == AD_OK,
                 "Could not clear partial records after the referenced data files failed.");
