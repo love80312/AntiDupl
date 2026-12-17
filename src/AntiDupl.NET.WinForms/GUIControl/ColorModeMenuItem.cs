@@ -113,5 +113,22 @@ namespace AntiDupl.NET.WinForms
             m_darkMenuItem.Image = !m_options.eyeCareMode && m_options.colorMode == SystemColorMode.Dark ? m_trueIcon : m_falseIcon;
             m_eyeCareMenuItem.Image = m_options.eyeCareMode ? m_trueIcon : m_falseIcon;
         }
+
+        protected override void Dispose(bool disposing)
+        {
+            if (disposing)
+            {
+                Resources.Strings.OnCurrentChange -= new Resources.Strings.CurrentChangeHandler(UpdateStrings);
+                if (m_systemMenuItem != null) m_systemMenuItem.Image = null;
+                if (m_lightMenuItem != null) m_lightMenuItem.Image = null;
+                if (m_darkMenuItem != null) m_darkMenuItem.Image = null;
+                if (m_eyeCareMenuItem != null) m_eyeCareMenuItem.Image = null;
+                m_trueIcon?.Dispose();
+                m_falseIcon?.Dispose();
+                m_trueIcon = null;
+                m_falseIcon = null;
+            }
+            base.Dispose(disposing);
+        }
     }
 }

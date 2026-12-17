@@ -50,6 +50,7 @@ namespace AntiDupl.NET.WinForms
 
         private ThumbnailGroupTable m_thumbnailGroupTable;
         private ThumbnailPreview m_thumbnailPreview;
+        private ThumbnailPreviewContextMenu m_thumbnailPreviewContextMenu;
 
         bool m_setOrientationNow = false;
         bool m_atLeastOneTimeSetOrientation = false;
@@ -83,7 +84,8 @@ namespace AntiDupl.NET.WinForms
 
             m_thumbnailGroupTable = new ThumbnailGroupTable(m_core, m_options, this);
             m_thumbnailPreview = new ThumbnailPreview(m_core, m_options, this);
-            m_thumbnailPreview.ContextMenuStrip = new ThumbnailPreviewContextMenu(m_core, m_options, m_thumbnailPreview, m_thumbnailGroupTable);
+            m_thumbnailPreviewContextMenu = new ThumbnailPreviewContextMenu(m_core, m_options, m_thumbnailPreview, m_thumbnailGroupTable);
+            m_thumbnailPreview.ContextMenuStrip = m_thumbnailPreviewContextMenu;
             m_thumbnailGroupTable.OnCurrentThumbnailChanged += m_thumbnailPreview.SetThumbnail;
 
             //m_thumbnailGroupTable.UpdateGroups();
@@ -329,6 +331,60 @@ namespace AntiDupl.NET.WinForms
         {
             if (OnSelectedResultsChanged != null)
                 OnSelectedResultsChanged();
+        }
+
+        protected override void Dispose(bool disposing)
+        {
+            if (disposing)
+            {
+                m_options.resultsOptions.OnViewModeChange -= new ResultsOptions.ViewModeChangeHandler(SetViewMode);
+                SplitterMoved -= new SplitterEventHandler(OnSplitterPositionChanged);
+                Resize -= new EventHandler(OnSizeChanged);
+
+                // Controls are detached when the user switches between the
+                // table and thumbnail views. Release every owned view explicitly,
+                // not only the controls still attached to Panel1 and Panel2.
+                Panel1.Controls.Clear();
+                Panel2.Controls.Clear();
+
+                if (m_thumbnailGroupTable != null)
+                {
+                    m_thumbnailGroupTable.OnCurrentThumbnailChanged -= m_thumbnailPreview.SetThumbnail;
+                    m_thumbnailGroupTable.UpdateThumbnailsStop();
+                }
+
+                if (m_thumbnailPreview != null)
+                    m_thumbnailPreview.ContextMenuStrip = null;
+
+                if (m_thumbnailPreviewContextMenu != null)
+                {
+                    m_thumbnailPreviewContextMenu.Dispose();
+                    m_thumbnailPreviewContextMenu = null;
+                }
+
+                if (m_thumbnailPreview != null)
+                {
+                    m_thumbnailPreview.Dispose();
+                    m_thumbnailPreview = null;
+                }
+                if (m_thumbnailGroupTable != null)
+                {
+                    m_thumbnailGroupTable.Dispose();
+                    m_thumbnailGroupTable = null;
+                }
+                if (m_resultsPreviewContainer != null)
+                {
+                    m_resultsPreviewContainer.Dispose();
+                    m_resultsPreviewContainer = null;
+                }
+                if (m_resultsListView != null)
+                {
+                    m_resultsListView.Dispose();
+                    m_resultsListView = null;
+                }
+            }
+
+            base.Dispose(disposing);
         }
     }
 }

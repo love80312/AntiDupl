@@ -15,8 +15,8 @@
 *
 * THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR 
 * IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY, 
-* FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE 
-* AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER 
+* FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
+* AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
 * LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
 * OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 * SOFTWARE.
@@ -56,6 +56,7 @@ namespace AntiDupl.NET.WinForms
             UpdateStrings();
             Resources.Strings.OnCurrentChange += new Resources.Strings.CurrentChangeHandler(UpdateStrings);
             Opening += new CancelEventHandler(OnOpening);
+            m_thumbnailPreview.Disposed += OnOwnerDisposed;
         }
 
         private void InitializeComponents()
@@ -67,14 +68,15 @@ namespace AntiDupl.NET.WinForms
             m_openImageItem = InitFactory.MenuItem.Create(null, null, OpenImage);
             m_openFolderItem = InitFactory.MenuItem.Create(null, null, OpenFolder);
             m_renameImageItem = InitFactory.MenuItem.Create(null, null, RenameImage);
-            
+
             Items.Add(new ToolStripSeparator());
         }
-        
+
         private void OnOpening(object sender, EventArgs e)
         {
+            ToolStripImageHelper.ClearOwnedSeparators(Items);
             Items.Clear();
-            
+
             Items.Add(m_copyPathItem);
             Items.Add(new ToolStripSeparator());
             Items.Add(m_openImageItem);
@@ -119,20 +121,23 @@ namespace AntiDupl.NET.WinForms
 
         private void RenameImage(object sender, EventArgs e)
         {
-            SaveFileDialog dialog = new SaveFileDialog();
-            dialog.FileName = m_thumbnailPreview.ImageInfo.path;
-            dialog.OverwritePrompt = false;
-            dialog.AddExtension = true;
-            dialog.CheckPathExists = true;
-            dialog.DefaultExt = (new FileInfo(m_thumbnailPreview.ImageInfo.path)).Extension;
-            dialog.FileOk += new System.ComponentModel.CancelEventHandler(OnRenameImageDialogFileOk);
-            dialog.Title = Resources.Strings.Current.ImagePreviewContextMenu_RenameImageItem_Text;
-            if (dialog.ShowDialog() == DialogResult.OK)
+            using (SaveFileDialog dialog = new SaveFileDialog())
             {
-                if (m_thumbnailGroupTable.Rename(m_thumbnailPreview.Group, m_thumbnailPreview.Index, dialog.FileName))
+                dialog.FileName = m_thumbnailPreview.ImageInfo.path;
+                dialog.OverwritePrompt = false;
+                dialog.AddExtension = true;
+                dialog.CheckPathExists = true;
+                dialog.DefaultExt = (new FileInfo(m_thumbnailPreview.ImageInfo.path)).Extension;
+                dialog.FileOk += new System.ComponentModel.CancelEventHandler(OnRenameImageDialogFileOk);
+                dialog.Title = Resources.Strings.Current.ImagePreviewContextMenu_RenameImageItem_Text;
+                if (dialog.ShowDialog() == DialogResult.OK)
                 {
-                    m_thumbnailPreview.SetThumbnail(m_thumbnailPreview.Group, m_thumbnailPreview.Index);
+                    if (m_thumbnailGroupTable.Rename(m_thumbnailPreview.Group, m_thumbnailPreview.Index, dialog.FileName))
+                    {
+                        m_thumbnailPreview.SetThumbnail(m_thumbnailPreview.Group, m_thumbnailPreview.Index);
+                    }
                 }
+                dialog.FileOk -= new System.ComponentModel.CancelEventHandler(OnRenameImageDialogFileOk);
             }
         }
 
@@ -152,6 +157,24 @@ namespace AntiDupl.NET.WinForms
                 e.Cancel = MessageBox.Show(Resources.Strings.Current.WarningMessage_ChangeFileExtension,
                     dialog.Title, MessageBoxButtons.OKCancel, MessageBoxIcon.Warning) == DialogResult.Cancel;
             }
+        }
+
+        private void OnOwnerDisposed(object sender, EventArgs e)
+        {
+            Dispose();
+        }
+
+        protected override void Dispose(bool disposing)
+        {
+            if (disposing)
+            {
+                Opening -= new CancelEventHandler(OnOpening);
+                Resources.Strings.OnCurrentChange -= new Resources.Strings.CurrentChangeHandler(UpdateStrings);
+                if (m_thumbnailPreview != null)
+                    m_thumbnailPreview.Disposed -= OnOwnerDisposed;
+                ToolStripImageHelper.ClearOwnedSeparators(Items);
+            }
+            base.Dispose(disposing);
         }
     }
 }

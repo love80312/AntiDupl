@@ -7,13 +7,13 @@
 * of this software and associated documentation files (the "Software"), to deal
 * in the Software without restriction, including without limitation the rights
 * to use, copy, modify, merge, publish, distribute, sublicense, and/or sell 
-* copies of the Software, and to permit persons to whom the Software is 
+* copies of the Software, and to permit persons to whom the Software is
 * furnished to do so, subject to the following conditions:
 *
-* The above copyright notice and this permission notice shall be included in 
+* The above copyright notice and this permission notice shall be included in
 * all copies or substantial portions of the Software.
 *
-* THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR 
+* THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
 * IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
 * FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
 * AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
@@ -66,7 +66,7 @@ namespace AntiDupl.NET.WinForms
             m_resultsPreviewDuplPair.Location = new System.Drawing.Point(0, 0);
             m_resultsPreviewDuplPair.Dock = DockStyle.Fill;
 
-            m_mainSplitContainer.OnCurrentResultChanged += 
+            m_mainSplitContainer.OnCurrentResultChanged +=
                 new MainSplitContainer.CurrentResultChangedHandler(CurrentResultChanged);
         }
 
@@ -125,6 +125,38 @@ namespace AntiDupl.NET.WinForms
         {
             m_resultsPreviewDefect.SetViewMode(viewMode);
             m_resultsPreviewDuplPair.SetViewMode(viewMode);
+        }
+
+        protected override void Dispose(bool disposing)
+        {
+            if (disposing)
+            {
+                // The inactive preview is deliberately detached from Controls,
+                // so the parent Panel cannot dispose it automatically. Unhook
+                // the callback and release both previews explicitly.
+                if (m_mainSplitContainer != null)
+                {
+                    m_mainSplitContainer.OnCurrentResultChanged -=
+                        new MainSplitContainer.CurrentResultChangedHandler(CurrentResultChanged);
+                }
+
+                Controls.Clear();
+
+                if (m_resultsPreviewDefect != null)
+                {
+                    if (!m_resultsPreviewDefect.IsDisposed)
+                        m_resultsPreviewDefect.Dispose();
+                    m_resultsPreviewDefect = null;
+                }
+                if (m_resultsPreviewDuplPair != null)
+                {
+                    if (!m_resultsPreviewDuplPair.IsDisposed)
+                        m_resultsPreviewDuplPair.Dispose();
+                    m_resultsPreviewDuplPair = null;
+                }
+            }
+
+            base.Dispose(disposing);
         }
     }
 }

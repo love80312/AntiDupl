@@ -68,6 +68,7 @@ namespace AntiDupl.NET.WinForms
 
         private AlgorithmComparing m_thresholdAlgorithm;
         private bool m_settingItems;
+        private ResultsOptions.HighlightDifferenceChangeHandler m_highlightDifferenceHandler;
 
         private ToolStripButton m_undoButton;
         private ToolStripButton m_redoButton;
@@ -170,10 +171,12 @@ namespace AntiDupl.NET.WinForms
             m_highlightButton.CheckOnClick = true;
             renderer.FramedWhenChecked = m_highlightButton;
             m_highlightButton.Checked = m_options.resultsOptions.HighlightDifference;
-            m_options.resultsOptions.OnHighlightDifferenceChange += delegate
+            m_highlightDifferenceHandler = delegate
             {
-                m_highlightButton.Checked = m_options.resultsOptions.HighlightDifference;
+                if (m_highlightButton != null && !m_highlightButton.IsDisposed)
+                    m_highlightButton.Checked = m_options.resultsOptions.HighlightDifference;
             };
+            m_options.resultsOptions.OnHighlightDifferenceChange += m_highlightDifferenceHandler;
 
             m_helpButton = CreateCommandButton("HelpButton", m_mainMenu.HelpAction);
 
@@ -390,6 +393,9 @@ namespace AntiDupl.NET.WinForms
 
         public void SetViewMode(ResultsOptions.ViewMode viewMode)
         {
+            // SetViewMode reuses all command controls. Dispose the temporary
+            // separators from the previous arrangement before rebuilding it.
+            ToolStripImageHelper.ClearOwnedSeparators(Items);
             Items.Clear();
 
             // File/profile actions.
@@ -429,17 +435,17 @@ namespace AntiDupl.NET.WinForms
 
             if (viewMode == ResultsOptions.ViewMode.VerticalPairTable)
             {
-                m_deleteDefectButton.Image = Resources.Images.Get("DeleteDefectsVerticalButton");
-                m_deleteFirstButton.Image = Resources.Images.Get("DeleteFirstsVerticalButton");
-                m_deleteSecondButton.Image = Resources.Images.Get("DeleteSecondsVerticalButton");
-                m_deleteBothButton.Image = Resources.Images.Get("DeleteBothesVerticalButton");
+                ToolStripImageHelper.SetOwnedImage(m_deleteDefectButton, Resources.Images.Get("DeleteDefectsVerticalButton"));
+                ToolStripImageHelper.SetOwnedImage(m_deleteFirstButton, Resources.Images.Get("DeleteFirstsVerticalButton"));
+                ToolStripImageHelper.SetOwnedImage(m_deleteSecondButton, Resources.Images.Get("DeleteSecondsVerticalButton"));
+                ToolStripImageHelper.SetOwnedImage(m_deleteBothButton, Resources.Images.Get("DeleteBothesVerticalButton"));
             }
             if (viewMode == ResultsOptions.ViewMode.HorizontalPairTable)
             {
-                m_deleteDefectButton.Image = Resources.Images.Get("DeleteDefectsHorizontalButton");
-                m_deleteFirstButton.Image = Resources.Images.Get("DeleteFirstsHorizontalButton");
-                m_deleteSecondButton.Image = Resources.Images.Get("DeleteSecondsHorizontalButton");
-                m_deleteBothButton.Image = Resources.Images.Get("DeleteBothesHorizontalButton");
+                ToolStripImageHelper.SetOwnedImage(m_deleteDefectButton, Resources.Images.Get("DeleteDefectsHorizontalButton"));
+                ToolStripImageHelper.SetOwnedImage(m_deleteFirstButton, Resources.Images.Get("DeleteFirstsHorizontalButton"));
+                ToolStripImageHelper.SetOwnedImage(m_deleteSecondButton, Resources.Images.Get("DeleteSecondsHorizontalButton"));
+                ToolStripImageHelper.SetOwnedImage(m_deleteBothButton, Resources.Images.Get("DeleteBothesHorizontalButton"));
             }
 
             UpdateItemMetrics();
@@ -471,6 +477,38 @@ namespace AntiDupl.NET.WinForms
                 m_settingItems = false;
                 CoreOptionsForm.SelectThreshold(m_thresholdDifferenceComboBox.ComboBox, CoreOptionsForm.ThresholdDefault(algorithm));
             }
+        }
+
+        protected override void Dispose(bool disposing)
+        {
+            if (disposing)
+            {
+                Resources.Strings.OnCurrentChange -= new Resources.Strings.CurrentChangeHandler(UpdateStrings);
+                if (m_options != null)
+                {
+                    m_options.mainFormOptions.OnToolStripVisibleChange -= new Options.VisibleChangeHandler(OnVisibleChanged);
+                    m_options.OnChange -= new Options.ChangeHandler(OnOptionsChanged);
+                    m_options.resultsOptions.OnViewModeChange -= new ResultsOptions.ViewModeChangeHandler(SetViewMode);
+                    if (m_highlightDifferenceHandler != null)
+                        m_options.resultsOptions.OnHighlightDifferenceChange -= m_highlightDifferenceHandler;
+                }
+                if (m_mainSplitContainer != null)
+                {
+                    m_mainSplitContainer.OnUpdateResults -= new MainSplitContainer.UpdateResultsHandler(UpdateResults);
+                    m_mainSplitContainer.OnSelectedResultsChanged -= new MainSplitContainer.SelectedResultsChangedHandler(OnSelectedResultsChanged);
+                }
+
+                ToolStripButton[] imageButtons =
+                {
+                    m_profileOpenButton, m_profileSaveAsButton, m_startButton, m_refreshButton,
+                    m_pathsButton, m_optionsButton, m_undoButton, m_redoButton, m_mistakeButton,
+                    m_performHintButton, m_deleteFirstButton, m_deleteSecondButton, m_deleteBothButton,
+                    m_deleteDefectButton, m_highlightButton, m_helpButton
+                };
+                foreach (ToolStripButton button in imageButtons)
+                    ToolStripImageHelper.ClearOwnedImage(button);
+            }
+            base.Dispose(disposing);
         }
     }
 }

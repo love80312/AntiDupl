@@ -7,16 +7,16 @@
 * of this software and associated documentation files (the "Software"), to deal
 * in the Software without restriction, including without limitation the rights
 * to use, copy, modify, merge, publish, distribute, sublicense, and/or sell 
-* copies of the Software, and to permit persons to whom the Software is 
+* copies of the Software, and to permit persons to whom the Software is
 * furnished to do so, subject to the following conditions:
 *
-* The above copyright notice and this permission notice shall be included in 
+* The above copyright notice and this permission notice shall be included in
 * all copies or substantial portions of the Software.
 *
-* THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR 
-* IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY, 
-* FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE 
-* AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER 
+* THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
+* IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
+* FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
+* AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
 * LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
 * OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 * SOFTWARE.
@@ -221,7 +221,7 @@ namespace AntiDupl.NET.WinForms
 
         private void OnOpenExternDiffImagesClicked(object sender, System.EventArgs e)
         {
-            ImageDiffOpener.OpenFiles(m_firstImagePreviewPanel.CurrentImageInfo.path, 
+            ImageDiffOpener.OpenFiles(m_firstImagePreviewPanel.CurrentImageInfo.path,
                 m_secondImagePreviewPanel.CurrentImageInfo.path, m_options.imageDiffExecutablePath, m_options.imageDiffExecutableArguments);
         }
 
@@ -248,11 +248,11 @@ namespace AntiDupl.NET.WinForms
                 m_imageLayout.Controls.Add(m_firstImagePreviewPanel, 0, 0);
                 m_imageLayout.Controls.Add(m_secondImagePreviewPanel, 0, 1);
 
-                m_deleteFirstButton.Image = Resources.Images.Get("DeleteFirstVerticalButton");
-                m_deleteSecondButton.Image = Resources.Images.Get("DeleteSecondVerticalButton");
-                m_deleteBothButton.Image = Resources.Images.Get("DeleteBothVerticalButton");
-                m_renameFirstToSecondButton.Image = Resources.Images.Get("RenameFirstToSecondVerticalButton");
-                m_renameSecondToFirstButton.Image = Resources.Images.Get("RenameSecondToFirstVerticalButton");
+                ToolStripImageHelper.SetOwnedImage(m_deleteFirstButton, Resources.Images.Get("DeleteFirstVerticalButton"));
+                ToolStripImageHelper.SetOwnedImage(m_deleteSecondButton, Resources.Images.Get("DeleteSecondVerticalButton"));
+                ToolStripImageHelper.SetOwnedImage(m_deleteBothButton, Resources.Images.Get("DeleteBothVerticalButton"));
+                ToolStripImageHelper.SetOwnedImage(m_renameFirstToSecondButton, Resources.Images.Get("RenameFirstToSecondVerticalButton"));
+                ToolStripImageHelper.SetOwnedImage(m_renameSecondToFirstButton, Resources.Images.Get("RenameSecondToFirstVerticalButton"));
             }
             if (viewMode == ResultsOptions.ViewMode.HorizontalPairTable)
             {
@@ -262,11 +262,11 @@ namespace AntiDupl.NET.WinForms
                 m_imageLayout.Controls.Add(m_firstImagePreviewPanel, 0, 0);
                 m_imageLayout.Controls.Add(m_secondImagePreviewPanel, 1, 0);
 
-                m_deleteFirstButton.Image = Resources.Images.Get("DeleteFirstHorizontalButton");
-                m_deleteSecondButton.Image = Resources.Images.Get("DeleteSecondHorizontalButton");
-                m_deleteBothButton.Image = Resources.Images.Get("DeleteBothHorizontalButton");
-                m_renameFirstToSecondButton.Image = Resources.Images.Get("RenameFirstToSecondHorizontalButton");
-                m_renameSecondToFirstButton.Image = Resources.Images.Get("RenameSecondToFirstHorizontalButton");
+                ToolStripImageHelper.SetOwnedImage(m_deleteFirstButton, Resources.Images.Get("DeleteFirstHorizontalButton"));
+                ToolStripImageHelper.SetOwnedImage(m_deleteSecondButton, Resources.Images.Get("DeleteSecondHorizontalButton"));
+                ToolStripImageHelper.SetOwnedImage(m_deleteBothButton, Resources.Images.Get("DeleteBothHorizontalButton"));
+                ToolStripImageHelper.SetOwnedImage(m_renameFirstToSecondButton, Resources.Images.Get("RenameFirstToSecondHorizontalButton"));
+                ToolStripImageHelper.SetOwnedImage(m_renameSecondToFirstButton, Resources.Images.Get("RenameSecondToFirstHorizontalButton"));
             }
 
             m_toolStrip.Items.Add(m_openBothImagesButton);
@@ -518,6 +518,30 @@ namespace AntiDupl.NET.WinForms
                 if (_thread != null && _thread.IsAlive)
                     _thread.Join();
                 _thread = null;
+
+                // The base layout is disposable and detaches reusable children;
+                // these two preview panels are owned by this derived control.
+                if (m_firstImagePreviewPanel != null)
+                {
+                    m_firstImagePreviewPanel.Dispose();
+                    m_firstImagePreviewPanel = null;
+                }
+                if (m_secondImagePreviewPanel != null)
+                {
+                    m_secondImagePreviewPanel.Dispose();
+                    m_secondImagePreviewPanel = null;
+                }
+
+                ToolStripImageHelper.ClearOwnedImage(m_deleteFirstButton);
+                ToolStripImageHelper.ClearOwnedImage(m_deleteSecondButton);
+                ToolStripImageHelper.ClearOwnedImage(m_deleteBothButton);
+                ToolStripImageHelper.ClearOwnedImage(m_renameFirstToSecondButton);
+                ToolStripImageHelper.ClearOwnedImage(m_renameSecondToFirstButton);
+                ToolStripImageHelper.ClearOwnedImage(m_mistakeButton);
+                ToolStripImageHelper.ClearOwnedImage(m_openBothFoldersButton);
+                ToolStripImageHelper.ClearOwnedImage(m_openBothImagesButton);
+                ToolStripImageHelper.ClearOwnedImage(m_openExternDiffImagesButton);
+                ToolStripImageHelper.ClearOwnedImage(m_openExternDiffImages2Button);
             }
             base.Dispose(disposing);
         }

@@ -1,4 +1,4 @@
-/*
+﻿/*
 * AntiDupl.NET Program (http://ermig1979.github.io/AntiDupl).
 *
 * Copyright (c) 2002-2018 Yermalayeu Ihar.
@@ -7,13 +7,13 @@
 * of this software and associated documentation files (the "Software"), to deal
 * in the Software without restriction, including without limitation the rights
 * to use, copy, modify, merge, publish, distribute, sublicense, and/or sell 
-* copies of the Software, and to permit persons to whom the Software is 
+* copies of the Software, and to permit persons to whom the Software is
 * furnished to do so, subject to the following conditions:
 *
-* The above copyright notice and this permission notice shall be included in 
+* The above copyright notice and this permission notice shall be included in
 * all copies or substantial portions of the Software.
 *
-* THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR 
+* THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
 * IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
 * FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
 * AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
@@ -83,10 +83,47 @@ namespace AntiDupl.NET.WinForms
             m_previousButton = InitFactory.ToolButton.Create("PreviousButton", null, OnPreviousButtonClicked);
         }
 
+        /// <summary>
+        /// Detaches and disposes only the layout containers created for the
+        /// previous view. The image previews, toolbar host, toolbar and buttons
+        /// are reused by the next layout and must remain alive.
+        /// </summary>
+        private void DisposeViewLayouts()
+        {
+            if (m_mainLayout != null)
+                Controls.Remove(m_mainLayout);
+
+            // These controls are owned by their specialized preview panels or
+            // by this instance, not by the temporary layout containers.
+            if (m_imageLayout != null)
+                m_imageLayout.Controls.Clear();
+            if (m_buttonLayout != null)
+                m_buttonLayout.Controls.Clear();
+            if (m_mainLayout != null)
+                m_mainLayout.Controls.Clear();
+
+            if (m_imageLayout != null)
+            {
+                m_imageLayout.Dispose();
+                m_imageLayout = null;
+            }
+            if (m_buttonLayout != null)
+            {
+                m_buttonLayout.Dispose();
+                m_buttonLayout = null;
+            }
+            if (m_mainLayout != null)
+            {
+                m_mainLayout.Dispose();
+                m_mainLayout = null;
+            }
+        }
+
         public void SetViewMode(ResultsOptions.ViewMode viewMode)
         {
-            Controls.Clear();
+            DisposeViewLayouts();
             m_toolStripPanel.Controls.Clear();
+            ToolStripImageHelper.ClearOwnedSeparators(m_toolStrip.Items);
             m_toolStrip.Items.Clear();
             if (viewMode == ResultsOptions.ViewMode.VerticalPairTable)
             {
@@ -162,11 +199,33 @@ namespace AntiDupl.NET.WinForms
             m_previousButton.ToolTipText = GetToolTip(s.ResultsPreviewBase_PreviousButton_ToolTip_Text, Keys.Up);
         }
 
-
         protected override void Dispose(bool disposing)
         {
             if (disposing)
+            {
                 Resources.Strings.OnCurrentChange -= new Resources.Strings.CurrentChangeHandler(UpdateStrings);
+                DisposeViewLayouts();
+
+                // Dispose controls owned directly by this preview. The derived
+                // preview panels detach their own image controls before this
+                // base disposal path is reached.
+                ToolStripImageHelper.ClearOwnedImage(m_nextButton);
+                ToolStripImageHelper.ClearOwnedImage(m_previousButton);
+
+                if (m_toolStrip != null)
+                {
+                    ToolStripImageHelper.ClearOwnedSeparators(m_toolStrip.Items);
+                    m_toolStrip.Items.Clear();
+                    m_toolStrip.Dispose();
+                    m_toolStrip = null;
+                }
+                if (m_toolStripPanel != null)
+                {
+                    m_toolStripPanel.Controls.Clear();
+                    m_toolStripPanel.Dispose();
+                    m_toolStripPanel = null;
+                }
+            }
             base.Dispose(disposing);
         }
 

@@ -7,16 +7,16 @@
 * of this software and associated documentation files (the "Software"), to deal
 * in the Software without restriction, including without limitation the rights
 * to use, copy, modify, merge, publish, distribute, sublicense, and/or sell 
-* copies of the Software, and to permit persons to whom the Software is 
+* copies of the Software, and to permit persons to whom the Software is
 * furnished to do so, subject to the following conditions:
 *
-* The above copyright notice and this permission notice shall be included in 
+* The above copyright notice and this permission notice shall be included in
 * all copies or substantial portions of the Software.
 *
-* THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR 
-* IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY, 
-* FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE 
-* AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER 
+* THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
+* IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
+* FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
+* AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
 * LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
 * OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 * SOFTWARE.
@@ -32,9 +32,7 @@ namespace AntiDupl.NET.WinForms
     public class LanguageMenuItem : ToolStripMenuItem
     {
         private Options m_options;
-
         private ToolStripMenuItem[] m_items;
-
         private Image m_trueIcon;
         private Image m_falseIcon;
 
@@ -71,16 +69,35 @@ namespace AntiDupl.NET.WinForms
         private void UpdateStrings()
         {
             Strings s = Resources.Strings.Current;
-
             Text = s.LanguageMenuItem_Text;
         }
 
-        void UpdateIcons()
+        private void UpdateIcons()
         {
             for (int i = 0; i < m_items.Length; i++)
-            {
                 m_items[i].Image = (i == Resources.Strings.CurrentIndex ? m_trueIcon : m_falseIcon);
+        }
+
+        protected override void Dispose(bool disposing)
+        {
+            if (disposing)
+            {
+                Resources.Strings.OnCurrentChange -= new Resources.Strings.CurrentChangeHandler(UpdateStrings);
+                Resources.Strings.OnCurrentChange -= new Resources.Strings.CurrentChangeHandler(UpdateIcons);
+                if (m_items != null)
+                {
+                    foreach (ToolStripMenuItem item in m_items)
+                    {
+                        if (item != null)
+                            item.Image = null;
+                    }
+                }
+                m_trueIcon?.Dispose();
+                m_falseIcon?.Dispose();
+                m_trueIcon = null;
+                m_falseIcon = null;
             }
+            base.Dispose(disposing);
         }
     }
 }

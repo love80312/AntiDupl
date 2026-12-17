@@ -7,16 +7,16 @@
 * of this software and associated documentation files (the "Software"), to deal
 * in the Software without restriction, including without limitation the rights
 * to use, copy, modify, merge, publish, distribute, sublicense, and/or sell 
-* copies of the Software, and to permit persons to whom the Software is 
+* copies of the Software, and to permit persons to whom the Software is
 * furnished to do so, subject to the following conditions:
 *
-* The above copyright notice and this permission notice shall be included in 
+* The above copyright notice and this permission notice shall be included in
 * all copies or substantial portions of the Software.
 *
-* THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR 
-* IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY, 
-* FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE 
-* AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER 
+* THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
+* IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
+* FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
+* AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
 * LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
 * OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 * SOFTWARE.
@@ -100,6 +100,16 @@ namespace AntiDupl.NET.WinForms
             {
                 Resources.Strings.OnCurrentChange -= new Resources.Strings.CurrentChangeHandler(UpdateStrings);
                 m_options.OnChange -= new Options.ChangeHandler(OnOptionsChanged);
+
+                // DisposeViewLayouts detaches reusable child previews, so release
+                // this panel's image preview explicitly before the base layout.
+                if (m_imagePreviewPanel != null)
+                {
+                    m_imagePreviewPanel.Dispose();
+                    m_imagePreviewPanel = null;
+                }
+                ToolStripImageHelper.ClearOwnedImage(m_deleteButton);
+                ToolStripImageHelper.ClearOwnedImage(m_mistakeButton);
             }
             base.Dispose(disposing);
         }
@@ -109,17 +119,15 @@ namespace AntiDupl.NET.WinForms
             if (viewMode == ResultsOptions.ViewMode.VerticalPairTable)
             {
                 m_imagePreviewPanel.SetPosition(ImagePreviewPanel.Position.Top);
-                
-                m_deleteButton.Image = Resources.Images.Get("DeleteDefectVerticalButton");
+                ToolStripImageHelper.SetOwnedImage(m_deleteButton, Resources.Images.Get("DeleteDefectVerticalButton"));
             }
             if (viewMode == ResultsOptions.ViewMode.HorizontalPairTable)
             {
                 m_imagePreviewPanel.SetPosition(ImagePreviewPanel.Position.Left);
-                
-                m_deleteButton.Image = Resources.Images.Get("DeleteDefectHorizontalButton");
+                ToolStripImageHelper.SetOwnedImage(m_deleteButton, Resources.Images.Get("DeleteDefectHorizontalButton"));
             }
             m_imageLayout.Controls.Add(m_imagePreviewPanel, 0, 0);
-            
+
             m_toolStrip.Items.Add(m_deleteButton);
             m_toolStrip.Items.Add(new ToolStripSeparator());
             m_toolStrip.Items.Add(m_previousButton);

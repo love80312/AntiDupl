@@ -7,16 +7,16 @@
 * of this software and associated documentation files (the "Software"), to deal
 * in the Software without restriction, including without limitation the rights
 * to use, copy, modify, merge, publish, distribute, sublicense, and/or sell 
-* copies of the Software, and to permit persons to whom the Software is 
+* copies of the Software, and to permit persons to whom the Software is
 * furnished to do so, subject to the following conditions:
 *
-* The above copyright notice and this permission notice shall be included in 
+* The above copyright notice and this permission notice shall be included in
 * all copies or substantial portions of the Software.
 *
-* THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR 
-* IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY, 
-* FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE 
-* AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER 
+* THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
+* IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
+* FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
+* AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
 * LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
 * OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 * SOFTWARE.
@@ -39,6 +39,10 @@ namespace AntiDupl.NET.WinForms
         private const int LOGO_SIZE = 32;
 
         private CoreLib m_core;
+        private readonly List<Font> m_ownedFonts = new List<Font>();
+        private ToolTip m_linkToolTip;
+        private PictureBox m_logoPictureBox;
+        private Bitmap m_logoBitmap;
 
         public AboutProgramPanel(CoreLib core)
         {
@@ -47,6 +51,12 @@ namespace AntiDupl.NET.WinForms
             AutoSizeMode = AutoSizeMode.GrowAndShrink;
             AutoScroll = true;
             InitializeComponent();
+        }
+
+        private Font TrackFont(Font font)
+        {
+            m_ownedFonts.Add(font);
+            return font;
         }
 
         private void InitializeComponent()
@@ -61,7 +71,7 @@ namespace AntiDupl.NET.WinForms
             layout.AutoSizeMode = AutoSizeMode.GrowAndShrink;
             layout.Dock = DockStyle.Top;
 
-            layout.Controls.Add(CreateLogotype(new Font(this.Font.FontFamily, this.Font.Size * 2.0f)), 0, 0);
+            layout.Controls.Add(CreateLogotype(TrackFont(new Font(this.Font.FontFamily, this.Font.Size * 2.0f))), 0, 0);
             layout.Controls.Add(GetCoopyrightLabel(0), 0, 1);
             layout.Controls.Add(GetCoopyrightLabel(1), 0, 2);
             layout.Controls.Add(GetCoopyrightLabel(2), 0, 3);
@@ -79,7 +89,7 @@ namespace AntiDupl.NET.WinForms
                 case 1: text = Resources.Strings.Current.AboutProgramPanel_CopyrightLabel1_Text; break;
                 case 2: text = Resources.Strings.Current.AboutProgramPanel_CopyrightLabel2_Text; break;
             }
-            Label label = CreateLabel(text, new Font(this.Font.FontFamily, this.Font.Size * 1.2f));
+            Label label = CreateLabel(text, TrackFont(new Font(this.Font.FontFamily, this.Font.Size * 1.2f)));
             label.Margin = new Padding(0, (index == 0 ? 10 : 0), 0, (index == 2 ? 10 : 0));
             return label;
         }
@@ -94,15 +104,16 @@ namespace AntiDupl.NET.WinForms
             layout.AutoSize = true;
             layout.AutoSizeMode = AutoSizeMode.GrowAndShrink;
 
-            Bitmap bitmap = Resources.Icons.Get(new Size(LOGO_SIZE, LOGO_SIZE)).ToBitmap();
-            PictureBox pictureBox = new PictureBox();
-            pictureBox.Location = new System.Drawing.Point(0, 0);
-            pictureBox.Dock = DockStyle.Fill;
-            pictureBox.Padding = new Padding(0);
-            pictureBox.Margin = new Padding(0);
-            pictureBox.ClientSize = bitmap.Size;
-            pictureBox.Image = bitmap;
-            layout.Controls.Add(pictureBox, 1, 0);
+            using (Icon icon = Resources.Icons.Get(new Size(LOGO_SIZE, LOGO_SIZE)))
+                m_logoBitmap = icon.ToBitmap();
+            m_logoPictureBox = new PictureBox();
+            m_logoPictureBox.Location = new System.Drawing.Point(0, 0);
+            m_logoPictureBox.Dock = DockStyle.Fill;
+            m_logoPictureBox.Padding = new Padding(0);
+            m_logoPictureBox.Margin = new Padding(0);
+            m_logoPictureBox.ClientSize = m_logoBitmap.Size;
+            m_logoPictureBox.Image = m_logoBitmap;
+            layout.Controls.Add(m_logoPictureBox, 1, 0);
 
             layout.Controls.Add(CreateLinkLabel(Application.ProductName, Resources.WebLinks.GithubComAntidupl, font), 2, 0);
 
@@ -125,10 +136,12 @@ namespace AntiDupl.NET.WinForms
             table.AutoSize = true;
             table.AutoSizeMode = AutoSizeMode.GrowAndShrink;
 
+            Font boldFont = TrackFont(new Font(font, FontStyle.Bold));
+            Font versionBoldFont = TrackFont(new Font(font, FontStyle.Bold));
             table.Controls.Add(CreateLabel(Resources.Strings.Current.AboutProgramPanel_ComponentLabel_Text,
-                new Font(font, FontStyle.Bold)), 0, 0);
+                boldFont), 0, 0);
             table.Controls.Add(CreateLabel(Resources.Strings.Current.AboutProgramPanel_VersionLabel_Text,
-                new Font(font, FontStyle.Bold)), 1, 0);
+                versionBoldFont), 1, 0);
 
             table.Controls.Add(CreateLinkLabel(Application.ProductName, Resources.WebLinks.GithubComAntidupl, font), 0, 1);
             table.Controls.Add(CreateLabel(m_core.GetVersion(CoreDll.VersionType.AntiDupl).ToString(), font), 1, 1);
@@ -181,9 +194,14 @@ namespace AntiDupl.NET.WinForms
             linkLabel.LinkClicked += new LinkLabelLinkClickedEventHandler(OnLinkLabelLinkClicked);
             linkLabel.TextAlign = ContentAlignment.MiddleCenter;
 
-            ToolTip toolTip = new ToolTip();
-            toolTip.ShowAlways = true;
-            toolTip.SetToolTip(linkLabel, link);
+            // One tooltip component serves every link in this panel. Creating
+            // one ToolTip per link needlessly allocates native window state.
+            if (m_linkToolTip == null)
+            {
+                m_linkToolTip = new ToolTip();
+                m_linkToolTip.ShowAlways = true;
+            }
+            m_linkToolTip.SetToolTip(linkLabel, link);
 
             return linkLabel;
         }
@@ -197,7 +215,46 @@ namespace AntiDupl.NET.WinForms
             ProcessStartInfo info = new ProcessStartInfo();
             info.FileName = link.LinkData.ToString();
             info.UseShellExecute = true;
-            Process.Start(info);
+            using (Process.Start(info))
+            {
+                // The process handle is no longer needed after launching the URL.
+            }
+        }
+
+        protected override void Dispose(bool disposing)
+        {
+            if (disposing)
+            {
+                if (m_linkToolTip != null)
+                {
+                    m_linkToolTip.Dispose();
+                    m_linkToolTip = null;
+                }
+
+                if (m_logoPictureBox != null && !m_logoPictureBox.IsDisposed)
+                    m_logoPictureBox.Image = null;
+                if (m_logoBitmap != null)
+                {
+                    m_logoBitmap.Dispose();
+                    m_logoBitmap = null;
+                }
+            }
+
+            try
+            {
+                // Child labels still reference these Font instances. Dispose
+                // the controls first, then release the fonts owned by this panel.
+                base.Dispose(disposing);
+            }
+            finally
+            {
+                if (disposing)
+                {
+                    foreach (Font font in m_ownedFonts)
+                        font.Dispose();
+                    m_ownedFonts.Clear();
+                }
+            }
         }
     }
 }

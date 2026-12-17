@@ -7,16 +7,16 @@
 * of this software and associated documentation files (the "Software"), to deal
 * in the Software without restriction, including without limitation the rights
 * to use, copy, modify, merge, publish, distribute, sublicense, and/or sell 
-* copies of the Software, and to permit persons to whom the Software is 
+* copies of the Software, and to permit persons to whom the Software is
 * furnished to do so, subject to the following conditions:
 *
-* The above copyright notice and this permission notice shall be included in 
+* The above copyright notice and this permission notice shall be included in
 * all copies or substantial portions of the Software.
 *
-* THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR 
-* IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY, 
-* FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE 
-* AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER 
+* THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
+* IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
+* FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
+* AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
 * LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
 * OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 * SOFTWARE.
@@ -89,8 +89,17 @@ namespace AntiDupl.NET.WinForms
 
             Opening += new CancelEventHandler(OnOpening);
             m_mainSplitContainer.OnUpdateResults += new MainSplitContainer.UpdateResultsHandler(UpdateResults);
+            // ResultsListView constructs this menu before MainSplitContainer's
+            // assignment to resultsListView completes. The split container is
+            // already available and owns the grid for the same lifetime.
+            m_mainSplitContainer.Disposed += OnOwnerDisposed;
             Resources.Strings.OnCurrentChange += new Resources.Strings.CurrentChangeHandler(UpdateStrings);
             m_options.OnChange += new Options.ChangeHandler(OnOptionsChanged);
+        }
+
+        private void OnOwnerDisposed(object sender, EventArgs e)
+        {
+            Dispose();
         }
 
         private void UpdateStrings()
@@ -115,6 +124,7 @@ namespace AntiDupl.NET.WinForms
 
         private void OnOpening(object sender, EventArgs e)
         {
+            ToolStripImageHelper.ClearOwnedSeparators(Items);
             Items.Clear();
 
             if (m_mainSplitContainer.resultsListView.GetTotalResultCount() > 0)
@@ -162,14 +172,16 @@ namespace AntiDupl.NET.WinForms
 
         private void UpdateResults()
         {
-            if (m_mainSplitContainer.resultsListView != null && 
+            // This event can fire repeatedly while the context menu is closed.
+            // Keep the single placeholder separator bounded instead of appending
+            // another ToolStripSeparator after every result refresh.
+            ToolStripImageHelper.ClearOwnedSeparators(Items);
+            Items.Clear();
+
+            if (m_mainSplitContainer.resultsListView != null &&
                 m_mainSplitContainer.resultsListView.GetTotalResultCount() > 0)
             {
                 Items.Add(new ToolStripSeparator());
-            }
-            else
-            {
-                Items.Clear();
             }
         }
 
@@ -177,35 +189,55 @@ namespace AntiDupl.NET.WinForms
         {
             m_mistakeItem.Enabled = m_coreOptions.advancedOptions.mistakeDataBase;
         }
-        
+
+        private void SetItemImages(bool vertical)
+        {
+            ToolStripImageHelper.SetOwnedImage(m_deleteDefectItem, Resources.Images.Get(vertical ? "DeleteDefectsVerticalMenu" : "DeleteDefectsHorizontalMenu"));
+            ToolStripImageHelper.SetOwnedImage(m_deleteFirstItem, Resources.Images.Get(vertical ? "DeleteFirstsVerticalMenu" : "DeleteFirstsHorizontalMenu"));
+            ToolStripImageHelper.SetOwnedImage(m_deleteSecondItem, Resources.Images.Get(vertical ? "DeleteSecondsVerticalMenu" : "DeleteSecondsHorizontalMenu"));
+            ToolStripImageHelper.SetOwnedImage(m_renameFirstToSecond, Resources.Images.Get(vertical ? "RenameFirstToSecondVerticalMenu" : "RenameFirstToSecondHorizontalMenu"));
+            ToolStripImageHelper.SetOwnedImage(m_renameSecondToFirst, Resources.Images.Get(vertical ? "RenameSecondToFirstVerticalMenu" : "RenameSecondToFirstHorizontalMenu"));
+            ToolStripImageHelper.SetOwnedImage(m_renameFirstLikeSecond, Resources.Images.Get(vertical ? "RenameFirstLikeSecondVerticalMenu" : "RenameFirstLikeSecondHorizontalMenu"));
+            ToolStripImageHelper.SetOwnedImage(m_renameSecondLikeFirst, Resources.Images.Get(vertical ? "RenameSecondLikeFirstVerticalMenu" : "RenameSecondLikeFirstHorizontalMenu"));
+            ToolStripImageHelper.SetOwnedImage(m_moveFirstToSecond, Resources.Images.Get(vertical ? "MoveFirstToSecondVerticalMenu" : "MoveFirstToSecondHorizontalMenu"));
+            ToolStripImageHelper.SetOwnedImage(m_moveSecondToFirst, Resources.Images.Get(vertical ? "MoveSecondToFirstVerticalMenu" : "MoveSecondToFirstHorizontalMenu"));
+            ToolStripImageHelper.SetOwnedImage(m_deleteBothItem, Resources.Images.Get(vertical ? "DeleteBothesVerticalMenu" : "DeleteBothesHorizontalMenu"));
+        }
+
         public void SetViewMode(ResultsOptions.ViewMode viewMode)
         {
             if (viewMode == ResultsOptions.ViewMode.VerticalPairTable)
+                SetItemImages(true);
+            else if (viewMode == ResultsOptions.ViewMode.HorizontalPairTable)
+                SetItemImages(false);
+        }
+
+        protected override void Dispose(bool disposing)
+        {
+            if (disposing)
             {
-                m_deleteDefectItem.Image = Resources.Images.Get("DeleteDefectsVerticalMenu");
-                m_deleteFirstItem.Image = Resources.Images.Get("DeleteFirstsVerticalMenu");
-                m_deleteSecondItem.Image = Resources.Images.Get("DeleteSecondsVerticalMenu");
-                m_renameFirstToSecond.Image = Resources.Images.Get("RenameFirstToSecondVerticalMenu");
-                m_renameSecondToFirst.Image = Resources.Images.Get("RenameSecondToFirstVerticalMenu");
-                m_renameFirstLikeSecond.Image = Resources.Images.Get("RenameFirstLikeSecondVerticalMenu");
-                m_renameSecondLikeFirst.Image = Resources.Images.Get("RenameSecondLikeFirstVerticalMenu");
-                m_moveFirstToSecond.Image = Resources.Images.Get("MoveFirstToSecondVerticalMenu");
-                m_moveSecondToFirst.Image = Resources.Images.Get("MoveSecondToFirstVerticalMenu");
-                m_deleteBothItem.Image = Resources.Images.Get("DeleteBothesVerticalMenu");
+                Opening -= new CancelEventHandler(OnOpening);
+                if (m_mainSplitContainer != null)
+                {
+                    m_mainSplitContainer.OnUpdateResults -= new MainSplitContainer.UpdateResultsHandler(UpdateResults);
+                    m_mainSplitContainer.Disposed -= OnOwnerDisposed;
+                }
+                Resources.Strings.OnCurrentChange -= new Resources.Strings.CurrentChangeHandler(UpdateStrings);
+                if (m_options != null)
+                    m_options.OnChange -= new Options.ChangeHandler(OnOptionsChanged);
+
+                ToolStripImageHelper.ClearOwnedSeparators(Items);
+                ToolStripMenuItem[] imageItems =
+                {
+                    m_deleteDefectItem, m_deleteFirstItem, m_deleteSecondItem, m_deleteBothItem,
+                    m_renameFirstToSecond, m_renameSecondToFirst, m_renameFirstLikeSecond,
+                    m_renameSecondLikeFirst, m_moveFirstToSecond, m_moveSecondToFirst,
+                    m_performHintItem, m_mistakeItem
+                };
+                foreach (ToolStripMenuItem item in imageItems)
+                    ToolStripImageHelper.ClearOwnedImage(item);
             }
-            if (viewMode == ResultsOptions.ViewMode.HorizontalPairTable)
-            {
-                m_deleteDefectItem.Image = Resources.Images.Get("DeleteDefectsHorizontalMenu");
-                m_deleteFirstItem.Image = Resources.Images.Get("DeleteFirstsHorizontalMenu");
-                m_deleteSecondItem.Image = Resources.Images.Get("DeleteSecondsHorizontalMenu");
-                m_renameFirstToSecond.Image = Resources.Images.Get("RenameFirstToSecondHorizontalMenu");
-                m_renameSecondToFirst.Image = Resources.Images.Get("RenameSecondToFirstHorizontalMenu");
-                m_renameFirstLikeSecond.Image = Resources.Images.Get("RenameFirstLikeSecondHorizontalMenu");
-                m_renameSecondLikeFirst.Image = Resources.Images.Get("RenameSecondLikeFirstHorizontalMenu");
-                m_moveFirstToSecond.Image = Resources.Images.Get("MoveFirstToSecondHorizontalMenu");
-                m_moveSecondToFirst.Image = Resources.Images.Get("MoveSecondToFirstHorizontalMenu");
-                m_deleteBothItem.Image = Resources.Images.Get("DeleteBothesHorizontalMenu");
-            }
+            base.Dispose(disposing);
         }
     }
 }

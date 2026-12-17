@@ -7,16 +7,16 @@
 * of this software and associated documentation files (the "Software"), to deal
 * in the Software without restriction, including without limitation the rights
 * to use, copy, modify, merge, publish, distribute, sublicense, and/or sell 
-* copies of the Software, and to permit persons to whom the Software is 
+* copies of the Software, and to permit persons to whom the Software is
 * furnished to do so, subject to the following conditions:
 *
-* The above copyright notice and this permission notice shall be included in 
+* The above copyright notice and this permission notice shall be included in
 * all copies or substantial portions of the Software.
 *
-* THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR 
-* IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY, 
-* FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE 
-* AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER 
+* THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
+* IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
+* FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
+* AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
 * LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
 * OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 * SOFTWARE.
@@ -58,7 +58,6 @@ namespace AntiDupl.NET.WinForms
         private ToolStripMenuItem m_zoomPreviewItem;
         private ToolStripMenuItem[] m_zoomItems;
 
-        
         public ImagePreviewContextMenu(CoreLib core, Options options, CoreOptions coreOptions, ImagePreviewPanel imagePreviewPanel, ResultsListView resultsListView)
         {
             m_core = core;
@@ -70,6 +69,10 @@ namespace AntiDupl.NET.WinForms
             UpdateStrings();
             Resources.Strings.OnCurrentChange += new Resources.Strings.CurrentChangeHandler(UpdateStrings);
             Opening += new CancelEventHandler(OnOpening);
+            // A ContextMenuStrip is not a child control of its owner panel. Tie
+            // its lifetime to the preview explicitly so its static event
+            // subscription and dynamically loaded images cannot outlive it.
+            m_imagePreviewPanel.Disposed += OnOwnerDisposed;
         }
 
         private void InitializeComponents()
@@ -103,7 +106,12 @@ namespace AntiDupl.NET.WinForms
 
             Items.Add(new ToolStripSeparator());
         }
-        
+
+        private void OnOwnerDisposed(object sender, EventArgs e)
+        {
+            Dispose();
+        }
+
         private void OnZoomPercentClicked(object sender, EventArgs e)
         {
             ToolStripMenuItem item = sender as ToolStripMenuItem;
@@ -113,8 +121,9 @@ namespace AntiDupl.NET.WinForms
 
         private void OnOpening(object sender, EventArgs e)
         {
+            ToolStripImageHelper.ClearOwnedSeparators(Items);
             Items.Clear();
-            
+
             if (m_imagePreviewPanel.EnableHoverZoom && m_options.resultsOptions.HoverZoomEnabled)
             {
                 int currentZoom = m_options.resultsOptions.HoverZoomPercent;
@@ -140,12 +149,20 @@ namespace AntiDupl.NET.WinForms
             Items.Add(m_renameImageItem);
             if (RenameImageLikeNeighbourEnable())
             {
-                m_renameImageLikeNeighbourItem.Image = m_imagePreviewPanel.RenameCurrentType == CoreDll.RenameCurrentType.First ? Resources.Images.Get("RenameFirstLikeSecondVerticalMenu") : Resources.Images.Get("RenameSecondLikeFirstVerticalMenu");
+                ToolStripImageHelper.SetOwnedImage(
+                    m_renameImageLikeNeighbourItem,
+                    Resources.Images.Get(m_imagePreviewPanel.RenameCurrentType == CoreDll.RenameCurrentType.First
+                        ? "RenameFirstLikeSecondVerticalMenu"
+                        : "RenameSecondLikeFirstVerticalMenu"));
                 Items.Add(m_renameImageLikeNeighbourItem);
             }
             if (MoveToNeighbourEnable())
             {
-                m_moveImageToNeighbourItem.Image = m_imagePreviewPanel.RenameCurrentType == CoreDll.RenameCurrentType.First ? Resources.Images.Get("MoveFirstToSecondVerticalMenu") : Resources.Images.Get("MoveSecondToFirstVerticalMenu");
+                ToolStripImageHelper.SetOwnedImage(
+                    m_moveImageToNeighbourItem,
+                    Resources.Images.Get(m_imagePreviewPanel.RenameCurrentType == CoreDll.RenameCurrentType.First
+                        ? "MoveFirstToSecondVerticalMenu"
+                        : "MoveSecondToFirstVerticalMenu"));
                 Items.Add(m_moveImageToNeighbourItem);
                 Items.Add(m_moveImageAndRenameToNeighbourItem);
             }
@@ -290,6 +307,22 @@ namespace AntiDupl.NET.WinForms
         private void RenameCurrentGroupAsNeighbour(object sender, EventArgs e)
         {
             m_resultsListView.RenameCurrentGroupAs(m_imagePreviewPanel.NeighbourImageInfo.GetFileNameWithoutExtensionString());
+        }
+
+        protected override void Dispose(bool disposing)
+        {
+            if (disposing)
+            {
+                Opening -= new CancelEventHandler(OnOpening);
+                Resources.Strings.OnCurrentChange -= new Resources.Strings.CurrentChangeHandler(UpdateStrings);
+                if (m_imagePreviewPanel != null)
+                    m_imagePreviewPanel.Disposed -= OnOwnerDisposed;
+
+                ToolStripImageHelper.ClearOwnedSeparators(Items);
+                ToolStripImageHelper.ClearOwnedImage(m_renameImageLikeNeighbourItem);
+                ToolStripImageHelper.ClearOwnedImage(m_moveImageToNeighbourItem);
+            }
+            base.Dispose(disposing);
         }
     }
 }

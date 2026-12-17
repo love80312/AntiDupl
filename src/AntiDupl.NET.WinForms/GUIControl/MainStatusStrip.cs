@@ -163,5 +163,22 @@ namespace AntiDupl.NET.WinForms
             m_currentLabel.Text = builder.ToString();
             UpdateFullTextToolTip(m_currentLabel);
         }
+
+        protected override void Dispose(bool disposing)
+        {
+            if (disposing)
+            {
+                Resources.Strings.OnCurrentChange -= new Resources.Strings.CurrentChangeHandler(UpdateStrings);
+                if (m_mainSplitContainer != null)
+                {
+                    m_mainSplitContainer.OnUpdateResults -= new MainSplitContainer.UpdateResultsHandler(UpdateResults);
+                    m_mainSplitContainer.OnSelectedResultsChanged -= new MainSplitContainer.SelectedResultsChangedHandler(SelectionChanged);
+                    m_mainSplitContainer.OnCurrentResultChanged -= new MainSplitContainer.CurrentResultChangedHandler(CurrentResultChanged);
+                }
+                if (m_options != null && m_options.mainFormOptions != null)
+                    m_options.mainFormOptions.OnStatusStripVisibleChange -= new Options.VisibleChangeHandler(OnVisibleChanged);
+            }
+            base.Dispose(disposing);
+        }
     }
 }
