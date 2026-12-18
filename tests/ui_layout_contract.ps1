@@ -520,7 +520,7 @@ Assert-Contains $korniaReferenceMetrics 'kornia\.metrics\.ssim' `
     'Optional Kornia reference report must include SSIM.'
 Assert-Contains $korniaReferenceMetrics 'kornia\.filters\.sobel|kornia\.filters\.laplacian' `
     'Optional Kornia reference report must include independent edge-response metrics.'
-Assert-Contains $korniaRequirements 'kornia\s>=' `
+Assert-Contains $korniaRequirements 'kornia\s*>=' `
     'Optional Kornia requirements must declare the external package explicitly.'
 Assert-NotContains $qualityWorkflow 'requirements-kornia\.txt|kornia_reference_metrics\.py' `
     'PyTorch/Kornia must remain outside the default Windows CI and production dependency path.'
