@@ -113,6 +113,93 @@ Assert-Contains $mainToolStrip 'foreach\s*\(AlgorithmComparing algorithm in ALGO
     'MainToolStrip must populate the combo box from the complete algorithm list.'
 Write-Output 'PASS toolbar exposes all five implemented algorithms and localized labels.'
 
+# Legacy settings and malformed column layouts must be normalized before the
+# WinForms controls receive their enum selections and DisplayIndex values.
+$coreOptions = Read-RepositoryText 'src/AntiDupl.NET.WinForms/CoreOptions.cs'
+Assert-Contains $coreOptions 'compareOptions\.algorithmComparing\s*==\s*AlgorithmComparing\.Dinov2' `
+    'Legacy Dinov2 profile values must be identified during options normalization.'
+Assert-Contains $coreOptions 'compareOptions\.algorithmComparing\s*=\s*AlgorithmComparing\.SSIM' `
+    'The unsupported legacy Dinov2 value must migrate to the native SSIM fallback.'
+$normalizationCalls = [regex]::Matches($coreOptions, 'NormalizeUnsupportedAlgorithm\(\);').Count
+if ($normalizationCalls -lt 4) {
+    throw 'Legacy algorithm normalization must run when options are cloned, read, set, and copied.'
+}
+
+$resultOptions = Read-RepositoryText 'src/AntiDupl.NET.WinForms/ResultsOptions.cs'
+Assert-Contains $resultOptions 'columnOptionsVertical\s*=\s*NormalizeColumnOptions\(columnOptionsVertical,\s*defaults\.columnOptionsVertical\)' `
+    'Vertical column arrays must be rebuilt and validated before grid creation.'
+Assert-Contains $resultOptions 'columnOptionsHorizontal\s*=\s*NormalizeColumnOptions\(columnOptionsHorizontal,\s*defaults\.columnOptionsHorizontal\)' `
+    'Horizontal column arrays must be rebuilt and validated before grid creation.'
+Assert-Contains $resultOptions 'saved\s*==\s*null\s*\|\|\s*i\s*>=\s*saved\.Length' `
+    'Column normalization must safely handle null and undersized settings arrays.'
+Assert-Contains $resultOptions 'saved\[i\]\.width\s*<=\s*0' `
+    'Uninitialized zero-width columns must be restored from defaults.'
+Assert-Contains $resultOptions 'MINIMUM_COLUMN_WIDTH\s*=\s*32' `
+    'Persisted widths must respect the grid minimum.'
+Assert-Contains $resultOptions 'MAXIMUM_COLUMN_WIDTH\s*=\s*4096' `
+    'Untrusted settings must not force unbounded column widths.'
+Assert-Contains $resultOptions 'orderedIndices\.Sort\(' `
+    'Saved column orders must be repaired deterministically while preserving their relative order.'
+Assert-Contains $resultOptions 'missingIndices\.Sort\(' `
+    'Newly added columns must be inserted in their canonical relative positions.'
+Assert-Contains $resultOptions 'orderedIndices\.Insert\(insertionIndex,\s*columnIndex\)' `
+    'New columns must be inserted without moving unrelated user-reordered columns.'
+
+$horizontalDefaults = [regex]::Match(
+    $resultOptions,
+    '(?s)private\s+void\s+SetDefaultHorizontalColumns\(\)\s*\{(?<body>.*?)\n        \}'
+)
+if (-not $horizontalDefaults.Success) {
+    throw 'Horizontal column defaults could not be located.'
+}
+$horizontalBody = $horizontalDefaults.Groups['body'].Value
+foreach ($fileNameColumn in @('FirstFileName', 'SecondFileName')) {
+    $visiblePattern = "columnOptionsHorizontal\[\(int\)ResultsListView\.ColumnsTypeHorizontal\.$fileNameColumn\]\.visible\s*=\s*true"
+    if ($horizontalBody -notmatch $visiblePattern) {
+        throw "The horizontal table must show $fileNameColumn by default."
+    }
+}
+if ($horizontalBody -notmatch 'columnOptionsHorizontal\[\(int\)ResultsListView\.ColumnsTypeHorizontal\.GroupSize\]\.visible\s*=\s*false' -or
+    $horizontalBody -notmatch 'columnOptionsHorizontal\[\(int\)ResultsListView\.ColumnsTypeHorizontal\.GroupSize\]\.width\s*=\s*40' -or
+    $horizontalBody -notmatch 'columnOptionsHorizontal\[\(int\)ResultsListView\.ColumnsTypeHorizontal\.GroupSize\]\.order\s*=\s*2') {
+    throw 'The horizontal GroupSize column must retain its hidden default and a valid width/order.'
+}
+$horizontalOrders = @{}
+foreach ($match in [regex]::Matches(
+    $horizontalBody,
+    'columnOptionsHorizontal\[\(int\)ResultsListView\.ColumnsTypeHorizontal\.(?<name>\w+)\]\.order\s*=\s*(?<order>\d+)'
+)) {
+    $horizontalOrders[$match.Groups['name'].Value] = [int]$match.Groups['order'].Value
+}
+$expectedHorizontalOrders = 0..22
+$actualHorizontalOrders = @($horizontalOrders.Values | Sort-Object)
+if ($actualHorizontalOrders.Count -ne 23 -or
+    ($actualHorizontalOrders -join ',') -cne ($expectedHorizontalOrders -join ',')) {
+    throw 'Horizontal default column orders must form one unique 0..22 permutation.'
+}
+Write-Output 'PASS legacy algorithm profiles, horizontal filenames, and persisted column-layout validation.'
+$verticalDefaults = [regex]::Match(
+    $resultOptions,
+    '(?s)private\s+void\s+SetDefaultVerticalColumns\(\)\s*\{(?<body>.*?)\n        \}'
+)
+if (-not $verticalDefaults.Success) {
+    throw 'Vertical column defaults could not be located.'
+}
+$verticalBody = $verticalDefaults.Groups['body'].Value
+$verticalOrders = @{}
+foreach ($match in [regex]::Matches(
+    $verticalBody,
+    'columnOptionsVertical\[\(int\)ResultsListView\.ColumnsTypeVertical\.(?<name>\w+)\]\.order\s*=\s*(?<order>\d+)'
+)) {
+    $verticalOrders[$match.Groups['name'].Value] = [int]$match.Groups['order'].Value
+}
+if ($verticalOrders.Count -ne 15 -or
+    (@($verticalOrders.Values | Sort-Object) -join ',') -cne ((0..14) -join ',') -or
+    $verticalBody -notmatch 'columnOptionsVertical\[\(int\)ResultsListView\.ColumnsTypeVertical\.GroupSize\]\.visible\s*=\s*false' -or
+    $verticalBody -notmatch 'columnOptionsVertical\[\(int\)ResultsListView\.ColumnsTypeVertical\.GroupSize\]\.width\s*=\s*40') {
+    throw 'Vertical default column orders must form a unique 0..14 permutation while GroupSize remains hidden and sized.'
+}
+
 $mainSplit = Read-RepositoryText 'src/AntiDupl.NET.WinForms/GUIControl/MainSplitContainer.cs'
 Assert-Contains $mainSplit 'if\s*\(vertical\s*&&\s*requested\s*<=\s*lower\)\s*requested\s*=\s*\(int\)Math\.Round\(available\s*\*\s*0\.4\)' `
     'The legacy minimum splitter default must become a 40/60 preview-to-results layout without replacing larger saved user positions.'
@@ -433,7 +520,7 @@ Assert-Contains $korniaReferenceMetrics 'kornia\.metrics\.ssim' `
     'Optional Kornia reference report must include SSIM.'
 Assert-Contains $korniaReferenceMetrics 'kornia\.filters\.sobel|kornia\.filters\.laplacian' `
     'Optional Kornia reference report must include independent edge-response metrics.'
-Assert-Contains $korniaRequirements 'kornia\s*>=' `
+Assert-Contains $korniaRequirements 'kornia\s>=' `
     'Optional Kornia requirements must declare the external package explicitly.'
 Assert-NotContains $qualityWorkflow 'requirements-kornia\.txt|kornia_reference_metrics\.py' `
     'PyTorch/Kornia must remain outside the default Windows CI and production dependency path.'
