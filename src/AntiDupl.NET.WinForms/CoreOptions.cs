@@ -1,7 +1,7 @@
 ﻿/*
 * AntiDupl.NET Program (http://ermig1979.github.io/AntiDupl).
 *
-* Copyright (c) 2002-2018 Yermalayeu Ihar, 2013-2018 Borisov Dmitry.
+* Copyright (c) 2002-2018 Yermalayeu Ihar.
 *
 * Permission is hereby granted, free of charge, to any person obtaining a copy
 * of this software and associated documentation files (the "Software"), to deal
@@ -30,6 +30,7 @@ using System.Xml;
 using System.Xml.Serialization;
 
 using AntiDupl.NET.Core;
+using AntiDupl.NET.Core.Enums;
 
 namespace AntiDupl.NET.WinForms
 {
@@ -104,6 +105,7 @@ namespace AntiDupl.NET.WinForms
         {
             searchOptions = options.searchOptions.Clone();
             compareOptions = options.compareOptions.Clone();
+            NormalizeUnsupportedAlgorithm();
             defectOptions = options.defectOptions.Clone();
             advancedOptions = options.advancedOptions.Clone();
 
@@ -145,6 +147,7 @@ namespace AntiDupl.NET.WinForms
             ArgumentNullException.ThrowIfNull(core);
             searchOptions = core.searchOptions.Clone();
             compareOptions = core.compareOptions.Clone();
+            NormalizeUnsupportedAlgorithm();
             defectOptions = core.defectOptions.Clone();
             advancedOptions = core.advancedOptions.Clone();
             if (onePath)
@@ -177,6 +180,8 @@ namespace AntiDupl.NET.WinForms
             ArgumentNullException.ThrowIfNull(compareOptions);
             ArgumentNullException.ThrowIfNull(defectOptions);
             ArgumentNullException.ThrowIfNull(advancedOptions);
+
+            NormalizeUnsupportedAlgorithm();
             core.searchOptions = searchOptions.Clone();
             core.compareOptions = compareOptions.Clone();
             core.defectOptions = defectOptions.Clone();
@@ -209,6 +214,18 @@ namespace AntiDupl.NET.WinForms
             }
         }
 
+        /// <summary>
+        /// Migrates the legacy Dinov2 setting to SSIM. Dinov2 keeps its numeric
+        /// enum slot for profile compatibility, but this CPU-only WinForms branch
+        /// does not expose or run that algorithm; the native comparer also routes
+        /// this legacy value through its SSIM fallback.
+        /// </summary>
+        private void NormalizeUnsupportedAlgorithm()
+        {
+            if (compareOptions != null && compareOptions.algorithmComparing == AlgorithmComparing.Dinov2)
+                compareOptions.algorithmComparing = AlgorithmComparing.SSIM;
+        }
+
         public void Validate(CoreLib core, bool onePath)
         {
             Set(core, onePath);
@@ -224,6 +241,7 @@ namespace AntiDupl.NET.WinForms
         {
             options.searchOptions = searchOptions.Clone();
             options.compareOptions = compareOptions.Clone();
+            options.NormalizeUnsupportedAlgorithm();
             options.defectOptions = defectOptions.Clone();
             options.advancedOptions = advancedOptions.Clone();
 
