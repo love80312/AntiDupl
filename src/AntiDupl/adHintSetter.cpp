@@ -21,140 +21,245 @@
 * OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 * SOFTWARE.
 */
+#include <cmath>
+
 #include "adHintSetter.h"
 #include "adOptions.h"
 #include "adResult.h"
 #include "adException.h"
 
-
 namespace ad
 {
-    THintSetter::THintSetter(TOptions *pOptions)
-        : m_pOptions(pOptions)
-	{
+    namespace
+    {
+        bool IsQualityMetricKnown(double value)
+        {
+            // TImageInfo initializes optional quality metrics to -1. Treat that
+            // sentinel (and any non-finite value) as unavailable, never as a
+            // better-than-zero quality score.
+            return std::isfinite(value) && value >= 0.0;
+        }
 
+        TUInt64 ImageArea(const TImageInfo *image)
+        {
+            return TUInt64(image->width) * TUInt64(image->height);
+        }
+
+        void SuggestKeepFirst(TResult *result, bool canRename,
+            bool firstInDeletePath, bool secondInDeletePath)
+        {
+            if(secondInDeletePath || !firstInDeletePath)
+                result->hint = AD_HINT_DELETE_SECOND;
+            else
+                result->hint = canRename ? AD_HINT_RENAME_FIRST_TO_SECOND : AD_HINT_NONE;
+        }
+
+        void SuggestKeepSecond(TResult *result, bool canRename,
+            bool firstInDeletePath, bool secondInDeletePath)
+        {
+            if(!secondInDeletePath || firstInDeletePath)
+                result->hint = AD_HINT_DELETE_FIRST;
+            else
+                result->hint = canRename ? AD_HINT_RENAME_SECOND_TO_FIRST : AD_HINT_NONE;
+        }
+
+        void SuggestByPathAndTime(TResult *result, bool firstInDeletePath,
+            bool secondInDeletePath)
+        {
+            if(secondInDeletePath && !firstInDeletePath)
+                result->hint = AD_HINT_DELETE_SECOND;
+            else if(!secondInDeletePath && firstInDeletePath)
+                result->hint = AD_HINT_DELETE_FIRST;
+            else if(result->first->time > result->second->time)
+                result->hint = AD_HINT_DELETE_FIRST;
+            else
+                result->hint = AD_HINT_DELETE_SECOND;
+        }
     }
 
-	void THintSetter::Execute(TResult *pResult, bool canRename) const
+    THintSetter::THintSetter(TOptions *pOptions)
+        : m_pOptions(pOptions)
     {
-		throw TException(adError::AD_ERROR_UNKNOWN);
-	}
+    }
 
-	//-------------------------------------------------------------------------
-	THintSetter_Algorithm::THintSetter_Algorithm(TOptions *pOptions)
-		:THintSetter(pOptions)
+    void THintSetter::Execute(TResult *, bool) const
     {
-        m_autoDeleteThresholdDifference = std::min(double(AUTO_DELETE_DIFFERENCE_MAX),
-            double(m_pOptions->compare.thresholdDifference) / AUTO_DELETE_DIFFERENCE_FACTOR);
+        throw TException(adError::AD_ERROR_UNKNOWN);
+    }
 
-		m_blockinessThreshold = m_pOptions->defect.blockinessThreshold;
-	}
-
-	void THintSetter_Algorithm::Execute(TResult *pResult, bool canRename) const
+    //-------------------------------------------------------------------------
+    THintSetter_Algorithm::THintSetter_Algorithm(TOptions *pOptions)
+        : THintSetter(pOptions)
+        , m_autoDeleteThresholdDifference(0.0)
+        , m_blockinessThreshold(0)
     {
-        if(pResult->type == AD_RESULT_NONE || pResult->transform != AD_TRANSFORM_TURN_0)
+        if(m_pOptions != NULL)
+        {
+            m_autoDeleteThresholdDifference = std::min(double(AUTO_DELETE_DIFFERENCE_MAX),
+                double(m_pOptions->compare.thresholdDifference) / AUTO_DELETE_DIFFERENCE_FACTOR);
+            m_blockinessThreshold = m_pOptions->defect.blockinessThreshold;
+        }
+    }
+
+    void THintSetter_Algorithm::Execute(TResult *pResult, bool canRename) const
+    {
+        if(pResult == NULL)
+            return;
+
+        if(m_pOptions == NULL || pResult->type == AD_RESULT_NONE ||
+            pResult->transform != AD_TRANSFORM_TURN_0)
         {
             pResult->hint = AD_HINT_NONE;
             return;
         }
 
-        if(pResult->type == AD_RESULT_DEFECT_IMAGE) //if image has defect
+        if(pResult->type == AD_RESULT_DEFECT_IMAGE)
         {
-            pResult->hint = AD_HINT_DELETE_FIRST;
+            pResult->hint = pResult->first != NULL ? AD_HINT_DELETE_FIRST : AD_HINT_NONE;
             return;
         }
 
-		const TImageInfo * first = pResult->first;
-		const TImageInfo * second = pResult->second;
+        if(pResult->type != AD_RESULT_DUPL_IMAGE_PAIR ||
+            pResult->first == NULL || pResult->second == NULL)
+        {
+            pResult->hint = AD_HINT_NONE;
+            return;
+        }
 
-        bool isFirstInDeletePath = 
+        const TImageInfo *first = pResult->first;
+        const TImageInfo *second = pResult->second;
+
+        const bool isFirstInDeletePath =
             m_pOptions->deletePaths.IsHasPath(first->path) != AD_IS_NOT_EXIST ||
-            m_pOptions->deletePaths.IsHasSubPath(first->path)  != AD_IS_NOT_EXIST;
-        bool isSecondInDeletePath = 
+            m_pOptions->deletePaths.IsHasSubPath(first->path) != AD_IS_NOT_EXIST;
+        const bool isSecondInDeletePath =
             m_pOptions->deletePaths.IsHasPath(second->path) != AD_IS_NOT_EXIST ||
             m_pOptions->deletePaths.IsHasSubPath(second->path) != AD_IS_NOT_EXIST;
 
-        if(pResult->difference == 0) //если различие нулевое
+        // A zero difference is the existing exact-match path. Preserve its
+        // established priorities: file size, delete-path preference, then
+        // last-write time. This does not depend on optional quality metrics.
+        if(pResult->difference == 0.0)
         {
-            if(first->size > second->size) //если размер первой больше второй
-            {
-                if(isSecondInDeletePath || !isFirstInDeletePath) //если вторая в пути для удаления или первая не в пути
-                    pResult->hint = AD_HINT_DELETE_SECOND;
-                else
-                    pResult->hint = canRename ? AD_HINT_RENAME_FIRST_TO_SECOND : AD_HINT_NONE;
-            }
+            if(first->size > second->size)
+                SuggestKeepFirst(pResult, canRename, isFirstInDeletePath, isSecondInDeletePath);
             else if(first->size < second->size)
-            {
-                if(!isSecondInDeletePath || isFirstInDeletePath)
-                    pResult->hint = AD_HINT_DELETE_FIRST;
-                else
-                    pResult->hint = canRename ? AD_HINT_RENAME_SECOND_TO_FIRST : AD_HINT_NONE;
-            }
+                SuggestKeepSecond(pResult, canRename, isFirstInDeletePath, isSecondInDeletePath);
             else
-            {
-				if(isSecondInDeletePath && !isFirstInDeletePath)
-					pResult->hint = AD_HINT_DELETE_SECOND;
-				else if(!isSecondInDeletePath && isFirstInDeletePath)
-					pResult->hint = AD_HINT_DELETE_FIRST;
-				else
-				{
-					if(first->time > second->time)
-						pResult->hint = AD_HINT_DELETE_FIRST;
-					else
-						pResult->hint = AD_HINT_DELETE_SECOND;
-				}
-            }
+                SuggestByPathAndTime(pResult, isFirstInDeletePath, isSecondInDeletePath);
             return;
         }
 
-        if(pResult->difference < m_autoDeleteThresholdDifference && first->type == second->type) //если различие меньше порога и тип один
+        if(!(pResult->difference < m_autoDeleteThresholdDifference) || first->type != second->type)
         {
-			if(first->size == second->size && first->Area() == second->Area() && first->blockiness < m_blockinessThreshold && second->blockiness < m_blockinessThreshold)
-			{
-				if(isSecondInDeletePath && !isFirstInDeletePath)
-					pResult->hint = AD_HINT_DELETE_SECOND;
-				else if(!isSecondInDeletePath && isFirstInDeletePath)
-					pResult->hint = AD_HINT_DELETE_FIRST;
-				else
-				{
-					if(first->time > second->time)
-						pResult->hint = AD_HINT_DELETE_FIRST;
-					else
-						pResult->hint = AD_HINT_DELETE_SECOND;
-				}
-				return;
-			}
-
-            if(first->size >= second->size && first->Area() >= second->Area() && first->blockiness <= second->blockiness) //размер и разрешение первой больше второй
-            {
-                if(isSecondInDeletePath || !isFirstInDeletePath)
-                    pResult->hint = AD_HINT_DELETE_SECOND;
-                else
-                    pResult->hint = canRename ? AD_HINT_RENAME_FIRST_TO_SECOND : AD_HINT_NONE;
-                return;
-            }
-
-            if(first->size <= second->size && first->Area() <= second->Area() && first->blockiness >= second->blockiness)
-            {
-                if(!isSecondInDeletePath || isFirstInDeletePath)
-                    pResult->hint = AD_HINT_DELETE_FIRST;
-                else
-                    pResult->hint = canRename ? AD_HINT_RENAME_SECOND_TO_FIRST : AD_HINT_NONE;
-                return;
-            }
+            pResult->hint = AD_HINT_NONE;
+            return;
         }
 
-        pResult->hint = AD_HINT_NONE;
+        const TUInt64 firstArea = ImageArea(first);
+        const TUInt64 secondArea = ImageArea(second);
+        const bool sameFileSize = first->size == second->size;
+        const bool sameArea = firstArea == secondArea;
+
+        // Only evaluate metrics that the current options request and that are
+        // applicable to this decoded image format. This also prevents old
+        // cached values from affecting a run after a metric was disabled.
+        const bool checkBlockiness = m_pOptions->defect.checkOnBlockiness == TRUE &&
+            (m_pOptions->defect.checkOnBlockinessOnlyNotJpeg != TRUE || first->type != AD_IMAGE_JPEG);
+        const bool checkBlurring = m_pOptions->defect.checkOnBlurring == TRUE;
+
+        const bool firstBlockinessKnown = IsQualityMetricKnown(first->blockiness);
+        const bool secondBlockinessKnown = IsQualityMetricKnown(second->blockiness);
+        const bool firstBlurringKnown = IsQualityMetricKnown(first->blurring);
+        const bool secondBlurringKnown = IsQualityMetricKnown(second->blurring);
+
+        // When a metric is enabled, both values must be available. An absent
+        // metric on one side is not evidence that the other image is better.
+        if((checkBlockiness && (!firstBlockinessKnown || !secondBlockinessKnown)) ||
+            (checkBlurring && (!firstBlurringKnown || !secondBlurringKnown)))
+        {
+            pResult->hint = AD_HINT_NONE;
+            return;
+        }
+
+        // Same size and resolution: compare every enabled metric. A trade-off
+        // (one image wins on blockiness but loses on blurring) is ambiguous and
+        // must not produce an automatic hint.
+        if(sameFileSize && sameArea)
+        {
+            bool firstMetricBetter = false;
+            bool secondMetricBetter = false;
+            bool metricsWithinThreshold = true;
+
+            if(checkBlockiness)
+            {
+                firstMetricBetter = firstMetricBetter || first->blockiness < second->blockiness;
+                secondMetricBetter = secondMetricBetter || second->blockiness < first->blockiness;
+                metricsWithinThreshold = metricsWithinThreshold &&
+                    first->blockiness < m_blockinessThreshold &&
+                    second->blockiness < m_blockinessThreshold;
+            }
+            if(checkBlurring)
+            {
+                firstMetricBetter = firstMetricBetter || first->blurring < second->blurring;
+                secondMetricBetter = secondMetricBetter || second->blurring < first->blurring;
+                metricsWithinThreshold = metricsWithinThreshold &&
+                    first->blurring < m_pOptions->defect.blurringThreshold &&
+                    second->blurring < m_pOptions->defect.blurringThreshold;
+            }
+
+            if(firstMetricBetter && secondMetricBetter)
+            {
+                pResult->hint = AD_HINT_NONE;
+                return;
+            }
+            if(firstMetricBetter)
+            {
+                SuggestKeepFirst(pResult, canRename, isFirstInDeletePath, isSecondInDeletePath);
+                return;
+            }
+            if(secondMetricBetter)
+            {
+                SuggestKeepSecond(pResult, canRename, isFirstInDeletePath, isSecondInDeletePath);
+                return;
+            }
+            if(metricsWithinThreshold)
+            {
+                // No enabled metric distinguishes the files (or both are
+                // below their configured quality thresholds). Preserve the
+                // existing delete-path / timestamp tie-break policy.
+                SuggestByPathAndTime(pResult, isFirstInDeletePath, isSecondInDeletePath);
+                return;
+            }
+
+            pResult->hint = AD_HINT_NONE;
+            return;
+        }
+
+        // For unequal file size / resolution, apply Pareto dominance across
+        // all enabled metrics. If one image wins one metric but loses another,
+        // neither image dominates and the strategy leaves the choice to the
+        // user. With metrics disabled, the established size + area policy is
+        // unchanged. Area is calculated in 64 bits to avoid overflow.
+        const bool firstBlockinessNoWorse = !checkBlockiness ||
+            first->blockiness <= second->blockiness;
+        const bool secondBlockinessNoWorse = !checkBlockiness ||
+            second->blockiness <= first->blockiness;
+        const bool firstBlurringNoWorse = !checkBlurring ||
+            first->blurring <= second->blurring;
+        const bool secondBlurringNoWorse = !checkBlurring ||
+            second->blurring <= first->blurring;
+
+        const bool firstAtLeastAsGood = first->size >= second->size &&
+            firstArea >= secondArea && firstBlockinessNoWorse && firstBlurringNoWorse;
+        const bool secondAtLeastAsGood = first->size <= second->size &&
+            firstArea <= secondArea && secondBlockinessNoWorse && secondBlurringNoWorse;
+
+        if(firstAtLeastAsGood && !secondAtLeastAsGood)
+            SuggestKeepFirst(pResult, canRename, isFirstInDeletePath, isSecondInDeletePath);
+        else if(secondAtLeastAsGood && !firstAtLeastAsGood)
+            SuggestKeepSecond(pResult, canRename, isFirstInDeletePath, isSecondInDeletePath);
+        else
+            pResult->hint = AD_HINT_NONE;
     }
-
-	//-------------------------------------------------------------------------
-	// static
-	THintSetter *THintSetterStorage::m_hintSetter_pointer; //its a definition
-
-	THintSetter* THintSetterStorage::GetHintSetterPointer(TOptions *pOptions)
-	{
-		if (m_hintSetter_pointer == NULL)
-			m_hintSetter_pointer = new THintSetter_Algorithm(pOptions);
-		return m_hintSetter_pointer;
-	}
 }

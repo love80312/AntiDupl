@@ -238,17 +238,20 @@ namespace ad
 			pImageGroup->results.push_back(pResult);
 		}
 
-		for(TMap::iterator groupIt = m_map.begin(); groupIt != m_map.end(); ++groupIt)
+		for(TMap::iterator groupIt = m_map.begin(); groupIt != m_map.end(); )
 		{
 			TImageGroupPtr pImageGroup = groupIt->second;
 			if(pImageGroup->results.empty())
 			{
+				// erase() already returns the next valid iterator. Do not let a
+				// for-loop increment skip that entry or leave empty groups behind.
 				groupIt = m_map.erase(groupIt);
-				if(groupIt == m_map.end())
-					break;
 			}
 			else
+			{
 				pImageGroup->UpdateImages();
+				++groupIt;
+			}
 		}
 
 		SetGroupSize(results);
@@ -257,14 +260,15 @@ namespace ad
 	}
 
 	void TImageGroupStorage::UpdateHints(TOptions *pOptions, bool force, TStatus * pStatus)
-	//void TImageGroupStorage::UpdateHints(TOptions *pOptions, bool force)
 	{
 		pStatus->SetProgress(0, 0);
 		size_t current = 0, total = m_map.size();
-		//THintSetter hintSetter(pOptions);
-		//m_hintSetter_pointer = GetHintSetterPointer(pOptions);
-		THintSetter *hintSetter_pointer = THintSetterStorage::GetHintSetterPointer(pOptions);
-		//hintSetter_pointer->Load();
+
+		// Build the strategy for this refresh, not once for the entire process.
+		// This keeps cached thresholds synchronized with the active options and
+		// avoids a static pointer outliving the TOptions instance that created it.
+		THintSetter_Algorithm hintSetter(pOptions);
+
 		for(TMap::iterator groupIt = m_map.begin(); groupIt != m_map.end(); ++groupIt)
 		{
 			pStatus->SetProgress(current++, total);
@@ -275,7 +279,7 @@ namespace ad
 				for(TResultPtrList::iterator resultIt = results.begin(); resultIt != results.end(); ++resultIt)
 				{
 					TResultPtr pResult = *resultIt;
-					hintSetter_pointer->Execute(pResult, results.size() == 1);
+					hintSetter.Execute(pResult, results.size() == 1);
 				}
 			}
 			pImageGroup->invalidHint = false;

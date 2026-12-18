@@ -26,43 +26,35 @@
 
 #include "adConfig.h"
 
-
 namespace ad
 {
     struct TOptions;
     struct TResult;
-    //-------------------------------------------------------------------------
-	// Общий класс установшика подсказок
+
+    // Base class for result hint strategies.
     class THintSetter
     {
-	protected:
+    protected:
         TOptions *m_pOptions;
-	public:
-        THintSetter(TOptions *pOptions);
-        virtual void Execute(TResult *pResult, bool canRename) const; //можно переопределить в наследнике
+
+    public:
+        explicit THintSetter(TOptions *pOptions);
+        virtual void Execute(TResult *pResult, bool canRename) const;
     };
 
-	//-------------------------------------------------------------------------
+    // Rule-based hint strategy. Instances are intentionally scoped to one
+    // hint-refresh operation so option-derived thresholds cannot become stale
+    // and no process-wide singleton can retain an obsolete TOptions pointer.
     class THintSetter_Algorithm : public THintSetter
     {
-	private:
+    private:
         double m_autoDeleteThresholdDifference;
-		adInt32 m_blockinessThreshold;
-    public:
-		THintSetter_Algorithm(TOptions *pOptions);
-		virtual void Execute(TResult *pResult, bool canRename) const; //переопределяем
-	};
+        adInt32 m_blockinessThreshold;
 
-    //-------------------------------------------------------------------------
-	class THintSetterStorage
-    {
-	private:
-		static THintSetter* m_hintSetter_pointer; //its just a declaration, not a definition!
     public:
-		static THintSetter* GetHintSetterPointer(TOptions *pOptions);
-	};
-
-    //-------------------------------------------------------------------------
+        explicit THintSetter_Algorithm(TOptions *pOptions);
+        virtual void Execute(TResult *pResult, bool canRename) const;
+    };
 }
 
 #endif/*__adHintSetter_h__*/
