@@ -27,6 +27,7 @@ namespace
     using SaveWFunction = adError(__cdecl*)(adEngineHandle, adFileType, const adCharW*);
     using ClearFunction = adError(__cdecl*)(adEngineHandle, adFileType);
     using PathSetWFunction = adError(__cdecl*)(adEngineHandle, adPathType, adPathPtrW, adSize);
+    using PathWithSubFolderSetWFunction = adError(__cdecl*)(adEngineHandle, adPathType, adPathWSFPtr, adSize);
     using OptionsGetFunction = adError(__cdecl*)(adEngineHandle, adOptionsType, void*);
     using OptionsSetFunction = adError(__cdecl*)(adEngineHandle, adOptionsType, void*);
     using StatisticGetFunction = adError(__cdecl*)(adEngineHandle, adStatisticPtr);
@@ -47,6 +48,7 @@ namespace
         SaveWFunction saveW = nullptr;
         ClearFunction clear = nullptr;
         PathSetWFunction pathSetW = nullptr;
+        PathWithSubFolderSetWFunction pathWithSubFolderSetW = nullptr;
         OptionsGetFunction optionsGet = nullptr;
         OptionsSetFunction optionsSet = nullptr;
         StatisticGetFunction statisticGet = nullptr;
@@ -72,6 +74,7 @@ namespace
                 saveW = Resolve<SaveWFunction>("adSaveW");
                 clear = Resolve<ClearFunction>("adClear");
                 pathSetW = Resolve<PathSetWFunction>("adPathSetW");
+                pathWithSubFolderSetW = Resolve<PathWithSubFolderSetWFunction>("adPathWithSubFolderSetW");
                 optionsGet = Resolve<OptionsGetFunction>("adOptionsGet");
                 optionsSet = Resolve<OptionsSetFunction>("adOptionsSet");
                 statisticGet = Resolve<StatisticGetFunction>("adStatisticGet");
@@ -291,10 +294,14 @@ namespace
         const std::wstring searchPath = searchDirectory.wstring();
         Require(!searchPath.empty() && searchPath.size() + 1u <= MAX_PATH_EX,
             "Search path is empty or too long.");
-        adPathW searchPaths[1]{};
+        // The cache loader filters records using the path's subfolder setting.
+        // Supply that setting explicitly instead of relying on the legacy
+        // adPathSetW interface, which carries no subfolder flag.
+        adPathWSF searchPaths[1]{};
         std::wmemcpy(searchPaths[0], searchPath.c_str(), searchPath.size() + 1u);
-        Require(api.pathSetW(engine, AD_PATH_SEARCH, searchPaths, 1) == AD_OK,
-            "Could not set the cache-test search path.");
+        searchPaths[0][MAX_PATH_EX] = TRUE;
+        Require(api.pathWithSubFolderSetW(engine, AD_PATH_SEARCH, searchPaths, 1) == AD_OK,
+            "Could not set the cache-test search path and subfolder setting.");
     }
 
     // searchedImageNumber counts every accepted file. collectedImageNumber only
