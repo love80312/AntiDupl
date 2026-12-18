@@ -1,4 +1,4 @@
-﻿#define WIN32_LEAN_AND_MEAN
+﻿﻿#define WIN32_LEAN_AND_MEAN
 #define NOMINMAX
 
 #include <Windows.h>
@@ -297,7 +297,11 @@ namespace
             "Could not set the cache-test search path.");
     }
 
-    void RunSearch(Api& api, adEngineHandle engine, adSize expectedImages)
+    // searchedImageNumber counts every accepted file. collectedImageNumber only
+    // counts files that actually enter TCollectManager; valid cache hits bypass
+    // collection and must not be mistaken for missing scan results.
+    void RunSearch(Api& api, adEngineHandle engine,
+        adSize expectedScannedImages, adSize expectedCollectedImages)
     {
         Require(api.clear(engine, AD_FILE_RESULT) == AD_OK,
             "Could not clear results before the cache-test search.");
@@ -308,12 +312,14 @@ namespace
         adStatistic statistics{};
         Require(api.statisticGet(engine, &statistics) == AD_OK,
             "adStatisticGet failed after the cache-test search.");
-        Require(statistics.searchedImageNumber == expectedImages,
+        Require(statistics.searchedImageNumber == expectedScannedImages,
             "Unexpected number of images scanned: " +
-            std::to_string(statistics.searchedImageNumber));
-        Require(statistics.collectedImageNumber == expectedImages,
+            std::to_string(statistics.searchedImageNumber) + " (expected " +
+            std::to_string(expectedScannedImages) + ").");
+        Require(statistics.collectedImageNumber == expectedCollectedImages,
             "Unexpected number of images collected: " +
-            std::to_string(statistics.collectedImageNumber));
+            std::to_string(statistics.collectedImageNumber) + " (expected " +
+            std::to_string(expectedCollectedImages) + ").");
     }
 
     void RequireCacheFiles(const std::filesystem::path& cacheDirectory)
@@ -410,7 +416,7 @@ namespace
                 "An empty cache directory unexpectedly loaded as a database.");
             Require(api.clear(engine->Get(), AD_FILE_IMAGE_DATA_BASE) == AD_OK,
                 "Could not clear memory after an empty-cache load attempt.");
-            RunSearch(api, engine->Get(), 2u);
+            RunSearch(api, engine->Get(), 2u, 2u);
             Require(api.saveW(engine->Get(), AD_FILE_IMAGE_DATA_BASE,
                 cacheDirectory.c_str()) == AD_OK,
                 "The first cache save failed after scanning source images.");
@@ -457,7 +463,7 @@ namespace
                 "Two corrupted indexes unexpectedly loaded.");
             Require(api.clear(engine->Get(), AD_FILE_IMAGE_DATA_BASE) == AD_OK,
                 "Could not clear partial memory after both indexes failed.");
-            RunSearch(api, engine->Get(), 2u);
+            RunSearch(api, engine->Get(), 2u, 2u);
             Require(api.saveW(engine->Get(), AD_FILE_IMAGE_DATA_BASE,
                 cacheDirectory.c_str()) == AD_OK,
                 "A fresh cache could not be rebuilt after both indexes were corrupt.");
@@ -480,7 +486,7 @@ namespace
                 "A cache with corrupted referenced data files unexpectedly loaded.");
             Require(api.clear(engine->Get(), AD_FILE_IMAGE_DATA_BASE) == AD_OK,
                 "Could not clear partial records after the referenced data files failed.");
-            RunSearch(api, engine->Get(), 2u);
+            RunSearch(api, engine->Get(), 2u, 2u);
             Require(api.saveW(engine->Get(), AD_FILE_IMAGE_DATA_BASE,
                 cacheDirectory.c_str()) == AD_OK,
                 "A fresh cache could not be rebuilt after data-file corruption.");
@@ -501,7 +507,8 @@ namespace
             CreateDirectory(backupTemp);
 
             WriteBitmap(searchDirectory / L"image-c.bmp", 2u);
-            RunSearch(api, engine->Get(), 3u);
+            // Two earlier images are valid cache hits; only image-c is newly collected.
+            RunSearch(api, engine->Get(), 3u, 1u);
             Require(api.saveW(engine->Get(), AD_FILE_IMAGE_DATA_BASE,
                 cacheDirectory.c_str()) != AD_OK,
                 "A backup-index write failure was incorrectly reported as success.");
@@ -512,7 +519,9 @@ namespace
             // written. Without cross-generation key reservation, the next save
             // reuses key 0000 and silently destroys the still-valid backup.
             WriteBitmap(searchDirectory / L"image-d.bmp", 3u);
-            RunSearch(api, engine->Get(), 4u);
+            // The first failed save updated the primary generation in memory/on disk;
+            // image-a, image-b and image-c are cache hits, so only image-d is collected.
+            RunSearch(api, engine->Get(), 4u, 1u);
             Require(api.saveW(engine->Get(), AD_FILE_IMAGE_DATA_BASE,
                 cacheDirectory.c_str()) != AD_OK,
                 "The second backup-index write failure was incorrectly reported as success.");
@@ -525,7 +534,9 @@ namespace
             Require(api.loadW(recovery->Get(), AD_FILE_IMAGE_DATA_BASE,
                 cacheDirectory.c_str(), FALSE) == AD_OK,
                 "A second save overwrote a backup-only data-file key; backup recovery failed.");
-            RunSearch(api, recovery->Get(), 4u);
+            // The original backup contains only image-a and image-b. The newer
+            // image-c and image-d records must be recollected from source files.
+            RunSearch(api, recovery->Get(), 4u, 2u);
 
             std::error_code removeError;
             std::filesystem::remove_all(backupTemp, removeError);
