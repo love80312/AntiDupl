@@ -424,12 +424,12 @@ Write-Output 'PASS progress painting releases GDI brushes and guards invalid ran
 
 # The log directory must still be prepared when an earlier build/artifact step
 # fails, because later always()-guarded source-contract tests write into it.
-$runtimeWorkflow = Read-RepositoryText '.github/workflows/A_RuntimeTest.yml'
-Assert-Contains $runtimeWorkflow '(?s)- name: Prepare the unified native regression log directory\s+if:\s*\$\{\{\s*always\(\)\s*&&\s*!cancelled\(\)\s*\}\}\s+shell: pwsh' `
+$runtimeWorkflow = Read-RepositoryText '.github/workflows/A_Regression.yml'
+Assert-Contains $runtimeWorkflow '(?s)- name: 建立原生回歸測試記錄目錄\s+if:\s*\$\{\{\s*always\(\)\s*&&\s*!cancelled\(\)\s*\}\}\s+shell: pwsh' `
     'Regression log directory preparation must run even after an earlier workflow step fails.'
-Assert-Contains $runtimeWorkflow 'Verify cache v10 serialization and v9 migration contracts' `
+Assert-Contains $runtimeWorkflow '驗證快取 v10 序列化與 v9 遷移契約' `
     'The cache contract step name must describe the current v10 format and v9 migration boundary.'
-Assert-NotContains $runtimeWorkflow 'Verify cache v9 serialization and v8 migration contracts' `
+Assert-NotContains $runtimeWorkflow '驗證快取 v9 序列化與 v8 遷移契約' `
     'The stale cache v9/v8 step name must be removed.'
 Write-Output 'PASS regression workflow prepares logs on earlier failures and names the current cache versions.'
 
@@ -500,7 +500,7 @@ if (-not $?) {
 
 # The extended dataset supplements existing rotation/quality suites without
 # changing production thresholds or making Kornia/PyTorch a default dependency.
-$qualityWorkflow = Read-RepositoryText '.github/workflows/A_ImageQualityTest.yml'
+$qualityWorkflow = Read-RepositoryText '.github/workflows/A_Regression.yml'
 $extendedQualityGenerator = Read-RepositoryText 'tests/image_quality_dataset/augment_extended_quality_cases.py'
 $korniaReferenceMetrics = Read-RepositoryText 'tests/image_quality_dataset/kornia_reference_metrics.py'
 $korniaRequirements = Read-RepositoryText 'tests/image_quality_dataset/requirements-kornia.txt'

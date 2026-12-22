@@ -1,9 +1,10 @@
 ﻿$ErrorActionPreference = 'Stop'
 
 # This branch normally restricts native-source changes to narrowly reviewed
-# API glue. This maintenance explicitly authorizes the image-cache persistence
-# implementation and its private state declaration. No image comparison,
-# candidate selection, transform, or scoring source may change.
+# API glue. Maintenance explicitly authorizes the image-cache persistence
+# implementation and its private state declaration, and the result-history
+# (undo/redo, recycle bin, image group) file-safety and memory fixes. No image
+# comparison, candidate selection, transform, or scoring source may change.
 
 $head = git rev-parse HEAD 2>$null
 if ($LASTEXITCODE -ne 0 -or [string]::IsNullOrWhiteSpace($head)) {
@@ -38,14 +39,20 @@ if ($LASTEXITCODE -ne 0) {
 $allowedNativeFiles = @(
     'src/AntiDupl/adResultStorage.cpp',
     'src/AntiDupl/adImageDataStorage.cpp',
-    'src/AntiDupl/adImageDataStorage.h'
+    'src/AntiDupl/adImageDataStorage.h',
+    # Result-history maintenance: file-operation safety and ownership fixes only.
+    'src/AntiDupl/adUndoRedoEngine.cpp',
+    'src/AntiDupl/adUndoRedoTypes.cpp',
+    'src/AntiDupl/adUndoRedoTypes.h',
+    'src/AntiDupl/adRecycleBin.cpp',
+    'src/AntiDupl/adImageGroup.cpp'
 )
 $unexpectedNativeFiles = @(
     $changedNativeFiles | Where-Object { $_ -cnotin $allowedNativeFiles }
 )
 if ($unexpectedNativeFiles.Count -gt 0) {
     $details = $unexpectedNativeFiles -join [Environment]::NewLine
-    throw "The tested commit modifies native source outside the reviewed result-API and image-cache files:`n$details"
+    throw "The tested commit modifies native source outside the reviewed result-API, image-cache and result-history files:`n$details"
 }
 
 # Keep the previously approved result-API corrections exact.
@@ -155,6 +162,34 @@ if ($changedNativeFiles -contains 'src/AntiDupl/adImageDataStorage.cpp') {
         }
     }
     Write-Output 'PASS adImageDataStorage.cpp contains transactional cache loading and staged index persistence.'
+}
+
+# The result-history files may only carry the approved safety/ownership logic.
+# These checks keep the maintenance from silently turning into other changes.
+$historyChecks = @(
+    [pscustomobject]@{ File = 'src/AntiDupl/adUndoRedoEngine.cpp'; Patterns = @(
+        'Never fall through into the mistake database',
+        'rbegin\(\)',
+        'Never overwrite',
+        'deletedImages\.pop_back\(\)',
+        'delete m_pStatisticsOfDeleting'
+    ) },
+    [pscustomobject]@{ File = 'src/AntiDupl/adUndoRedoTypes.h'; Patterns = @('~TUndoRedoChange\(\)') },
+    [pscustomobject]@{ File = 'src/AntiDupl/adUndoRedoTypes.cpp'; Patterns = @('TUndoRedoChange::~TUndoRedoChange', 'orphaned') },
+    [pscustomobject]@{ File = 'src/AntiDupl/adRecycleBin.cpp'; Patterns = @('ClearTemporaryFile\(\*it, permanent\) && result') },
+    [pscustomobject]@{ File = 'src/AntiDupl/adImageGroup.cpp'; Patterns = @('delete pImageGroup') }
+)
+foreach ($check in $historyChecks) {
+    if ($changedNativeFiles -contains $check.File) {
+        $source = (& git show "${head}:$($check.File)" 2>$null | Out-String)
+        if ($LASTEXITCODE -ne 0) { throw "Unable to read the tested source $($check.File)." }
+        foreach ($requiredPattern in $check.Patterns) {
+            if ($source -notmatch $requiredPattern) {
+                throw "The authorized result-history source $($check.File) is missing required logic: $requiredPattern"
+            }
+        }
+        Write-Output "PASS $($check.File) contains the approved result-history safety logic."
+    }
 }
 
 Write-Output 'PASS no native image comparison, candidate-selection, transform, or scoring source files were changed.'

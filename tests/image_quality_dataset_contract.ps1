@@ -229,7 +229,7 @@ if (-not $blurDetectorSource.Contains('adLoadImageQualityDiagnosticsW') -or
     -not $diagnosticsHarnessSource.Contains('VerifyAdjacentPhaseMetricArithmetic')) {
     throw 'Experimental native diagnostics export and harness are not connected.'
 }
-$workflowPath = Join-Path $RepositoryRoot '.github\workflows\A_ImageQualityTest.yml'
+$workflowPath = Join-Path $RepositoryRoot '.github\workflows\A_Regression.yml'
 if (-not (Test-Path -LiteralPath $workflowPath -PathType Leaf)) {
     throw 'Image-quality workflow was not found.'
 }
