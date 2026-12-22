@@ -2,24 +2,6 @@
 run-name: AntiDupl｜公開資料集研究（${{ inputs.research_task || '依變更項目自動執行' }}）
 
 on:
-  push:
-    branches:
-      - a_float
-    paths:
-      - '.github/workflows/A_Research.yml'
-      - '.github/workflows/A_CopydaysDiagnostics.yml'
-      - 'src/AntiDupl/**'
-      - 'src/Prop.props'
-      - 'src/vcpkg.json'
-      - 'src/triplets/**'
-      - 'src/ports/**'
-      - 'tests/public_benchmark/feature_research/**'
-      - 'tests/public_benchmark/ukbench_research/**'
-      - 'tests/public_benchmark/native_diagnostics/**'
-      - 'tests/public_benchmark/select_copydays_native_diagnostic_pairs.py'
-      - 'tests/public_benchmark/prepare_public_benchmarks.py'
-      - 'tests/public_benchmark/native_copydays_benchmark.cpp'
-      - 'tests/public_benchmark/analyze_copydays_threshold_sweep.py'
   workflow_dispatch:
     inputs:
       research_task:
