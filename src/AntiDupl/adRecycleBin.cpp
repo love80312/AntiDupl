@@ -118,7 +118,6 @@ namespace ad
         for(TMap::iterator it = m_map.begin(); it != m_map.end(); ++it)
         {
             m_temporary.push_back(it->second);
-            m_map.erase(it);
         }
         m_map.clear();
     }
@@ -143,7 +142,7 @@ namespace ad
          for(TList::iterator it = m_temporary.begin(); it != m_temporary.end(); ++it, ++current)
          {
              m_pStatus->SetProgress(current, total);             
-             result = result && ClearTemporaryFile(*it, permanent);
+             result = ClearTemporaryFile(*it, permanent) && result;
              delete *it;
          }
          m_temporary.clear();

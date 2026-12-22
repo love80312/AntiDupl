@@ -54,6 +54,7 @@ namespace ad
         delete m_pUndoDeque;
         delete m_pRedoDeque;
         delete m_pCurrent;
+        delete m_pStatisticsOfDeleting;
     }
 
 	//public Выполняем определнный тип действий с текщим или выделенными результатами.
@@ -210,20 +211,27 @@ namespace ad
         }
 
 		// Если NewImageInfo удален, то заменяем его pOldImageInfo
-        if(Delete(pNewImageInfo))
+        TImageInfoPtrList &deletedImages = m_pCurrent->change->deletedImages;
+        const size_t deletedCount = deletedImages.size();
+        if(!Delete(pNewImageInfo))
+            return false;
+
+        if(::MoveFileEx(oldName, newPath.c_str(),
+            MOVEFILE_REPLACE_EXISTING | MOVEFILE_COPY_ALLOWED) != FALSE)
         {
-            if(::MoveFileEx(oldName, newPath.c_str(), 
-				MOVEFILE_REPLACE_EXISTING | MOVEFILE_COPY_ALLOWED) != FALSE)
-            {
-                m_pCurrent->change->renamedImages.push_back(TRename(pOldImageInfo, pOldImageInfo->path.Original(), newPath));
-                m_pStatus->RenameImage(1);
-                m_pMistakeStorage->Rename(pOldImageInfo, newPath);
-                pOldImageInfo->Rename(newPath);
-                return true;
-            }
+            m_pCurrent->change->renamedImages.push_back(TRename(pOldImageInfo, pOldImageInfo->path.Original(), newPath));
+            m_pStatus->RenameImage(1);
+            m_pMistakeStorage->Rename(pOldImageInfo, newPath);
+            pOldImageInfo->Rename(newPath);
+            return true;
         }
 
-        return false;
+        // The move failed after the target was deleted: put the target back.
+        if(deletedImages.size() > deletedCount && m_pRecycleBin->Restore(pNewImageInfo))
+            deletedImages.pop_back();
+
+        // If it could not be restored, report a change so it stays recorded.
+        return deletedImages.size() > deletedCount;
     }
 
 	//private Переименовываем old в new без замены
@@ -325,19 +333,21 @@ namespace ad
         m_pStatus->SetProgress(0, 0);
         size_t current = 0, total = m_pCurrent->change->renamedImages.size() + m_pCurrent->change->deletedImages.size();
 
-		// Переименовываем обратно переименованные файлы.
+        // Undo renames newest first (a later one may reuse an earlier name),
+        // never overwrite a file that now occupies the original name, and do
+        // not let one failure skip the remaining restores.
+        bool succeeded = true;
         TRenameList & renamedImages = m_pCurrent->change->renamedImages;
-        for(TRenameList::iterator it = renamedImages.begin(); it != renamedImages.end(); ++it, ++current)
+        for(TRenameList::reverse_iterator it = renamedImages.rbegin(); it != renamedImages.rend(); ++it, ++current)
         {
-            if(::MoveFileEx(it->second.c_str(), it->first.c_str(), 
-				MOVEFILE_REPLACE_EXISTING | MOVEFILE_COPY_ALLOWED) != TRUE)
-			{
-				m_pStatus->Reset();
-                return false;
-			}
-            m_pMistakeStorage->Rename(it->info, it->first);
-            it->info->Rename(it->first);
-            m_pStatus->RenameImage(-1);
+            if(::MoveFileEx(it->second.c_str(), it->first.c_str(), MOVEFILE_COPY_ALLOWED) != FALSE)
+            {
+                m_pMistakeStorage->Rename(it->info, it->first);
+                it->info->Rename(it->first);
+                m_pStatus->RenameImage(-1);
+            }
+            else
+                succeeded = false;
             m_pStatus->SetProgress(current, total);
         }
 
@@ -345,7 +355,8 @@ namespace ad
         TImageInfoPtrList & deletedImages = m_pCurrent->change->deletedImages;
         for(TImageInfoPtrList::iterator it = deletedImages.begin(); it != deletedImages.end(); ++it, ++current)
         {
-            m_pRecycleBin->Restore(*it);
+            if(!m_pRecycleBin->Restore(*it))
+                succeeded = false;
             m_pStatus->SetProgress(current, total);
         }
 
@@ -372,7 +383,7 @@ namespace ad
 
         m_pStatus->Reset();
 
-        return true;
+        return succeeded;
     }
 
     bool TUndoRedoEngine::Redo()
@@ -383,22 +394,27 @@ namespace ad
         m_pStatus->SetProgress(0, 0);
         size_t current = 0, total = m_pCurrent->change->renamedImages.size() + m_pCurrent->change->deletedImages.size();
 
+        bool succeeded = true;
         TImageInfoPtrList & deletedImages = m_pCurrent->change->deletedImages;
         for(TImageInfoPtrList::iterator it = deletedImages.begin(); it != deletedImages.end(); ++it, ++current)
         {
-            m_pRecycleBin->Delete(*it);
+            if(!m_pRecycleBin->Delete(*it))
+                succeeded = false;
             m_pStatus->SetProgress(current, total);
         }
 
         TRenameList & renamedImages = m_pCurrent->change->renamedImages;
         for(TRenameList::iterator it = renamedImages.begin(); it != renamedImages.end(); ++it, ++current)
         {
-            if(::MoveFileEx(it->first.c_str(), it->second.c_str(), 
-				MOVEFILE_REPLACE_EXISTING | MOVEFILE_COPY_ALLOWED) != TRUE)
-                return false;
-            m_pMistakeStorage->Rename(it->info, it->second);
-            it->info->Rename(it->second);
-            m_pStatus->RenameImage(1);
+            // Never overwrite: e.g. the delete above may have failed.
+            if(::MoveFileEx(it->first.c_str(), it->second.c_str(), MOVEFILE_COPY_ALLOWED) != FALSE)
+            {
+                m_pMistakeStorage->Rename(it->info, it->second);
+                it->info->Rename(it->second);
+                m_pStatus->RenameImage(1);
+            }
+            else
+                succeeded = false;
             m_pStatus->SetProgress(current, total);
         }
 
@@ -428,13 +444,18 @@ namespace ad
         m_pCurrent = m_pRedoDeque->back();
         m_pRedoDeque->pop_back();
 
-        return true;
+        return succeeded;
     }
 
     void TUndoRedoEngine::Clear()
     {
         ClearRedo();
         AdjustUndoDequeSize(0);
+
+        // After Undo the current stage still owns its change. With both
+        // histories gone it is stale.
+        delete m_pCurrent->change;
+        m_pCurrent->change = NULL;
     }
 
     void TUndoRedoEngine::ClearRedo()
@@ -493,6 +514,7 @@ namespace ad
             case AD_LOCAL_ACTION_PERFORM_HINT:
                 if(pResult->hint == AD_HINT_DELETE_FIRST)
                     return Delete(pResult->first);
+                return false; // Never fall through into the mistake database.
             case AD_LOCAL_ACTION_MISTAKE:
                 m_pMistakeStorage->Add(pResult->first);
                 m_pCurrent->change->mistakenResults.push_back(pResult);
@@ -508,7 +530,12 @@ namespace ad
             case AD_LOCAL_ACTION_DELETE_SECOND:
                 return Delete(pResult->second);
             case AD_LOCAL_ACTION_DELETE_BOTH:
-                return (Delete(pResult->first) && Delete(pResult->second));
+                // Once the first file is gone the change must be recorded (so it
+                // can be undone) even if deleting the second one fails.
+                if(!Delete(pResult->first))
+                    return false;
+                Delete(pResult->second);
+                return true;
             case AD_LOCAL_ACTION_RENAME_FIRST_TO_SECOND:
                 return Rename(pResult->first, pResult->second);
             case AD_LOCAL_ACTION_RENAME_SECOND_TO_FIRST:
@@ -607,7 +634,11 @@ namespace ad
         TResult *pResult = m_pCurrent->results[m_pCurrent->currentIndex];
 		TImageGroupPtr pImageGroup = m_pCurrent->groups.Get(pResult->group, false);
 		if(pImageGroup == NULL)
+		{
+			delete m_pCurrent->change;
+			m_pCurrent->change = pOldChange;
 			return false;
+		}
 
 		// Проходимся по списку изображений в группе.
 		for (size_t i = 0; i < pImageGroup->images.size(); i++)
@@ -671,7 +702,11 @@ namespace ad
         TResult *pResult = m_pCurrent->results[m_pCurrent->currentIndex];
 		TImageGroupPtr pImageGroup = m_pCurrent->groups.Get(pResult->group, false);
 		if(pImageGroup == NULL)
+		{
+			delete m_pCurrent->change;
+			m_pCurrent->change = pOldChange;
 			return false;
+		}
 
 		for (size_t i = 0; i < pImageGroup->images.size(); i++)
 		{

@@ -34,6 +34,12 @@
 
 namespace ad
 {
+    TUndoRedoChange::~TUndoRedoChange()
+    {
+        for(TResultPtrList::iterator it = removedResults.begin(); it != removedResults.end(); ++it)
+            delete *it;
+    }
+    //-------------------------------------------------------------------------
     TUndoRedoStage::TUndoRedoStage()
         :currentIndex(AD_UNDEFINED),
         change(NULL)
@@ -363,6 +369,7 @@ namespace ad
             ptrdiff_t removedDefects = 0;
             ptrdiff_t removedDuplPair = 0;
             TResultPtrList validList;
+            TResultPtrList orphaned; // removed with no change record to own them
             for(size_t i = 0; i < results.size() && (!canCancel || !pStatus->Stopped()); i++)
             {
                 pStatus->SetProgress(i, results.size());
@@ -389,6 +396,8 @@ namespace ad
                     {
                         if(change)
                             change->removedResults.push_back(pResult);
+                        else
+                            orphaned.push_back(pResult);
                         groups.Get(pResult->group)->invalidHint = true;
                         removedDefects++;
                     }
@@ -410,6 +419,8 @@ namespace ad
                     {
                         if(change)
                             change->removedResults.push_back(pResult);
+                        else
+                            orphaned.push_back(pResult);
                         groups.Get(pResult->group)->invalidHint = true;
                         removedDuplPair++;
                     }
@@ -435,6 +446,10 @@ namespace ad
                 pStatus->AddDuplImagePair(-removedDuplPair);
 
                 results.assign(validList.begin(), validList.end());
+
+                // Only now: a cancelled pass keeps every result in the list.
+                for(TResultPtrList::iterator it = orphaned.begin(); it != orphaned.end(); ++it)
+                    delete *it;
             }
         }
         pStatus->Reset();

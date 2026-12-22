@@ -57,6 +57,9 @@ namespace ad
         TResultPtrList mistakenResults;
         TImageInfoPtrList deletedImages;
         TRenameList renamedImages;
+
+        // Owns removedResults (mistakenResults only refers into it).
+        ~TUndoRedoChange();
     };
     //-------------------------------------------------------------------------
     struct TUndoRedoStage

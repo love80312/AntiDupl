@@ -245,6 +245,7 @@ namespace ad
 			{
 				// erase() already returns the next valid iterator. Do not let a
 				// for-loop increment skip that entry or leave empty groups behind.
+				delete pImageGroup;
 				groupIt = m_map.erase(groupIt);
 			}
 			else
