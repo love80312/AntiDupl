@@ -200,7 +200,7 @@ namespace AntiDupl.NET.WinForms
         private void UpdatePanelMinimums()
         {
             bool vertical = Orientation == Orientation.Vertical;
-            int extent = vertical ? ClientSize.Width : ClientSize.Height;
+            int extent = GetLayoutExtent(vertical);
             int available = Math.Max(0, extent - SplitterWidth);
             int firstMinimum = ScaleForDpi(vertical ? VIEW_MIN_WIDTH : VIEW_MIN_HEIGHT);
             int secondMinimum = ScaleForDpi(vertical ? LIST_MIN_WIDTH : LIST_MIN_HEIGHT);
@@ -209,6 +209,16 @@ namespace AntiDupl.NET.WinForms
 
             Panel1MinSize = panel1Minimum;
             Panel2MinSize = panel2Minimum;
+        }
+
+        /// <summary>
+        /// The extent the framework validates SplitterDistance against. Taking
+        /// the smaller of the outer and client sizes keeps every calculation
+        /// inside what SplitContainer will accept, whatever the border style.
+        /// </summary>
+        private int GetLayoutExtent(bool vertical)
+        {
+            return vertical ? Math.Min(Width, ClientSize.Width) : Math.Min(Height, ClientSize.Height);
         }
 
         private void SetSplitterDistance()
@@ -221,12 +231,24 @@ namespace AntiDupl.NET.WinForms
             if (!vertical && !horizontal)
                 return;
 
-            int extent = vertical ? ClientSize.Width : ClientSize.Height;
+            // The view mode can change before the control's Orientation does
+            // (for example when a resize arrives mid-switch). Sizing the wrong
+            // axis would request a distance larger than the control allows, so
+            // wait: SetViewMode applies the split again once Orientation matches.
+            if (vertical != (Orientation == Orientation.Vertical))
+                return;
+
+            int extent = GetLayoutExtent(vertical);
             int firstMinimum = ScaleForDpi(vertical ? VIEW_MIN_WIDTH : VIEW_MIN_HEIGHT);
             int secondMinimum = ScaleForDpi(vertical ? LIST_MIN_WIDTH : LIST_MIN_HEIGHT);
             int available = Math.Max(0, extent - SplitterWidth);
             int lower = Math.Min(firstMinimum, available);
             int upper = Math.Max(lower, available - secondMinimum);
+
+            // Too small to hold the splitter itself (e.g. a minimized window):
+            // there is nothing valid to set, and the next real resize retries.
+            if (available <= 0)
+                return;
 
             int requested;
             if (vertical)
@@ -255,6 +277,15 @@ namespace AntiDupl.NET.WinForms
                 try
                 {
                     SplitterDistance = safeDistance;
+                }
+                catch (InvalidOperationException)
+                {
+                    // The framework rejected a transient size during a resize
+                    // storm. A layout glitch must never crash the application;
+                    // the next resize computes a valid distance again.
+                }
+                catch (ArgumentOutOfRangeException)
+                {
                 }
                 finally
                 {
