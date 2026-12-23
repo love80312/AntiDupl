@@ -113,6 +113,7 @@ namespace AntiDupl.NET.WinForms
                         options.hotKeyOptions = new HotKeyOptions();
                     else
                         options.hotKeyOptions.Check();
+                    options.coreOptionsFileName = ResolveCoreOptionsFileName(options.coreOptionsFileName);
                     fileStream.Close();
                     return options;
                 }
@@ -165,8 +166,13 @@ namespace AntiDupl.NET.WinForms
         public void Save()
         {
             string fileName = Options.GetOptionsFileName();
+            string inMemoryProfile = coreOptionsFileName;
             try
             {
+                // A profile inside the user folder is stored relative to it, so
+                // moving the program folder does not leave options.xml pointing
+                // at the old location. The in-memory value stays absolute.
+                coreOptionsFileName = ToStoredCoreOptionsFileName(inMemoryProfile);
                 XmlSettingsPersistence.Save(fileName, this);
             }
             catch (Exception exception)
@@ -176,6 +182,10 @@ namespace AntiDupl.NET.WinForms
                     Resources.ProductName,
                     MessageBoxButtons.OK,
                     MessageBoxIcon.Error);
+            }
+            finally
+            {
+                coreOptionsFileName = inMemoryProfile;
             }
         }
 
@@ -261,6 +271,76 @@ namespace AntiDupl.NET.WinForms
         static public string GetDefaultCoreOptionsFileName()
         {
             return string.Format("{0}\\default.xml", Resources.ProfilesPath);
+        }
+
+        private const string ProfilesFolderName = "profiles";
+        private const string UserFolderName = "user";
+
+        private static string UserPathPrefix()
+        {
+            return Path.GetFullPath(Resources.UserPath).TrimEnd('\\', '/') + Path.DirectorySeparatorChar;
+        }
+
+        /// <summary>
+        /// Converts a profile path inside the user folder to a path relative to
+        /// it. Profiles elsewhere (chosen by the user) stay absolute.
+        /// </summary>
+        public static string ToStoredCoreOptionsFileName(string fileName)
+        {
+            if (string.IsNullOrWhiteSpace(fileName) || string.IsNullOrEmpty(Resources.UserPath))
+                return fileName;
+            try
+            {
+                string prefix = UserPathPrefix();
+                string full = Path.GetFullPath(fileName);
+                if (full.StartsWith(prefix, StringComparison.OrdinalIgnoreCase))
+                    return full.Substring(prefix.Length);
+            }
+            catch (ArgumentException) { }
+            catch (NotSupportedException) { }
+            catch (PathTooLongException) { }
+            return fileName;
+        }
+
+        /// <summary>
+        /// Resolves the stored profile path against the current user folder.
+        /// Relative paths are taken from it. An absolute path to a default-style
+        /// ...\profiles folder of another (moved or copied) program location is
+        /// redirected to this one, so default.xml and default.adr follow the
+        /// program. Any other absolute path the user chose is kept.
+        /// </summary>
+        public static string ResolveCoreOptionsFileName(string stored)
+        {
+            string fallback = GetDefaultCoreOptionsFileName();
+            if (string.IsNullOrWhiteSpace(stored))
+                return fallback;
+            try
+            {
+                if (!Path.IsPathRooted(stored))
+                    return Path.GetFullPath(Path.Combine(Resources.UserPath, stored));
+
+                string full = Path.GetFullPath(stored);
+                if (full.StartsWith(UserPathPrefix(), StringComparison.OrdinalIgnoreCase))
+                    return full;
+
+                string directory = Path.GetDirectoryName(full);
+                string name = Path.GetFileName(full);
+                if (string.IsNullOrEmpty(directory) || string.IsNullOrEmpty(name))
+                    return fallback;
+
+                if (string.Equals(Path.GetFileName(directory), ProfilesFolderName, StringComparison.OrdinalIgnoreCase))
+                {
+                    string parent = Path.GetFileName(Path.GetDirectoryName(directory) ?? string.Empty);
+                    if (string.Equals(parent, UserFolderName, StringComparison.OrdinalIgnoreCase) ||
+                        !Directory.Exists(directory))
+                        return Path.Combine(Resources.ProfilesPath, name);
+                }
+                return full;
+            }
+            catch (ArgumentException) { }
+            catch (NotSupportedException) { }
+            catch (PathTooLongException) { }
+            return fallback;
         }
 
         public bool Equals(Options options)

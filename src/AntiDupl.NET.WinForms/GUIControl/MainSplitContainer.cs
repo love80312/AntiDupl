@@ -294,6 +294,37 @@ namespace AntiDupl.NET.WinForms
             }
         }
 
+        /// <summary>
+        /// Puts the splitter back where it was (e.g. after a search dialog),
+        /// never outside what the current size allows.
+        /// </summary>
+        public void RestoreSplitterDistance(Orientation orientation, int distance)
+        {
+            if (!m_atLeastOneTimeSetOrientation || Orientation != orientation || distance < 0 || distance == SplitterDistance)
+                return;
+
+            int available = Math.Max(0, GetLayoutExtent(orientation == Orientation.Vertical) - SplitterWidth);
+            int safeDistance = Math.Max(Panel1MinSize, Math.Min(available - Panel2MinSize, distance));
+            if (safeDistance < 0 || safeDistance == SplitterDistance)
+                return;
+
+            m_settingSplitterDistance = true;
+            try
+            {
+                SplitterDistance = safeDistance;
+            }
+            catch (InvalidOperationException)
+            {
+            }
+            catch (ArgumentOutOfRangeException)
+            {
+            }
+            finally
+            {
+                m_settingSplitterDistance = false;
+            }
+        }
+
         private void GetSplitterDistance()
         {
             ResultsOptions options = m_options.resultsOptions;

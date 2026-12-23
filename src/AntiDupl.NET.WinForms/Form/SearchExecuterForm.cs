@@ -68,6 +68,18 @@ namespace AntiDupl.NET.WinForms
         private DateTime m_startDateTime;
         private FormWindowState m_mainFormWindowState;
 
+        // The main window layout when the search began. A finished search
+        // must leave it exactly as the user arranged it.
+        private Rectangle m_mainFormBounds;
+        private Orientation m_splitterOrientation;
+        private int m_splitterDistance;
+
+        // Optional diagnostics, off by default: create an empty file named
+        // layout-trace.on in the user folder to record how the main window and
+        // splitter change around a search into layout-trace.log.
+        private bool m_layoutTrace;
+        private System.Windows.Forms.Timer m_layoutTraceTimer;
+
         private Button m_stopButton;
         private Button m_minimizeToTaskbarButton;
         private Button m_minimizeToSystrayButton;
@@ -82,6 +94,8 @@ namespace AntiDupl.NET.WinForms
             m_mainSplitContainer = mainSplitContainer;
             m_mainForm = mainForm;
             m_mainFormWindowState = m_mainForm.WindowState;
+            CaptureMainFormLayout();
+            StartLayoutTrace();
             InitializeComponent();
             ThemeColors.Apply(this);
             UpdateStrings();
@@ -395,10 +409,18 @@ namespace AntiDupl.NET.WinForms
                     m_notifyIcon.Visible = false;
                     Process.GetCurrentProcess().PriorityClass = ProcessPriorityClass.Normal;
                 }
+                LayoutLog("search finished, before Close");
                 Close();
+                LayoutLog("after Close");
+
+                // The dialog is closing: stop reacting to main-window resizes
+                // before the window is put back, or restoring it would be
+                // taken for a user resize.
+                m_mainForm.Resize -= new EventHandler(OnMainFormResize);
                 m_mainForm.WindowState = m_mainFormWindowState;
                 m_mainForm.UpdateCaption();
                 m_mainForm.Activate();
+                LayoutLog("after WindowState/Activate");
 
                 Exception displayException = GetWorkerException();
                 try
@@ -410,6 +432,25 @@ namespace AntiDupl.NET.WinForms
                     displayException = displayException == null
                         ? updateException
                         : new AggregateException(displayException, updateException);
+                }
+
+                LayoutLog("after UpdateResults");
+                RestoreMainFormLayout();
+                if (m_mainForm.IsHandleCreated && !m_mainForm.IsDisposed)
+                    m_mainForm.BeginInvoke(new Action(RestoreMainFormLayout)); // after pending layout
+
+                if (m_layoutTrace)
+                {
+                    // Keep recording for a few seconds to catch late changes.
+                    m_layoutTraceTimer = new System.Windows.Forms.Timer { Interval = 4000 };
+                    m_layoutTraceTimer.Tick += (timerSender, timerArgs) =>
+                    {
+                        m_layoutTraceTimer.Stop();
+                        m_layoutTraceTimer.Dispose();
+                        LayoutLog("trace end");
+                        StopLayoutTrace();
+                    };
+                    m_layoutTraceTimer.Start();
                 }
 
                 string[] warnings = GetWorkerWarnings();
@@ -565,6 +606,89 @@ namespace AntiDupl.NET.WinForms
                 dialog.CancelButton = okButton;
                 ThemeColors.Apply(dialog);
                 dialog.ShowDialog(m_mainForm);
+            }
+        }
+
+        private void CaptureMainFormLayout()
+        {
+            m_mainFormBounds = m_mainForm.WindowState == FormWindowState.Normal ? m_mainForm.Bounds : Rectangle.Empty;
+            m_splitterOrientation = m_mainSplitContainer.Orientation;
+            m_splitterDistance = m_mainSplitContainer.SplitterDistance;
+        }
+
+        private void RestoreMainFormLayout()
+        {
+            if (m_mainForm.IsDisposed || m_mainForm.WindowState != FormWindowState.Normal)
+                return;
+
+            if (!m_mainFormBounds.IsEmpty && m_mainForm.Bounds != m_mainFormBounds)
+            {
+                LayoutLog("restoring bounds " + m_mainForm.Bounds + " -> " + m_mainFormBounds);
+                m_mainForm.Bounds = m_mainFormBounds;
+            }
+
+            m_mainSplitContainer.RestoreSplitterDistance(m_splitterOrientation, m_splitterDistance);
+            LayoutLog("after RestoreMainFormLayout");
+        }
+
+        private string LayoutTracePath(string name)
+        {
+            return Path.Combine(Resources.UserPath, name);
+        }
+
+        private void StartLayoutTrace()
+        {
+            try
+            {
+                m_layoutTrace = File.Exists(LayoutTracePath("layout-trace.on"));
+            }
+            catch (Exception)
+            {
+                m_layoutTrace = false;
+            }
+            if (!m_layoutTrace)
+                return;
+
+            m_mainForm.SizeChanged += OnMainFormTraceSizeChanged;
+            m_mainForm.DpiChanged += OnMainFormTraceDpiChanged;
+            LayoutLog("search dialog created");
+        }
+
+        private void StopLayoutTrace()
+        {
+            if (!m_layoutTrace)
+                return;
+
+            m_layoutTrace = false;
+            m_mainForm.SizeChanged -= OnMainFormTraceSizeChanged;
+            m_mainForm.DpiChanged -= OnMainFormTraceDpiChanged;
+        }
+
+        private void OnMainFormTraceSizeChanged(object sender, EventArgs e)
+        {
+            LayoutLog("main form SizeChanged\r\n" + Environment.StackTrace);
+        }
+
+        private void OnMainFormTraceDpiChanged(object sender, DpiChangedEventArgs e)
+        {
+            LayoutLog("main form DpiChanged " + e.DeviceDpiOld + " -> " + e.DeviceDpiNew);
+        }
+
+        private void LayoutLog(string what)
+        {
+            if (!m_layoutTrace)
+                return;
+            try
+            {
+                string line = string.Format(
+                    "{0:HH:mm:ss.fff} {1} | state={2} bounds={3} client={4} dpi={5} split={6}/{7} splitSize={8}\r\n",
+                    DateTime.Now, what, m_mainForm.WindowState, m_mainForm.Bounds, m_mainForm.ClientSize,
+                    m_mainForm.DeviceDpi, m_mainSplitContainer.Orientation,
+                    m_mainSplitContainer.SplitterDistance, m_mainSplitContainer.Size);
+                File.AppendAllText(LayoutTracePath("layout-trace.log"), line);
+            }
+            catch (Exception)
+            {
             }
         }
 
