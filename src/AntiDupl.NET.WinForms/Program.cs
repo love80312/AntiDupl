@@ -81,6 +81,7 @@ namespace AntiDupl.NET.WinForms
 
             Application.Run(
                 new MainForm(options, commandLine));
+            PerfTrace.Mark("Application.Run returned");
         }
     }
 }

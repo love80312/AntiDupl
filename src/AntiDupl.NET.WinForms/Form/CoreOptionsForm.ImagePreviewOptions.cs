@@ -140,7 +140,7 @@ namespace AntiDupl.NET.WinForms
                 UpdateHoverZoomSettingsEnabled();
 
             if (m_inited && m_okButton != null)
-                m_okButton.Enabled = true;
+                UpdateOkButtonEnabling();
 
             if (m_setDefaultButton != null)
                 m_setDefaultButton.Enabled = !m_defaultCoreOptions.Equals(m_newCoreOptions) ||
@@ -158,6 +158,30 @@ namespace AntiDupl.NET.WinForms
             m_hoverZoomHeightNumericUpDown.Enabled = enabled;
             m_hoverZoomDelayLabel.Enabled = enabled;
             m_hoverZoomDelayComboBox.Enabled = enabled;
+        }
+
+        // These settings are only stored in ResultsOptions when OK is pressed,
+        // so until then the controls are compared with the stored values.
+        private bool ImagePreviewOptionsChanged()
+        {
+            if (m_hoverZoomEnabledCheckBox == null || m_hoverZoomPercentComboBox == null ||
+                m_hoverZoomWidthNumericUpDown == null || m_hoverZoomHeightNumericUpDown == null ||
+                m_hoverZoomDelayComboBox == null)
+                return false;
+
+            ResultsOptions options = m_options.resultsOptions;
+            int zoomIndex = m_hoverZoomPercentComboBox.SelectedIndex;
+            if (zoomIndex < 0 || zoomIndex >= HOVER_ZOOM_PERCENT_VALUES.Length)
+                zoomIndex = 1;
+            int delayIndex = m_hoverZoomDelayComboBox.SelectedIndex;
+            if (delayIndex < 0 || delayIndex >= HOVER_ZOOM_DELAY_VALUES.Length)
+                delayIndex = 3;
+
+            return m_hoverZoomEnabledCheckBox.Checked != options.HoverZoomEnabled ||
+                HOVER_ZOOM_PERCENT_VALUES[zoomIndex] != options.HoverZoomPercent ||
+                Decimal.ToInt32(m_hoverZoomWidthNumericUpDown.Value) != options.HoverZoomWidth ||
+                Decimal.ToInt32(m_hoverZoomHeightNumericUpDown.Value) != options.HoverZoomHeight ||
+                HOVER_ZOOM_DELAY_VALUES[delayIndex] != options.HoverZoomDelay;
         }
 
         private bool AreImagePreviewOptionsDefault()

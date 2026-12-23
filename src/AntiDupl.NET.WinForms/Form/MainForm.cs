@@ -151,6 +151,7 @@ namespace AntiDupl.NET.WinForms
             Controls.Add(m_mainStatusStrip);
             Controls.Add(m_mainMenu);
 
+            FormClosing += (closingSender, closingArgs) => PerfTrace.Mark("MainForm closing (close requested)");
             FormClosed += OnFormClosed;
             Shown += OnFormShown;
             Resize += OnWindowBoundsChanged;
@@ -171,6 +172,7 @@ namespace AntiDupl.NET.WinForms
 
         private void OnFormClosed(object sender, FormClosedEventArgs e)
         {
+            PerfTrace.Mark("MainForm.OnFormClosed begin");
             List<Exception> closeErrors = new List<Exception>();
 
             if (m_options.saveProfileOnClosing)
@@ -185,6 +187,7 @@ namespace AntiDupl.NET.WinForms
                 }
             }
 
+            PerfTrace.Mark("profile saved");
             try
             {
                 m_mainSplitContainer.ClearResults();
@@ -197,6 +200,7 @@ namespace AntiDupl.NET.WinForms
 
             // A failure to save the optional profile or view state must not skip
             // persistence of the result and mistake databases.
+            PerfTrace.Mark("results view cleared");
             try
             {
                 m_options.Save();
@@ -206,11 +210,13 @@ namespace AntiDupl.NET.WinForms
                 closeErrors.Add(exception);
             }
 
+            PerfTrace.Mark("options saved");
             try
             {
                 StartFinishForm startFinishForm = new StartFinishForm(m_core, m_options);
                 startFinishForm.UseResultsFile = !m_coreOptions.IsOneOffRun;
                 startFinishForm.ExecuteFinish();
+                PerfTrace.Mark("StartFinishForm.ExecuteFinish returned");
             }
             catch (Exception exception)
             {
@@ -221,6 +227,7 @@ namespace AntiDupl.NET.WinForms
                 try
                 {
                     m_core.Dispose();
+                    PerfTrace.Mark("native core released");
                 }
                 catch (Exception disposeException)
                 {

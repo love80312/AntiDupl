@@ -210,6 +210,7 @@ namespace AntiDupl.NET.WinForms
         private void CoreFinishThreadTask()
         {
             List<Exception> saveErrors = new List<Exception>();
+            PerfTrace.Mark("finish thread begin");
             try
             {
                 m_state = State.SaveMistakes;
@@ -223,6 +224,7 @@ namespace AntiDupl.NET.WinForms
                     saveErrors.Add(exception);
                 }
 
+                PerfTrace.Mark("mistake database saved");
                 if (UseResultsFile)
                 {
                     m_state = State.SaveResults;
@@ -237,13 +239,16 @@ namespace AntiDupl.NET.WinForms
                     }
                 }
 
+                PerfTrace.Mark("results saved");
                 if (saveErrors.Count == 0)
                 {
                     m_state = State.ClearResults;
                     EnsureOperation(m_core.Clear(CoreDll.FileType.Result), "Clear results");
+                    PerfTrace.Mark("results cleared");
 
                     m_state = State.ClearTemporary;
                     EnsureOperation(m_core.Clear(CoreDll.FileType.Temporary), "Clear temporary data");
+                    PerfTrace.Mark("temporary data cleared");
                 }
                 else
                 {

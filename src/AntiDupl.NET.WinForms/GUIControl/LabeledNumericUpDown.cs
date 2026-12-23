@@ -117,6 +117,7 @@ namespace AntiDupl.NET.WinForms
 
             m_numericUpDown = new NumericUpDown();
             m_numericUpDown.Margin = new Padding(0);
+            m_numericUpDown.ImeMode = ImeMode.Disable;
             m_numericUpDown.DecimalPlaces = decimalPlaces;
             m_numericUpDown.Increment = increment;
             m_numericUpDown.Minimum = minimum;

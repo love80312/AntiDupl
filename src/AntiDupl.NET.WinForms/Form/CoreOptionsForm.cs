@@ -128,6 +128,13 @@ namespace AntiDupl.NET.WinForms
         private CoreOptions m_newCoreOptions;
         private CoreOptions m_defaultCoreOptions;
         private ResultsOptions m_oldResultsOptions;
+
+        // The image-diff program settings are written to Options as they are
+        // edited, so the values from opening the dialog are kept for OK/Cancel.
+        private string m_oldImageDiffExecutablePath;
+        private string m_oldImageDiffExecutableArguments;
+        private string m_oldImageDiff2ExecutablePath;
+        private string m_oldImageDiff2ExecutableArguments;
         private bool m_accepted = false;
 
         private Button m_okButton;
@@ -230,6 +237,10 @@ namespace AntiDupl.NET.WinForms
             m_newCoreOptions = m_oldCoreOptions.Clone();  //new created options
             m_defaultCoreOptions = new CoreOptions(m_core, m_options.onePath); //default options
             m_oldResultsOptions = m_options.resultsOptions.Clone();
+            m_oldImageDiffExecutablePath = m_options.imageDiffExecutablePath;
+            m_oldImageDiffExecutableArguments = m_options.imageDiffExecutableArguments;
+            m_oldImageDiff2ExecutablePath = m_options.imageDiff2ExecutablePath;
+            m_oldImageDiff2ExecutableArguments = m_options.imageDiff2ExecutableArguments;
             InitializeComponent();
             RestoreWindowSize();
             ThemeColors.Apply(this);
@@ -730,7 +741,52 @@ namespace AntiDupl.NET.WinForms
                 m_options.resultsOptions.PenThickness = m_penThicknessLabeledIntegerEdit.Value;
                 UpdateHighlightItemsEnabling();
                 m_options.resultsOptions.RaiseEventOnHighlightDifferenceChange();
+                UpdateOkButtonEnabling();
             }
+        }
+
+        /// <summary>
+        /// The highlight settings are applied live (and reverted on cancel), so
+        /// they are not part of the core options that OK normally compares.
+        /// </summary>
+        private bool HighlightOptionsChanged()
+        {
+            ResultsOptions current = m_options.resultsOptions;
+            ResultsOptions original = m_oldResultsOptions;
+            if (current == null || original == null)
+                return false;
+
+            return current.HighlightDifference != original.HighlightDifference ||
+                Math.Abs(current.DifferenceThreshold - original.DifferenceThreshold) > 0.0001f ||
+                current.NotHighlightIfFragmentsMoreThan != original.NotHighlightIfFragmentsMoreThan ||
+                current.NotHighlightMaxFragments != original.NotHighlightMaxFragments ||
+                current.HighlightAllDifferences != original.HighlightAllDifferences ||
+                current.MaxFragmentsForHighlight != original.MaxFragmentsForHighlight ||
+                current.AmountOfFragmentsOnX != original.AmountOfFragmentsOnX ||
+                current.AmountOfFragmentsOnY != original.AmountOfFragmentsOnY ||
+                current.NormalizedSizeOfImage != original.NormalizedSizeOfImage ||
+                current.PenThickness != original.PenThickness;
+        }
+
+        private bool ImageDiffOptionsChanged()
+        {
+            return !string.Equals(m_options.imageDiffExecutablePath, m_oldImageDiffExecutablePath) ||
+                !string.Equals(m_options.imageDiffExecutableArguments, m_oldImageDiffExecutableArguments) ||
+                !string.Equals(m_options.imageDiff2ExecutablePath, m_oldImageDiff2ExecutablePath) ||
+                !string.Equals(m_options.imageDiff2ExecutableArguments, m_oldImageDiff2ExecutableArguments);
+        }
+
+        /// <summary>
+        /// OK is available when anything on any tab differs from what the
+        /// dialog opened with: core options, highlighting, image-diff programs
+        /// or the image preview (hover zoom) settings.
+        /// </summary>
+        private void UpdateOkButtonEnabling()
+        {
+            m_okButton.Enabled = !m_oldCoreOptions.Equals(m_newCoreOptions) ||
+                HighlightOptionsChanged() ||
+                ImageDiffOptionsChanged() ||
+                ImagePreviewOptionsChanged();
         }
  
         /// <summary>
@@ -1066,7 +1122,7 @@ namespace AntiDupl.NET.WinForms
                 m_inited = true;
             }
 
-            m_okButton.Enabled = !m_oldCoreOptions.Equals(m_newCoreOptions);
+            UpdateOkButtonEnabling();
             m_setDefaultButton.Enabled = !m_defaultCoreOptions.Equals(m_newCoreOptions) ||
                 (m_hoverZoomEnabledCheckBox != null && !AreImagePreviewOptionsDefault());
 
@@ -1157,6 +1213,10 @@ namespace AntiDupl.NET.WinForms
         {
             if (!m_accepted)
             {
+                m_options.imageDiffExecutablePath = m_oldImageDiffExecutablePath;
+                m_options.imageDiffExecutableArguments = m_oldImageDiffExecutableArguments;
+                m_options.imageDiff2ExecutablePath = m_oldImageDiff2ExecutablePath;
+                m_options.imageDiff2ExecutableArguments = m_oldImageDiff2ExecutableArguments;
                 m_oldResultsOptions.CopyHighlightTo(m_options.resultsOptions);
                 m_options.resultsOptions.RaiseEventOnHighlightDifferenceChange();
             }

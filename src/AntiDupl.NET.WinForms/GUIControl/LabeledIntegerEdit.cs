@@ -26,6 +26,7 @@ using System.Collections.Generic;
 using System.Text;
 using System.Windows.Forms;
 using System.ComponentModel;
+using System.Globalization;
 
 namespace AntiDupl.NET.WinForms
 {
@@ -38,6 +39,7 @@ namespace AntiDupl.NET.WinForms
         private int m_max = int.MaxValue;
         private int m_default = 0;
         private EventHandler m_valueChangedHandler;
+        private bool m_updatingText = false;
 
         public override String Text { get { return m_label.Text; } set { m_label.Text = value; } }
 
@@ -55,7 +57,7 @@ namespace AntiDupl.NET.WinForms
                 {
                     m_value = value;
                 }
-                m_textBox.Text = m_value.ToString();
+                SetText(m_value.ToString());
             }
         }
 
@@ -69,7 +71,7 @@ namespace AntiDupl.NET.WinForms
                 m_max = Math.Max(m_max, m_min);
                 m_default = Math.Max(m_default, m_min);
                 m_value = Math.Max(m_value, m_min);
-                m_textBox.Text = m_value.ToString();
+                SetText(m_value.ToString());
             }
         }
 
@@ -83,7 +85,7 @@ namespace AntiDupl.NET.WinForms
                 m_min = Math.Min(m_min, m_max);
                 m_default = Math.Min(m_default, m_max);
                 m_value = Math.Min(m_value, m_max);
-                m_textBox.Text = m_value.ToString();
+                SetText(m_value.ToString());
             }
         }
 
@@ -118,7 +120,11 @@ namespace AntiDupl.NET.WinForms
             m_textBox.Padding = new Padding(0, 0, 0, 0);
             m_textBox.Margin = new Padding(0, 0, 0, 0);
             m_textBox.Multiline = false;
-            m_textBox.KeyUp += new KeyEventHandler(OnTextBoxKeyUp);
+            // Digits only: an active Chinese (Bopomofo/Pinyin) IME turns number
+            // keys into composition text, which this field cannot use.
+            m_textBox.ImeMode = ImeMode.Disable;
+            m_textBox.TextChanged += new EventHandler(OnTextBoxTextChanged);
+            m_textBox.Leave += new EventHandler(OnTextBoxLeave);
             Controls.Add(ThemeColors.Framed(m_textBox), 0, 0);
 
             m_label = new System.Windows.Forms.Label();
@@ -127,29 +133,57 @@ namespace AntiDupl.NET.WinForms
             Controls.Add(m_label, 1, 0);
         }
 
-        private void OnTextBoxKeyUp(object sender, KeyEventArgs e)
+        private void SetText(string text)
         {
-            int old = m_value;
-
+            m_updatingText = true;
             try
             {
-                m_value = Convert.ToInt32(m_textBox.Text);
-                if (m_value > m_max || m_value < m_min)
-                {
-                    m_value = old;
-                }
+                m_textBox.Text = text;
             }
-            catch (System.Exception)
+            finally
             {
-                m_value = old;
+                m_updatingText = false;
             }
+        }
 
-            if (old != m_value && m_valueChangedHandler != null)
-            {
+        private bool TryParse(out int parsed)
+        {
+            return int.TryParse(m_textBox.Text.Trim(), NumberStyles.Integer, CultureInfo.InvariantCulture, out parsed);
+        }
+
+        private void Commit(int newValue, object sender, EventArgs e)
+        {
+            if (newValue == m_value)
+                return;
+
+            m_value = newValue;
+            if (m_valueChangedHandler != null)
                 m_valueChangedHandler(sender, e);
-            }
+        }
 
-            m_textBox.Text = m_value.ToString();
+        // The text is never rewritten while the user types, so it can be
+        // cleared and retyped freely. A complete, in-range number is accepted
+        // at once; anything else is ignored until the field loses focus.
+        private void OnTextBoxTextChanged(object sender, EventArgs e)
+        {
+            if (m_updatingText)
+                return;
+
+            int parsed;
+            if (TryParse(out parsed) && parsed >= m_min && parsed <= m_max)
+                Commit(parsed, sender, e);
+        }
+
+        // On leaving the field (which also happens before OK is processed) an
+        // out-of-range number is clamped and an unreadable one is discarded,
+        // and the box shows the value that is actually in effect.
+        private void OnTextBoxLeave(object sender, EventArgs e)
+        {
+            int parsed;
+            if (TryParse(out parsed))
+                Commit(Math.Max(m_min, Math.Min(m_max, parsed)), sender, e);
+
+            SetText(m_value.ToString());
         }
     }
 }
