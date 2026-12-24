@@ -282,7 +282,17 @@ namespace AntiDupl.NET.WinForms
                 Name = "AntiDupl startup load"
             };
             m_workerThread.Start();
-            ShowDialog();
+            try
+            {
+                ShowDialog();
+            }
+            finally
+            {
+                // A modal dialog is not disposed when it closes. Left alone it
+                // stays owned by the main window with its handle and controls,
+                // so every delete/undo/search made closing the program slower.
+                Dispose();
+            }
         }
 
         public void ExecuteFinish()
@@ -296,7 +306,17 @@ namespace AntiDupl.NET.WinForms
                 Name = "AntiDupl shutdown save"
             };
             m_workerThread.Start();
-            ShowDialog();
+            try
+            {
+                ShowDialog();
+            }
+            finally
+            {
+                // A modal dialog is not disposed when it closes. Left alone it
+                // stays owned by the main window with its handle and controls,
+                // so every delete/undo/search made closing the program slower.
+                Dispose();
+            }
         }
 
         void TimerCallback(Object obj, EventArgs eventArgs)

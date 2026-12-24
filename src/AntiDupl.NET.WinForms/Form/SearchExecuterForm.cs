@@ -68,6 +68,10 @@ namespace AntiDupl.NET.WinForms
         private DateTime m_startDateTime;
         private FormWindowState m_mainFormWindowState;
 
+        // Set once the dialog has really been closed. Hiding it (minimize to
+        // the tray) also makes ShowDialog return, but the search is still running.
+        private bool m_closed = false;
+
         // The main window layout when the search began. A finished search
         // must leave it exactly as the user arranged it.
         private Rectangle m_mainFormBounds;
@@ -387,11 +391,24 @@ namespace AntiDupl.NET.WinForms
             };
             m_workerThread.Start();
             m_stopButton.Enabled = true;
-            ShowDialog(m_mainForm);
+            try
+            {
+                ShowDialog(m_mainForm);
+            }
+            finally
+            {
+                // A modal dialog is not disposed when it closes. Left alone it
+                // stays owned by the main window with its handle and controls,
+                // so every delete/undo/search made closing the program slower.
+                // A merely hidden dialog (tray) is still in use: keep it.
+                if (m_closed)
+                    Dispose();
+            }
         }
 
         private void OnFormClosed(object sender, FormClosedEventArgs e)
         {
+            m_closed = true;
             m_timer.Stop();
             m_timer.Dispose();
             m_notifyIcon.Visible = false;
@@ -720,8 +737,18 @@ namespace AntiDupl.NET.WinForms
                 m_mainForm.Show();
                 WindowState = FormWindowState.Normal;
                 ShowDialog();
-                Activate();
+                ActivateOrDispose();
             }
+        }
+
+        // The dialog may have been closed while shown again from the tray or
+        // after a main-window resize: then nobody else is left to dispose it.
+        private void ActivateOrDispose()
+        {
+            if (m_closed)
+                Dispose();
+            else
+                Activate();
         }
 
         private void OnMinimizeToSystrayButtonClick(Object obj, EventArgs eventArgs)
@@ -741,7 +768,7 @@ namespace AntiDupl.NET.WinForms
             m_mainForm.Show();
             WindowState = FormWindowState.Normal;
             ShowDialog();
-            Activate();
+            ActivateOrDispose();
         }
 
         private void UpdateStrings()

@@ -188,7 +188,17 @@ namespace AntiDupl.NET.WinForms
             m_workerThread.Start();
 
             m_cancelButton.Enabled = false;
-            ShowDialog();
+            try
+            {
+                ShowDialog();
+            }
+            finally
+            {
+                // A modal dialog is not disposed when it closes. Left alone it
+                // stays owned by the main window with its handle and controls,
+                // so every delete/undo/search made closing the program slower.
+                Dispose();
+            }
         }
 
         private static void EnsureOperation(bool succeeded, string operation)

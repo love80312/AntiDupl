@@ -288,22 +288,22 @@ namespace AntiDupl.NET.WinForms
         {
             if(m_options.resultsOptions.viewMode == ResultsOptions.ViewMode.VerticalPairTable)
             {
-                SelectVerticalColumnsForm form =
-                    new SelectVerticalColumnsForm(m_mainSplitContainer.resultsListView, m_options);
-                form.ShowDialog();
+                using (SelectVerticalColumnsForm form =
+                    new SelectVerticalColumnsForm(m_mainSplitContainer.resultsListView, m_options))
+                    form.ShowDialog();
             }
             if (m_options.resultsOptions.viewMode == ResultsOptions.ViewMode.HorizontalPairTable)
             {
-                SelectHorizontalColumnsForm form =
-                    new SelectHorizontalColumnsForm(m_mainSplitContainer.resultsListView, m_options);
-                form.ShowDialog();
+                using (SelectHorizontalColumnsForm form =
+                    new SelectHorizontalColumnsForm(m_mainSplitContainer.resultsListView, m_options))
+                    form.ShowDialog();
             }
         }
 
         private void OnHotKeysClick(object sender, EventArgs e)
         {
-            SelectHotKeysForm form = new SelectHotKeysForm(m_options);
-            form.ShowDialog();
+            using (SelectHotKeysForm form = new SelectHotKeysForm(m_options))
+                form.ShowDialog();
         }
 
         public void StartSearchAction(object sender, EventArgs e)
@@ -454,15 +454,15 @@ namespace AntiDupl.NET.WinForms
             }
             else
             {
-                CorePathsForm form = new CorePathsForm(m_core, m_options, m_coreOptions);
-                form.ShowDialog(m_mainForm);
+                using (CorePathsForm form = new CorePathsForm(m_core, m_options, m_coreOptions))
+                    form.ShowDialog(m_mainForm);
             }
         }
 
         public void OptionsAction(object sender, EventArgs e)
         {
-            CoreOptionsForm form = new CoreOptionsForm(m_core, m_options, m_coreOptions);
-            form.ShowDialog();
+            using (CoreOptionsForm form = new CoreOptionsForm(m_core, m_options, m_coreOptions))
+                form.ShowDialog();
         }
 
         private void UseOnePathAction(object sender, EventArgs e)
@@ -502,8 +502,8 @@ namespace AntiDupl.NET.WinForms
 
         private void AboutProgramAction(object sender, EventArgs e)
         {
-            AboutProgramForm aboutProgramForm = new AboutProgramForm(m_core);
-            aboutProgramForm.ShowDialog();
+            using (AboutProgramForm aboutProgramForm = new AboutProgramForm(m_core))
+                aboutProgramForm.ShowDialog();
         }
 
         private void OnCheckingForUpdatesClick(object sender, EventArgs e)
