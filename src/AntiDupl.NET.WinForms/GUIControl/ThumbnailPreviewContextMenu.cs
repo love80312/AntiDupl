@@ -97,16 +97,7 @@ namespace AntiDupl.NET.WinForms
 
         private void OpenImage(object sender, EventArgs e)
         {
-            ProcessStartInfo startInfo = new ProcessStartInfo();
-            startInfo.FileName = m_thumbnailPreview.ImageInfo.path;
-            try
-            {
-                Process.Start(startInfo);
-            }
-            catch (System.Exception exeption)
-            {
-                MessageBox.Show(exeption.Message);
-            }
+            ImageOpener.OpenFile(m_thumbnailPreview.ImageInfo.path);
         }
 
         private void OpenFolder(object sender, EventArgs e)

@@ -6,6 +6,8 @@ namespace AntiDupl.NET.WinForms
     public partial class Strings
     {
         public string ColorModeMenuItem_EyeCareMenuItem_Text;
+        public string ImageDiffOpener_NotConfigured;
+        public string ImageDiffOpener_ProgramNotFound;
     }
 
     internal static class StringsDefaultEnglishAdditional
@@ -13,6 +15,10 @@ namespace AntiDupl.NET.WinForms
         internal static void CopyTo(Strings s)
         {
             s.ColorModeMenuItem_EyeCareMenuItem_Text = "Eye-care (soft green)";
+            s.ImageDiffOpener_NotConfigured =
+                "No external image difference tool is set. Choose its executable in Options > Image Difftool, then try again.";
+            s.ImageDiffOpener_ProgramNotFound =
+                "The external image difference tool was not found:\r\n{0}\r\nCheck the path in Options > Image Difftool.";
             s.SearchExecuterForm_ImageDatabaseLoadFailedWarning =
                 "The image-analysis cache could not be loaded. This search will continue without the cache and analyse the images again.\r\nCache folder: {0}";
             s.SearchExecuterForm_ImageDatabaseSaveFailedWarning =

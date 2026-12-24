@@ -132,6 +132,7 @@ namespace AntiDupl.NET.WinForms
                 }
                 else
                 {
+                    startInfo.UseShellExecute = true; // a folder is opened through the shell
                     startInfo.FileName = imageInfo.GetDirectoryString();
                 }
                 var process = Process.Start(startInfo);

@@ -1,10 +1,7 @@
 ﻿using System;
-using System.Collections.Generic;
 using System.Diagnostics;
-using System.Linq;
-using System.Text;
+using System.IO;
 using System.Threading;
-using System.Threading.Tasks;
 using System.Windows.Forms;
 
 namespace AntiDupl.NET.WinForms
@@ -12,22 +9,41 @@ namespace AntiDupl.NET.WinForms
     static public class ImageDiffOpener
     {
         /// <summary>
-        /// Opens the specified file using its default application.
+        /// Opens two images in the configured external difference tool. A tool
+        /// that is not set or cannot be found is reported in the interface language.
         /// </summary>
         static public void OpenFiles(string filePathFirstImage, string filePathSecondImage, string executablePath, string executableArguments)
         {
-            ProcessStartInfo startInfo = new ProcessStartInfo();
-            startInfo.FileName = executablePath;
-            startInfo.Arguments = executableArguments.Replace("%1",filePathFirstImage).Replace("%2",filePathSecondImage);
-            startInfo.WindowStyle = ProcessWindowStyle.Maximized;
+            Strings strings = Resources.Strings.Current ?? new Strings();
+
+            string program = (executablePath ?? string.Empty).Trim().Trim('"').Trim();
+            if (program.Length == 0)
+            {
+                MessageBox.Show(strings.ImageDiffOpener_NotConfigured);
+                return;
+            }
+            if (Path.IsPathRooted(program) && !File.Exists(program))
+            {
+                MessageBox.Show(string.Format(strings.ImageDiffOpener_ProgramNotFound, program));
+                return;
+            }
+
             try
             {
-                var process = Process.Start(startInfo);
-                Thread.Sleep(System.TimeSpan.FromMilliseconds(100));
+                ProcessStartInfo startInfo = new ProcessStartInfo();
+                startInfo.FileName = program;
+                startInfo.Arguments = (executableArguments ?? string.Empty)
+                    .Replace("%1", filePathFirstImage ?? string.Empty)
+                    .Replace("%2", filePathSecondImage ?? string.Empty);
+                startInfo.WindowStyle = ProcessWindowStyle.Maximized;
+                using (Process.Start(startInfo))
+                {
+                    Thread.Sleep(TimeSpan.FromMilliseconds(100));
+                }
             }
-            catch (System.Exception exeption)
+            catch (Exception exception)
             {
-                MessageBox.Show(exeption.Message);
+                MessageBox.Show(exception.Message);
             }
         }
     }

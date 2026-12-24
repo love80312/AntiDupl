@@ -77,9 +77,8 @@ namespace AntiDupl.NET.WinForms
         private void OnImageDoubleClicked(object sender, System.EventArgs e)
         {
             PictureBox pictureBox = (PictureBox)sender;
-            ProcessStartInfo startInfo = new ProcessStartInfo();
-            startInfo.FileName = pictureBox.ImageLocation;
-            Process.Start(startInfo);
+            if (!string.IsNullOrEmpty(pictureBox.ImageLocation))
+                ImageOpener.OpenFile(pictureBox.ImageLocation);
         }
 
         private void OnButtonClicked(object sender, System.EventArgs e)

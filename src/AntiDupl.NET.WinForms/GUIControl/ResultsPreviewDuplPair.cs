@@ -202,9 +202,8 @@ namespace AntiDupl.NET.WinForms
         private void OnImageDoubleClicked(object sender, System.EventArgs e)
         {
             PictureBox pictureBox = (PictureBox)sender;
-            ProcessStartInfo startInfo = new ProcessStartInfo();
-            startInfo.FileName = pictureBox.ImageLocation;
-            Process.Start(startInfo);
+            if (!string.IsNullOrEmpty(pictureBox.ImageLocation))
+                ImageOpener.OpenFile(pictureBox.ImageLocation);
         }
 
         private void OnOpenBothFoldersButtonClicked(object sender, System.EventArgs e)
@@ -515,8 +514,11 @@ namespace AntiDupl.NET.WinForms
                 ++_highlightGeneration;
                 HighlightCompleteEvent -= new HighlightCompleteDelegate(HighlightCompleteEventHandler);
                 _highlightStop = true;
+                // The worker is a background thread that checks the stop flag and
+                // only reads its own copies of the image data, so closing does
+                // not have to wait for it to finish its current step.
                 if (_thread != null && _thread.IsAlive)
-                    _thread.Join();
+                    _thread.Join(150);
                 _thread = null;
 
                 // The base layout is disposable and detaches reusable children;
