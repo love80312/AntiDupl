@@ -125,12 +125,21 @@ namespace AntiDupl.NET.WinForms
             m_textBox.ImeMode = ImeMode.Disable;
             m_textBox.TextChanged += new EventHandler(OnTextBoxTextChanged);
             m_textBox.Leave += new EventHandler(OnTextBoxLeave);
+            m_textBox.Enter += new EventHandler(OnTextBoxEnter);
             Controls.Add(ThemeColors.Framed(m_textBox), 0, 0);
 
             m_label = new System.Windows.Forms.Label();
             m_label.AutoSize = true;
             m_label.Padding = new Padding(0, 5, 5, 5);
             Controls.Add(m_label, 1, 0);
+        }
+
+        // Entering the field selects the number, so typing replaces it instead
+        // of being appended to it (which would usually be out of range).
+        private void OnTextBoxEnter(object sender, EventArgs e)
+        {
+            if (m_textBox.IsHandleCreated)
+                m_textBox.BeginInvoke(new Action(m_textBox.SelectAll));
         }
 
         private void SetText(string text)

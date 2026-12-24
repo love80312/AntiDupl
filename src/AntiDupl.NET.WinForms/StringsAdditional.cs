@@ -8,6 +8,7 @@ namespace AntiDupl.NET.WinForms
         public string ColorModeMenuItem_EyeCareMenuItem_Text;
         public string ImageDiffOpener_NotConfigured;
         public string ImageDiffOpener_ProgramNotFound;
+        public string ProgressForm_NothingToApply;
     }
 
     internal static class StringsDefaultEnglishAdditional
@@ -17,6 +18,8 @@ namespace AntiDupl.NET.WinForms
             s.ColorModeMenuItem_EyeCareMenuItem_Text = "Eye-care (soft green)";
             s.ImageDiffOpener_NotConfigured =
                 "No external image difference tool is set. Choose its executable in Options > Image Difftool, then try again.";
+            s.ProgressForm_NothingToApply =
+                "No selected item could be changed by this action. The files may already have the same name or folder, no longer exist, or be in use by another program.";
             s.ImageDiffOpener_ProgramNotFound =
                 "The external image difference tool was not found:\r\n{0}\r\nCheck the path in Options > Image Difftool.";
             s.SearchExecuterForm_ImageDatabaseLoadFailedWarning =

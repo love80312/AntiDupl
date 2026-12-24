@@ -386,6 +386,17 @@ namespace AntiDupl.NET.WinForms
             catch (EntryPointNotFoundException) { }
         }
 
+        /// <summary>
+        /// Background behind the suggested-action (hint) icons in the results
+        /// table. The red marks stand out on white but are weak on the soft
+        /// green eye-care surfaces, so they get a warm cream tile there.
+        /// Empty means: keep the normal cell colour.
+        /// </summary>
+        static public Color HintIconBackground
+        {
+            get { return EyeCare ? Color.FromArgb(0xFA, 0xF0, 0xD7) : Color.Empty; }
+        }
+
         static public Color Worse
         {
             get

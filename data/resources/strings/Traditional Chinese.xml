@@ -310,4 +310,5 @@
   <CoreOptionsForm_AlgorithmComparingThresholdDescription>差異門檻只適合在同一種演算法內比較，不同演算法的數值不能直接互換。切換演算法時會套用該演算法自己的範圍與預設值：均方根差異預設 5（範圍上限 15）；SSIM 預設 20；局部色彩預設 4；區塊 SSIM 預設 20；Hybrid 預設 5（SSIM、局部色彩、區塊 SSIM 及 Hybrid 的範圍上限均為 50）。通常門檻越高越寬鬆，納入的候選越多；門檻越低則越嚴格。建議先使用預設值，再依結果逐步調整。&#xA;Alpha 處理：具有 Alpha 通道的圖片會將透明度差異納入比對；完全透明像素中不可見的 RGB 顏色不會額外造成差異。</CoreOptionsForm_AlgorithmComparingThresholdDescription>
   <ImageDiffOpener_NotConfigured>尚未設定外部圖片差異工具。請到「選項」→「外部圖片差異工具」指定執行檔路徑後再試一次。</ImageDiffOpener_NotConfigured>
   <ImageDiffOpener_ProgramNotFound>找不到外部圖片差異工具：&#xA;{0}&#xA;請到「選項」→「外部圖片差異工具」確認路徑。</ImageDiffOpener_ProgramNotFound>
+  <ProgressForm_NothingToApply>沒有任何選取的項目能執行此動作。可能原因：檔名或所在資料夾已經相同、檔案已不存在或已被移除、檔案正被其他程式使用。</ProgressForm_NothingToApply>
 </Strings>

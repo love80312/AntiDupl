@@ -258,4 +258,5 @@
   <ImagePreviewPanel_EXIF_Tooltip_UserComment>备注：</ImagePreviewPanel_EXIF_Tooltip_UserComment>
   <ImageDiffOpener_NotConfigured>尚未设置外部图像差异工具。请到“选项”→“图像差异工具”指定可执行文件路径后再试。</ImageDiffOpener_NotConfigured>
   <ImageDiffOpener_ProgramNotFound>找不到外部图像差异工具：&#xA;{0}&#xA;请到“选项”→“图像差异工具”确认路径。</ImageDiffOpener_ProgramNotFound>
+  <ProgressForm_NothingToApply>没有任何选中的项目能执行此操作。可能原因：文件名或所在文件夹已经相同、文件已不存在或已被移除、文件正被其他程序使用。</ProgressForm_NothingToApply>
 </Strings>

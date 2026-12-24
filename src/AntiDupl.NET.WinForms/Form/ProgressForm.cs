@@ -89,6 +89,10 @@ namespace AntiDupl.NET.WinForms
         /// <summary>Indicates whether the result table must be refreshed.</summary>
         private bool m_updateResults = true;
 
+        // The native action reports failure when no selected result could be
+        // changed (equal names, file gone or busy). That is not a core fault.
+        private bool m_nothingApplied = false;
+
         private Button m_cancelButton;
         private ProgressPanel m_progressPanel;
         private TableLayoutPanel m_mainTableLayoutPanel;
@@ -179,6 +183,7 @@ namespace AntiDupl.NET.WinForms
             m_cancelRequested = false;
             m_workerException = null;
             m_updateResults = false;
+            m_nothingApplied = false;
             m_timer.Start();
             m_workerThread = new Thread(CoreThreadTask)
             {
@@ -191,6 +196,8 @@ namespace AntiDupl.NET.WinForms
             try
             {
                 ShowDialog();
+                if (m_nothingApplied && GetWorkerException() == null)
+                    MessageBox.Show((Resources.Strings.Current ?? new Strings()).ProgressForm_NothingToApply);
             }
             finally
             {
@@ -240,7 +247,7 @@ namespace AntiDupl.NET.WinForms
                         m_updateResults = true;
                         bool applySucceeded = m_core.ApplyToResult(m_action, m_target);
                         m_updateResults = applySucceeded || m_cancelRequested;
-                        EnsureOperation(m_updateResults || m_cancelRequested, "Apply result action");
+                        m_nothingApplied = !applySucceeded && !m_cancelRequested;
                         m_type = Type.ClearTemporary;
                         EnsureOperation(m_core.Clear(CoreDll.FileType.Temporary), "Clear temporary data");
                         break;
