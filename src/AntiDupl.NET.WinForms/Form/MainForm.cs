@@ -151,7 +151,12 @@ namespace AntiDupl.NET.WinForms
             Controls.Add(m_mainStatusStrip);
             Controls.Add(m_mainMenu);
 
-            FormClosing += (closingSender, closingArgs) => PerfTrace.Mark("MainForm closing (close requested)");
+            FormClosing += (closingSender, closingArgs) =>
+            {
+                PerfTrace.Mark("MainForm closing (close requested)");
+                PerfTrace.HookControls(this);
+            };
+            Deactivate += (deactivateSender, deactivateArgs) => PerfTrace.Mark("MainForm Deactivate");
             FormClosed += OnFormClosed;
             Shown += OnFormShown;
             Resize += OnWindowBoundsChanged;

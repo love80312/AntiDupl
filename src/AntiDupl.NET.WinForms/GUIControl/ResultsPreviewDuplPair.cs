@@ -214,8 +214,13 @@ namespace AntiDupl.NET.WinForms
 
         private void OnOpenBothImagesButtonClicked(object sender, System.EventArgs e)
         {
-            ImageOpener.OpenFile(m_firstImagePreviewPanel.CurrentImageInfo.path);
-            ImageOpener.OpenFile(m_secondImagePreviewPanel.CurrentImageInfo.path);
+            CoreImageInfo first = m_firstImagePreviewPanel.CurrentImageInfo;
+            CoreImageInfo second = m_secondImagePreviewPanel.CurrentImageInfo;
+            if (first == null || second == null)
+                return;
+
+            ImageOpener.OpenFile(first.path);
+            ImageOpener.OpenFile(second.path);
         }
 
         private void OnOpenExternDiffImagesClicked(object sender, System.EventArgs e)

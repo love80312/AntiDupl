@@ -1,6 +1,7 @@
 using System;
 using System.Diagnostics;
 using System.IO;
+using System.Windows.Forms;
 
 namespace AntiDupl.NET.WinForms
 {
@@ -35,6 +36,26 @@ namespace AntiDupl.NET.WinForms
                 }
                 return s_enabled;
             }
+        }
+
+        /// <summary>
+        /// Logs when each control (below root) is hidden, loses focus, loses its
+        /// window handle or is disposed, to show which one is slow while the
+        /// main window closes. Does nothing unless the trace is enabled.
+        /// </summary>
+        public static void HookControls(Control root)
+        {
+            if (root == null || !Enabled)
+                return;
+
+            string name = root.GetType().Name + (string.IsNullOrEmpty(root.Name) ? string.Empty : "(" + root.Name + ")");
+            root.VisibleChanged += (sender, e) => Mark(name + " VisibleChanged visible=" + root.Visible);
+            root.Leave += (sender, e) => Mark(name + " Leave");
+            root.HandleDestroyed += (sender, e) => Mark(name + " HandleDestroyed");
+            root.Disposed += (sender, e) => Mark(name + " Disposed");
+
+            foreach (Control child in root.Controls)
+                HookControls(child);
         }
 
         public static void Mark(string what)
