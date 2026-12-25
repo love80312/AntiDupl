@@ -677,7 +677,7 @@ namespace AntiDupl.NET.WinForms
             if (!m_core.SortResult(sortType, direction == ListSortDirection.Ascending))
             {
                 dataGridViewColumn.HeaderCell.SortGlyphDirection = SortOrder.None;
-                MessageBox.Show(FindForm(),
+                MessageDialog.Show(FindForm(),
                     "The AntiDupl core could not sort the current results.",
                     Application.ProductName,
                     MessageBoxButtons.OK,
@@ -893,7 +893,7 @@ namespace AntiDupl.NET.WinForms
             int nativeIndex = m_results.Length > 0 ? index : -1;
             if (!m_core.SetCurrent(nativeIndex))
             {
-                MessageBox.Show(FindForm(),
+                MessageDialog.Show(FindForm(),
                     "The AntiDupl core could not change the current result.",
                     Application.ProductName,
                     MessageBoxButtons.OK,
@@ -973,7 +973,7 @@ namespace AntiDupl.NET.WinForms
 
             if (!m_core.SetSelection((uint)beginRowIndex, (uint)(endRowIndex - beginRowIndex), value))
             {
-                MessageBox.Show(FindForm(),
+                MessageDialog.Show(FindForm(),
                     "The AntiDupl core could not update the result selection.",
                     Application.ProductName,
                     MessageBoxButtons.OK,

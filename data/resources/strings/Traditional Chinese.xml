@@ -311,4 +311,12 @@
   <ImageDiffOpener_NotConfigured>尚未設定外部圖片差異工具。請到「選項」→「外部圖片差異工具」指定執行檔路徑後再試一次。</ImageDiffOpener_NotConfigured>
   <ImageDiffOpener_ProgramNotFound>找不到外部圖片差異工具：&#xA;{0}&#xA;請到「選項」→「外部圖片差異工具」確認路徑。</ImageDiffOpener_ProgramNotFound>
   <ProgressForm_NothingToApply>沒有任何選取的項目能執行此動作。可能原因：檔名或所在資料夾已經相同、檔案已不存在或已被移除、檔案正被其他程式使用。</ProgressForm_NothingToApply>
+  <HighlightHelp_HighlightDifference>在預覽圖上用框線標出兩張圖片不同的位置。關閉時不計算、也不顯示標記。</HighlightHelp_HighlightDifference>
+  <HighlightHelp_DifferenceThreshold>圖片會被切成小區塊逐塊比對，區塊的相似度（%）低於這個值就視為「有差異」。數值越高越敏感（99.9 連極細微的差別都會標出）；調低則只標出明顯的差異。</HighlightHelp_DifferenceThreshold>
+  <HighlightHelp_NotHighlightIfFragments>當分開的差異區域數量超過右邊的上限時，整張圖都不標示：差異太多時標記只會讓畫面雜亂。取消勾選則一律標示。</HighlightHelp_NotHighlightIfFragments>
+  <HighlightHelp_HighlightAll>勾選：標出全部差異區域。取消勾選：只標出最不相似的幾個區域，數量由下一項決定。</HighlightHelp_HighlightAll>
+  <HighlightHelp_MaxFragments>只有在取消「標示所有差異」時才有作用：最多為幾個最不相似的區域加上框線。</HighlightHelp_MaxFragments>
+  <HighlightHelp_FragmentGrid>比對時把圖片切成「X 軸 × Y 軸」格。格數越多，標記越精細但計算越慢；格數越少，標記範圍越粗。</HighlightHelp_FragmentGrid>
+  <HighlightHelp_NormalizedSize>標示前會先把兩張圖縮放成這個邊長（像素）的正方形再比對，也能讓不同尺寸的圖片對齊。越大越精細，但越慢、越耗記憶體。</HighlightHelp_NormalizedSize>
+  <HighlightHelp_PenThickness>標記框線的粗細（像素）。只影響外觀，不影響比對結果。</HighlightHelp_PenThickness>
 </Strings>

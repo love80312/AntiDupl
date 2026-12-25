@@ -197,7 +197,7 @@ namespace AntiDupl.NET.WinForms
             {
                 ShowDialog();
                 if (m_nothingApplied && GetWorkerException() == null)
-                    MessageBox.Show((Resources.Strings.Current ?? new Strings()).ProgressForm_NothingToApply);
+                    MessageDialog.Show((Resources.Strings.Current ?? new Strings()).ProgressForm_NothingToApply);
             }
             finally
             {
@@ -370,7 +370,7 @@ namespace AntiDupl.NET.WinForms
 
             if (displayException != null)
             {
-                MessageBox.Show(this,
+                MessageDialog.Show(this,
                     displayException.Message,
                     Application.ProductName,
                     MessageBoxButtons.OK,

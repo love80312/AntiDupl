@@ -387,14 +387,23 @@ namespace AntiDupl.NET.WinForms
         }
 
         /// <summary>
-        /// Background behind the suggested-action (hint) icons in the results
-        /// table. The red marks stand out on white but are weak on the soft
-        /// green eye-care surfaces, so they get a warm cream tile there.
-        /// Empty means: keep the normal cell colour.
+        /// Background of a toolbar button the program recommends (e.g. which of
+        /// two images to delete). It is the toolbar colour with a third of red
+        /// mixed in, the same rule the standard theme uses, but computed from
+        /// the themed toolbar colour. Empty when the custom renderer is off.
         /// </summary>
-        static public Color HintIconBackground
+        static public Color HintButtonBackground
         {
-            get { return EyeCare ? Color.FromArgb(0xFA, 0xF0, 0xD7) : Color.Empty; }
+            get
+            {
+                if (!Themed)
+                    return Color.Empty;
+                Color back = ToolStripBackground;
+                return Color.FromArgb(
+                    (back.R * 2 + 255) / 3,
+                    (back.G * 2) / 3,
+                    (back.B * 2) / 3);
+            }
         }
 
         static public Color Worse

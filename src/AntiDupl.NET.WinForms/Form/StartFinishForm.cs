@@ -388,7 +388,7 @@ namespace AntiDupl.NET.WinForms
             m_timer.Dispose();
             if (m_workerException != null)
             {
-                MessageBox.Show(this,
+                MessageDialog.Show(this,
                     m_workerException.Message,
                     Application.ProductName,
                     MessageBoxButtons.OK,

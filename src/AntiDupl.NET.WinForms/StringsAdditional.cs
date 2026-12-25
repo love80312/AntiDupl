@@ -9,6 +9,14 @@ namespace AntiDupl.NET.WinForms
         public string ImageDiffOpener_NotConfigured;
         public string ImageDiffOpener_ProgramNotFound;
         public string ProgressForm_NothingToApply;
+        public string HighlightHelp_HighlightDifference;
+        public string HighlightHelp_DifferenceThreshold;
+        public string HighlightHelp_NotHighlightIfFragments;
+        public string HighlightHelp_HighlightAll;
+        public string HighlightHelp_MaxFragments;
+        public string HighlightHelp_FragmentGrid;
+        public string HighlightHelp_NormalizedSize;
+        public string HighlightHelp_PenThickness;
     }
 
     internal static class StringsDefaultEnglishAdditional
@@ -18,6 +26,22 @@ namespace AntiDupl.NET.WinForms
             s.ColorModeMenuItem_EyeCareMenuItem_Text = "Eye-care (soft green)";
             s.ImageDiffOpener_NotConfigured =
                 "No external image difference tool is set. Choose its executable in Options > Image Difftool, then try again.";
+            s.HighlightHelp_HighlightDifference =
+                "Draws a frame on the preview where the two images differ. When off, nothing is calculated or drawn.";
+            s.HighlightHelp_DifferenceThreshold =
+                "The images are cut into small blocks and compared block by block. A block whose similarity (%) is below this value counts as different. Higher = more sensitive (99.9 marks almost any tiny change); lower = only clear differences.";
+            s.HighlightHelp_NotHighlightIfFragments =
+                "When the number of separate difference areas is larger than the limit, nothing is marked: with that many differences the frames only clutter the picture. Turn off to always mark.";
+            s.HighlightHelp_HighlightAll =
+                "On: every difference area is marked. Off: only the most different areas are marked, as many as set in the next field.";
+            s.HighlightHelp_MaxFragments =
+                "Only used when \"mark all differences\" is off: how many of the most different areas get a frame.";
+            s.HighlightHelp_FragmentGrid =
+                "The picture is divided into a grid of this many blocks across (X) and down (Y). More blocks = finer frames but slower; fewer = coarser frames.";
+            s.HighlightHelp_NormalizedSize =
+                "Both images are first scaled to a square of this size (pixels) before comparing, which also lines up images of different sizes. Larger = more detail, but slower and more memory.";
+            s.HighlightHelp_PenThickness =
+                "Thickness of the marking frame in pixels. Only affects how it looks, not the comparison.";
             s.ProgressForm_NothingToApply =
                 "No selected item could be changed by this action. The files may already have the same name or folder, no longer exist, or be in use by another program.";
             s.ImageDiffOpener_ProgramNotFound =

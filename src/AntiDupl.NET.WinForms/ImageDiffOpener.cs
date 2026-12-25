@@ -19,12 +19,12 @@ namespace AntiDupl.NET.WinForms
             string program = (executablePath ?? string.Empty).Trim().Trim('"').Trim();
             if (program.Length == 0)
             {
-                MessageBox.Show(strings.ImageDiffOpener_NotConfigured);
+                MessageDialog.Show(strings.ImageDiffOpener_NotConfigured);
                 return;
             }
             if (Path.IsPathRooted(program) && !File.Exists(program))
             {
-                MessageBox.Show(string.Format(strings.ImageDiffOpener_ProgramNotFound, program));
+                MessageDialog.Show(string.Format(strings.ImageDiffOpener_ProgramNotFound, program));
                 return;
             }
 
@@ -43,7 +43,7 @@ namespace AntiDupl.NET.WinForms
             }
             catch (Exception exception)
             {
-                MessageBox.Show(exception.Message);
+                MessageDialog.Show(exception.Message);
             }
         }
     }

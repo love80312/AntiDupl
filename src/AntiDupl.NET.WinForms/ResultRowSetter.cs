@@ -355,7 +355,6 @@ namespace AntiDupl.NET.WinForms
                 case CoreDll.HintType.DeleteFirst:
                     cells[(int)ResultsListView.ColumnsTypeHorizontal.Hint].Value = m_deleteDefectIcon;
                     cells[(int)ResultsListView.ColumnsTypeHorizontal.Hint].ToolTipText = m_deleteDefectIconToolTipText;
-                    ApplyHintBackground(cells[(int)ResultsListView.ColumnsTypeHorizontal.Hint]);
                     break;
                 default:
                     cells[(int)ResultsListView.ColumnsTypeHorizontal.Hint].Value = m_nullIcon;
@@ -552,8 +551,6 @@ namespace AntiDupl.NET.WinForms
                     cells[(int)ResultsListView.ColumnsTypeVertical.Hint].Value = m_renameSecondToFirstVerticalIcon;
                     break;
             }
-            if (result.hint != CoreDll.HintType.None)
-                ApplyHintBackground(cells[(int)ResultsListView.ColumnsTypeVertical.Hint]);
 
             DataGridViewDoubleTextBoxCell doubleCell;
             
@@ -628,8 +625,6 @@ namespace AntiDupl.NET.WinForms
                     cells[(int)ResultsListView.ColumnsTypeHorizontal.Hint].Value = m_renameSecondToFirstHorizontalIcon;
                     break;
             }
-            if (result.hint != CoreDll.HintType.None)
-                ApplyHintBackground(cells[(int)ResultsListView.ColumnsTypeHorizontal.Hint]);
 
             for (int col = (int)ResultsListView.ColumnsTypeHorizontal.FirstFileName; col < (int)ResultsListView.ColumnsTypeHorizontal.Size; col++)
                 cells[col] = new DataGridViewTextBoxCell();
@@ -710,13 +705,6 @@ namespace AntiDupl.NET.WinForms
                 cells[(int)ResultsListView.ColumnsTypeHorizontal.FirstImageType].Style.ForeColor = ThemeColors.Worse;
                 cells[(int)ResultsListView.ColumnsTypeHorizontal.SecondImageType].Style.ForeColor = ThemeColors.Worse;
             }
-        }
-
-        private static void ApplyHintBackground(DataGridViewCell cell)
-        {
-            Color back = ThemeColors.HintIconBackground;
-            if (!back.IsEmpty)
-                cell.Style.BackColor = back;
         }
     }
 }

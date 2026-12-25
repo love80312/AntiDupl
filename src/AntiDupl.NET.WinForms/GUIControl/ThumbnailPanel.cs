@@ -345,7 +345,7 @@ namespace AntiDupl.NET.WinForms
             if (!m_core.SetSelection(m_group.id, m_index, selectionType))
             {
                 m_checkBox.Checked = !requestedSelection;
-                MessageBox.Show(FindForm(),
+                MessageDialog.Show(FindForm(),
                     "The AntiDupl core could not update the image selection.",
                     Application.ProductName,
                     MessageBoxButtons.OK,

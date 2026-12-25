@@ -177,7 +177,7 @@ namespace AntiDupl.NET.WinForms
             }
             catch (Exception exception)
             {
-                MessageBox.Show(
+                MessageDialog.Show(
                     string.Format("無法儲存程式設定。\r\n\r\n檔案：{0}\r\n錯誤：{1}", fileName, exception.Message),
                     Resources.ProductName,
                     MessageBoxButtons.OK,

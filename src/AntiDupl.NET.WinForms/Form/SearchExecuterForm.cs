@@ -572,7 +572,9 @@ namespace AntiDupl.NET.WinForms
         {
             Strings strings = Resources.Strings.Current;
             using (Form dialog = new Form())
+            using (Font messageFont = MessageDialog.CreateFont())
             {
+                dialog.Font = messageFont;
                 dialog.Text = Resources.ProductName;
                 dialog.FormBorderStyle = FormBorderStyle.FixedDialog;
                 dialog.StartPosition = FormStartPosition.CenterParent;

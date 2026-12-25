@@ -91,7 +91,7 @@ namespace AntiDupl.NET.WinForms
                 return;
 
             UpdateIcons();
-            MessageBox.Show(Resources.Strings.Current.ColorModeMenuItem_RestartMessage, Resources.ProductName,
+            MessageDialog.Show(Resources.Strings.Current.ColorModeMenuItem_RestartMessage, Resources.ProductName,
                 MessageBoxButtons.OK, MessageBoxIcon.Information);
         }
 

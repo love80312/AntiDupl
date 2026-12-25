@@ -139,13 +139,13 @@ namespace AntiDupl.NET.WinForms
             FileInfo newFileInfo = new FileInfo(dialog.FileName);
             if (newFileInfo.FullName != oldFileInfo.FullName && newFileInfo.Exists)
             {
-                MessageBox.Show(Resources.Strings.Current.ErrorMessage_FileAlreadyExists,
+                MessageDialog.Show(Resources.Strings.Current.ErrorMessage_FileAlreadyExists,
                     dialog.Title, MessageBoxButtons.OK, MessageBoxIcon.Error);
                 e.Cancel = true;
             }
             else if (newFileInfo.Extension != oldFileInfo.Extension && newFileInfo.Extension.Length > 0)
             {
-                e.Cancel = MessageBox.Show(Resources.Strings.Current.WarningMessage_ChangeFileExtension,
+                e.Cancel = MessageDialog.Show(Resources.Strings.Current.WarningMessage_ChangeFileExtension,
                     dialog.Title, MessageBoxButtons.OKCancel, MessageBoxIcon.Warning) == DialogResult.Cancel;
             }
         }

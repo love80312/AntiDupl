@@ -139,7 +139,7 @@ namespace AntiDupl.NET.WinForms
             if (Highlighted(e.Item))
                 Fill(e.Graphics, new Rectangle(Point.Empty, e.Item.Size), ThemeColors.Selection);
             else if (Themed)
-                Fill(e.Graphics, new Rectangle(Point.Empty, e.Item.Size), ThemeColors.ToolStripBackground);
+                Fill(e.Graphics, new Rectangle(Point.Empty, e.Item.Size), ButtonBackground(e.Item));
             else
                 base.OnRenderButtonBackground(e);
 
@@ -148,6 +148,15 @@ namespace AntiDupl.NET.WinForms
                 e.Graphics.Clip = originalClip;
                 originalClip.Dispose();
             }
+        }
+
+        // A button the program recommends carries ThemeColors.HintButtonBackground
+        // as its BackColor; the themed renderer used to ignore BackColor, so the
+        // recommendation was invisible in the eye-care and dark themes.
+        static private Color ButtonBackground(ToolStripItem item)
+        {
+            Color hint = ThemeColors.HintButtonBackground;
+            return !hint.IsEmpty && item.BackColor == hint ? hint : ThemeColors.ToolStripBackground;
         }
 
         protected override void OnRenderDropDownButtonBackground(ToolStripItemRenderEventArgs e)

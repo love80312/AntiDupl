@@ -120,7 +120,7 @@ namespace AntiDupl.NET.WinForms
                     missing.Add(path);
             }
             if (missing.Count > 0)
-                MessageBox.Show(string.Format(missingMessage, string.Join("\n", missing)),
+                MessageDialog.Show(string.Format(missingMessage, string.Join("\n", missing)),
                     Resources.ProductName, MessageBoxButtons.OK, MessageBoxIcon.Warning);
             return found.ToArray();
         }
@@ -245,7 +245,7 @@ namespace AntiDupl.NET.WinForms
                 Exception closeException = closeErrors.Count == 1
                     ? closeErrors[0]
                     : new AggregateException("One or more errors occurred while saving or releasing AntiDupl data.", closeErrors);
-                MessageBox.Show(
+                MessageDialog.Show(
                     closeException.Message,
                     Application.ProductName,
                     MessageBoxButtons.OK,

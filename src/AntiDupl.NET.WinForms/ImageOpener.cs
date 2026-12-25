@@ -21,7 +21,7 @@ namespace AntiDupl.NET.WinForms
             }
             catch (System.Exception exeption)
             {
-                MessageBox.Show(exeption.Message);
+                MessageDialog.Show(exeption.Message);
             }
         }
     }

@@ -61,7 +61,7 @@ namespace AntiDupl.NET.WinForms
             string text = CopyFileName != null ?
                 string.Format(strings.ErrorMessage_SettingsFileUnreadable, FileName, Reason, CopyFileName) :
                 string.Format(strings.ErrorMessage_SettingsFileUnreadableNotCopied, FileName, Reason);
-            MessageBox.Show(owner, text, Resources.ProductName, MessageBoxButtons.OK, MessageBoxIcon.Warning);
+            MessageDialog.Show(owner, text, Resources.ProductName, MessageBoxButtons.OK, MessageBoxIcon.Warning);
         }
     }
 }

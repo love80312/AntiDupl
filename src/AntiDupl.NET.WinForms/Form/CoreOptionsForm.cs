@@ -131,6 +131,7 @@ namespace AntiDupl.NET.WinForms
 
         // The image-diff program settings are written to Options as they are
         // edited, so the values from opening the dialog are kept for OK/Cancel.
+        private ToolTip m_highlightToolTip;
         private string m_oldImageDiffExecutablePath;
         private string m_oldImageDiffExecutableArguments;
         private string m_oldImageDiff2ExecutablePath;
@@ -749,6 +750,29 @@ namespace AntiDupl.NET.WinForms
         /// The highlight settings are applied live (and reverted on cancel), so
         /// they are not part of the core options that OK normally compares.
         /// </summary>
+        // Explains each highlight setting when the pointer rests on it.
+        private void UpdateHighlightToolTips(Strings s)
+        {
+            if (m_highlightToolTip == null)
+            {
+                m_highlightToolTip = new ToolTip();
+                m_highlightToolTip.AutoPopDelay = 30000;
+                m_highlightToolTip.InitialDelay = 300;
+                m_highlightToolTip.ReshowDelay = 100;
+            }
+
+            ToolTipHelper.SetAll(m_highlightToolTip, m_highlightDifferenceCheckBox, s.HighlightHelp_HighlightDifference);
+            ToolTipHelper.SetAll(m_highlightToolTip, m_difrentValue, s.HighlightHelp_DifferenceThreshold);
+            ToolTipHelper.SetAll(m_highlightToolTip, m_notHighlightIfFragmentsMoreThemCheckBox, s.HighlightHelp_NotHighlightIfFragments);
+            ToolTipHelper.SetAll(m_highlightToolTip, m_maxFragmentsForDisableHighlightLabeledIntegerEdit, s.HighlightHelp_NotHighlightIfFragments);
+            ToolTipHelper.SetAll(m_highlightToolTip, m_highlightAllDifferencesCheckBox, s.HighlightHelp_HighlightAll);
+            ToolTipHelper.SetAll(m_highlightToolTip, m_maxFragmentsForHighlightLabeledIntegerEdit, s.HighlightHelp_MaxFragments);
+            ToolTipHelper.SetAll(m_highlightToolTip, m_amountOfFragmentsOnXLabeledIntegerEdit, s.HighlightHelp_FragmentGrid);
+            ToolTipHelper.SetAll(m_highlightToolTip, m_amountOfFragmentsOnYLabeledIntegerEdit, s.HighlightHelp_FragmentGrid);
+            ToolTipHelper.SetAll(m_highlightToolTip, m_normalizedSizeOfImageLabeledIntegerEdit, s.HighlightHelp_NormalizedSize);
+            ToolTipHelper.SetAll(m_highlightToolTip, m_penThicknessLabeledIntegerEdit, s.HighlightHelp_PenThickness);
+        }
+
         private bool HighlightOptionsChanged()
         {
             ResultsOptions current = m_options.resultsOptions;
@@ -1042,6 +1066,7 @@ namespace AntiDupl.NET.WinForms
             m_amountOfFragmentsOnYLabeledIntegerEdit.Text = s.CoreOptionsForm_AmountOfFragmentsOnYLabeledIntegerEdit_Text;
             m_normalizedSizeOfImageLabeledIntegerEdit.Text = s.CoreOptionsForm_NormalizedSizeOfImageLabeledIntegerEdit_Text;
             m_penThicknessLabeledIntegerEdit.Text = s.CoreOptionsForm_PenThicknessLabeledIntegerEdit_Text;
+            UpdateHighlightToolTips(s);
 
             m_imageDiffTabPage.Text = s.CoreOptionsForm_ImageDiffTabPage_Text;
             m_imageDiffExecutablePathLabeledStringEdit.Text = s.CoreOptionsForm_ImageDiffExecutablePathLabeledStringEdit_Text;

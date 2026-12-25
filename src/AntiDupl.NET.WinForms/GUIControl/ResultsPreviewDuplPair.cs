@@ -166,7 +166,9 @@ namespace AntiDupl.NET.WinForms
         private void SetHint(CoreDll.HintType hint)
         {
             RemoveHint();
-            Color hintColor = MixColors(BackColor, 2, Color.Red, 1);
+            Color hintColor = ThemeColors.HintButtonBackground;
+            if (hintColor.IsEmpty)
+                hintColor = MixColors(BackColor, 2, Color.Red, 1);
             switch (hint)
             {
                 case CoreDll.HintType.DeleteFirst:
