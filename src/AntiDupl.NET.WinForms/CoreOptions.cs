@@ -124,7 +124,7 @@ namespace AntiDupl.NET.WinForms
             try
             {
                 if (!core.SetDefaultOptions())
-                    throw new InvalidOperationException("The AntiDupl core could not apply its default options.");
+                    throw new InvalidOperationException((Resources.Strings.Current ?? new Strings()).CoreError_DefaultOptionsFailed);
                 Get(core, onePath);
             }
             finally

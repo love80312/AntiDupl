@@ -869,7 +869,7 @@ namespace AntiDupl.NET.WinForms
                 {
                     m_stopRequested = true;
                     if (!m_core.Stop())
-                        RecordWorkerException(new InvalidOperationException("The AntiDupl core could not be stopped."));
+                        RecordWorkerException(new InvalidOperationException((Resources.Strings.Current ?? new Strings()).CoreError_StopFailed));
                     m_state = State.Stopped;
                     m_stopButton.Enabled = false;
                 }

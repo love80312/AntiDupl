@@ -11,8 +11,8 @@ namespace AntiDupl.NET.WinForms
     /// </summary>
     internal static class MessageDialog
     {
-        private const float MIN_FONT_SIZE = 14F;
-        private const float FONT_FACTOR = 1.3F;
+        private const float MIN_FONT_SIZE = 12F;
+        private const float FONT_FACTOR = 1.1F;
 
         public static Font CreateFont()
         {
@@ -81,8 +81,8 @@ namespace AntiDupl.NET.WinForms
 
                 Label label = new Label();
                 label.AutoSize = true;
-                label.Text = text ?? string.Empty;
-                label.MaximumSize = new Size((int)(640 * scale), 0);
+                label.Text = AllowWrapAtSeparators(text);
+                label.MaximumSize = new Size((int)(520 * scale), 0);
                 label.Margin = new Padding(4, (int)(4 * scale), 4, (int)(16 * scale));
                 layout.Controls.Add(label, column, 0);
                 if (column == 0)
@@ -111,6 +111,15 @@ namespace AntiDupl.NET.WinForms
                 ThemeColors.Apply(dialog);
                 return owner != null ? dialog.ShowDialog(owner) : dialog.ShowDialog();
             }
+        }
+
+        // A path has no spaces, so it would not wrap and the window would grow
+        // as wide as the longest line. Allow a line break after each separator.
+        private static string AllowWrapAtSeparators(string text)
+        {
+            if (string.IsNullOrEmpty(text))
+                return string.Empty;
+            return text.Replace("\\", "\\\u200B").Replace("/", "/\u200B");
         }
 
         private static Button CreateButton(string text, DialogResult result, float scale)

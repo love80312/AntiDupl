@@ -9,6 +9,13 @@ namespace AntiDupl.NET.WinForms
         public string ImageDiffOpener_NotConfigured;
         public string ImageDiffOpener_ProgramNotFound;
         public string ProgressForm_NothingToApply;
+        public string CoreOperationFailed;
+        public string CoreError_SortFailed;
+        public string CoreError_SetCurrentFailed;
+        public string CoreError_SetSelectionFailed;
+        public string CoreError_StopFailed;
+        public string CoreError_CloseFailed;
+        public string CoreError_DefaultOptionsFailed;
         public string HighlightHelp_HighlightDifference;
         public string HighlightHelp_DifferenceThreshold;
         public string HighlightHelp_NotHighlightIfFragments;
@@ -42,6 +49,20 @@ namespace AntiDupl.NET.WinForms
                 "Both images are first scaled to a square of this size (pixels) before comparing, which also lines up images of different sizes. Larger = more detail, but slower and more memory.";
             s.HighlightHelp_PenThickness =
                 "Thickness of the marking frame in pixels. Only affects how it looks, not the comparison.";
+            s.CoreOperationFailed =
+                "The AntiDupl core operation failed: {0}\n\nCheck that the files exist and are not in use by another program, then try again.";
+            s.CoreError_SortFailed =
+                "The results could not be sorted.";
+            s.CoreError_SetCurrentFailed =
+                "The current result could not be changed.";
+            s.CoreError_SetSelectionFailed =
+                "The selection could not be updated.";
+            s.CoreError_StopFailed =
+                "The running task could not be stopped.";
+            s.CoreError_DefaultOptionsFailed =
+                "The default options could not be applied.";
+            s.CoreError_CloseFailed =
+                "Errors occurred while saving or releasing AntiDupl data.";
             s.ProgressForm_NothingToApply =
                 "No selected item could be changed by this action. The files may already have the same name or folder, no longer exist, or be in use by another program.";
             s.ImageDiffOpener_ProgramNotFound =

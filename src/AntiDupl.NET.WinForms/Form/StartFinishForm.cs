@@ -166,7 +166,8 @@ namespace AntiDupl.NET.WinForms
         private static void EnsureOperation(bool succeeded, string operation)
         {
             if (!succeeded)
-                throw new InvalidOperationException($"The AntiDupl core operation '{operation}' failed.");
+                throw new InvalidOperationException(
+                    string.Format((Resources.Strings.Current ?? new Strings()).CoreOperationFailed, operation));
         }
 
         private void CoreStartThreadTask()

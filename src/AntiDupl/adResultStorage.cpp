@@ -444,32 +444,58 @@ namespace ad
 
     adError TResultStorage::Save(const TChar* fileName) const
     {
-		try
-		{
-			m_pStatus->Reset();
-			TOutputFileStream outputFile(fileName, RESULT_CONTROL_BYTES);
+        // Write to a temporary file and replace the real one only when every
+        // record has been written: a stop or a failure part-way must not leave a
+        // truncated results file (nor destroy the previous good one).
+        TString tempName(fileName);
+        tempName += TEXT(".tmp");
+        bool completed = false;
+        try
+        {
+            m_pStatus->Reset();
+            {
+                TOutputFileStream outputFile(tempName.c_str(), RESULT_CONTROL_BYTES);
 
-			m_pImageInfoStorage->Save(outputFile);
+                m_pImageInfoStorage->Save(outputFile);
+                if (!m_pStatus->Stopped())
+                {
+                    TResultPtrVector &results = m_pUndoRedoEngine->Current()->results;
+                    outputFile.SaveSize(results.size());
 
-			TResultPtrVector &results = m_pUndoRedoEngine->Current()->results;
-			outputFile.SaveSize(results.size());
+                    m_pStatus->SetProgress(0, 0);
+                    completed = true;
+                    size_t i = 0;
+                    for (TResultPtrVector::iterator it = results.begin(); it != results.end(); it++, i++)
+                    {
+                        outputFile.Save(**it);
+                        m_pStatus->SetProgress(i, results.size());
+                        if (m_pStatus->Stopped())
+                        {
+                            completed = false;
+                            break;
+                        }
+                    }
+                }
+            } // the file is closed here
+            m_pStatus->Reset();
+        }
+        catch (TException e)
+        {
+            m_pStatus->Reset();
+            ::DeleteFile(tempName.c_str());
+            return e.Error;
+        }
 
-			m_pStatus->SetProgress(0, 0);
-			size_t i = 0;
-			for(TResultPtrVector::iterator it = results.begin(); it != results.end(); it++, i++)
-			{
-				outputFile.Save(**it);
-				m_pStatus->SetProgress(i, results.size());
-				if(m_pStatus->Stopped())
-					break;
-			}
-			m_pStatus->Reset();
-		}
-		catch (TException e)
-		{
-			m_pStatus->Reset();
-			return e.Error;
-		}
+        if (!completed)
+        {
+            ::DeleteFile(tempName.c_str());
+            return AD_ERROR_UNKNOWN; // stopped by the user; the previous file is kept
+        }
+        if (::MoveFileEx(tempName.c_str(), fileName, MOVEFILE_REPLACE_EXISTING | MOVEFILE_COPY_ALLOWED) == FALSE)
+        {
+            ::DeleteFile(tempName.c_str());
+            return AD_ERROR_CANT_WRITE_FILE;
+        }
         return AD_OK;
     }
 

@@ -139,6 +139,7 @@ checkOnDefect = defectOptions.checkOnDefect;
         /// <summary>
         /// Gets or sets the check on defect value.
         /// </summary>
+        [System.Xml.Serialization.XmlIgnore]
         public bool CheckOnDefect
         {
             get { return checkOnDefect; }
@@ -152,6 +153,7 @@ checkOnDefect = defectOptions.checkOnDefect;
         /// <summary>
         /// Gets or sets the check on blockiness value.
         /// </summary>
+        [System.Xml.Serialization.XmlIgnore]
         public bool CheckOnBlockiness
         {
             get { return checkOnBlockiness; }
@@ -165,6 +167,7 @@ checkOnDefect = defectOptions.checkOnDefect;
         /// <summary>
         /// Gets or sets the blockiness threshold value.
         /// </summary>
+        [System.Xml.Serialization.XmlIgnore]
         public int BlockinessThreshold
         {
             get { return blockinessThreshold; }
@@ -178,6 +181,7 @@ checkOnDefect = defectOptions.checkOnDefect;
         /// <summary>
         /// Gets or sets the check on blockiness only not jpeg value.
         /// </summary>
+        [System.Xml.Serialization.XmlIgnore]
         public bool CheckOnBlockinessOnlyNotJpeg
         {
             get { return checkOnBlockinessOnlyNotJpeg; }
@@ -191,6 +195,7 @@ checkOnDefect = defectOptions.checkOnDefect;
         /// <summary>
         /// Gets or sets the check on blurring value.
         /// </summary>
+        [System.Xml.Serialization.XmlIgnore]
         public bool CheckOnBlurring
         {
             get { return checkOnBlurring; }
@@ -204,6 +209,7 @@ checkOnDefect = defectOptions.checkOnDefect;
         /// <summary>
         /// Gets or sets the blurring threshold value.
         /// </summary>
+        [System.Xml.Serialization.XmlIgnore]
         public int BlurringThreshold
         {
             get { return blurringThreshold; }

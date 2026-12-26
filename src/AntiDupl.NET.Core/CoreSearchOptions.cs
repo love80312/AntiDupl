@@ -58,6 +58,7 @@ namespace AntiDupl.NET.Core
         /// Stores the sub folders value.
         /// </summary>
         [global::System.Diagnostics.CodeAnalysis.SuppressMessage("Design", "CA1051:DoNotDeclareVisibleInstanceFields", Justification = "Retained as public mutable fields for source and binary compatibility with the established managed API.")]
+        [System.Xml.Serialization.XmlIgnore]
         public bool subFolders;
         /// <summary>
         /// Stores the system value.
@@ -168,7 +169,8 @@ namespace AntiDupl.NET.Core
         public CoreSearchOptions(CoreSearchOptions searchOptions)
         {
             ArgumentNullException.ThrowIfNull(searchOptions);
-system = searchOptions.system;
+            subFolders = searchOptions.subFolders;
+            system = searchOptions.system;
             hidden = searchOptions.hidden;
             JPEG = searchOptions.JPEG;
             BMP = searchOptions.BMP;
@@ -256,6 +258,7 @@ system = searchOptions.system;
         {
             ArgumentNullException.ThrowIfNull(searchOptions);
             return
+                subFolders == searchOptions.subFolders &&
                 system == searchOptions.system &&
                 hidden == searchOptions.hidden &&
                 JPEG == searchOptions.JPEG &&
@@ -323,6 +326,7 @@ system = searchOptions.system;
         /// <summary>
         /// Gets or sets the system value.
         /// </summary>
+        [System.Xml.Serialization.XmlIgnore]
         public bool System
         {
             get { return system; }
@@ -336,6 +340,7 @@ system = searchOptions.system;
         /// <summary>
         /// Gets or sets the hidden value.
         /// </summary>
+        [System.Xml.Serialization.XmlIgnore]
         public bool Hidden
         {
             get { return hidden; }

@@ -241,6 +241,7 @@ checkOnEquality = compareOptions.checkOnEquality;
         /// <summary>
         /// Gets or sets the check on equality value.
         /// </summary>
+        [System.Xml.Serialization.XmlIgnore]
         public bool CheckOnEquality
         {
             get { return checkOnEquality; }
@@ -254,6 +255,7 @@ checkOnEquality = compareOptions.checkOnEquality;
         /// <summary>
         /// Gets or sets the transformed image value.
         /// </summary>
+        [System.Xml.Serialization.XmlIgnore]
         public bool TransformedImage
         {
             get { return transformedImage; }
@@ -267,6 +269,7 @@ checkOnEquality = compareOptions.checkOnEquality;
         /// <summary>
         /// Gets or sets the shifted image value.
         /// </summary>
+        [System.Xml.Serialization.XmlIgnore]
         public bool ShiftedImage
         {
             get { return shiftedImage; }
@@ -280,6 +283,7 @@ checkOnEquality = compareOptions.checkOnEquality;
         /// <summary>
         /// Gets or sets the size control value.
         /// </summary>
+        [System.Xml.Serialization.XmlIgnore]
         public bool SizeControl
         {
             get { return sizeControl; }
@@ -293,6 +297,7 @@ checkOnEquality = compareOptions.checkOnEquality;
         /// <summary>
         /// Gets or sets the type control value.
         /// </summary>
+        [System.Xml.Serialization.XmlIgnore]
         public bool TypeControl
         {
             get { return typeControl; }
@@ -306,6 +311,7 @@ checkOnEquality = compareOptions.checkOnEquality;
         /// <summary>
         /// Gets or sets the ratio control value.
         /// </summary>
+        [System.Xml.Serialization.XmlIgnore]
         public bool RatioControl
         {
             get { return ratioControl; }
@@ -319,6 +325,7 @@ checkOnEquality = compareOptions.checkOnEquality;
         /// <summary>
         /// Gets or sets the threshold difference value.
         /// </summary>
+        [System.Xml.Serialization.XmlIgnore]
         public double ThresholdDifference
         {
             get { return thresholdDifference; }
@@ -332,6 +339,7 @@ checkOnEquality = compareOptions.checkOnEquality;
         /// <summary>
         /// Gets or sets the minimal image size value.
         /// </summary>
+        [System.Xml.Serialization.XmlIgnore]
         public int MinimalImageSize
         {
             get { return minimalImageSize; }
@@ -345,6 +353,7 @@ checkOnEquality = compareOptions.checkOnEquality;
         /// <summary>
         /// Gets or sets the maximal image size value.
         /// </summary>
+        [System.Xml.Serialization.XmlIgnore]
         public int MaximalImageSize
         {
             get { return maximalImageSize; }
@@ -358,6 +367,7 @@ checkOnEquality = compareOptions.checkOnEquality;
         /// <summary>
         /// Gets or sets the compare inside one folder value.
         /// </summary>
+        [System.Xml.Serialization.XmlIgnore]
         public bool CompareInsideOneFolder
         {
             get { return compareInsideOneFolder; }
@@ -371,6 +381,7 @@ checkOnEquality = compareOptions.checkOnEquality;
         /// <summary>
         /// Gets or sets the compare inside one search path value.
         /// </summary>
+        [System.Xml.Serialization.XmlIgnore]
         public bool CompareInsideOneSearchPath
         {
             get { return compareInsideOneSearchPath; }
@@ -384,6 +395,7 @@ checkOnEquality = compareOptions.checkOnEquality;
         /// <summary>
         /// Gets or sets the skip hardlinks value.
         /// </summary>
+        [System.Xml.Serialization.XmlIgnore]
         public bool SkipHardlinks
         {
             get { return skipHardlinks; }
@@ -398,6 +410,7 @@ checkOnEquality = compareOptions.checkOnEquality;
         /// Gets or sets whether image comparisons require identical filenames,
         /// including the file extension. Directory paths are ignored.
         /// </summary>
+        [System.Xml.Serialization.XmlIgnore]
         public bool CompareSameFileName
         {
             get { return compareSameFileName; }
@@ -411,6 +424,7 @@ checkOnEquality = compareOptions.checkOnEquality;
         /// <summary>
         /// Gets or sets the algorithm comparing value.
         /// </summary>
+        [System.Xml.Serialization.XmlIgnore]
         public AlgorithmComparing AlgorithmComparing
         {
             get { return algorithmComparing; }

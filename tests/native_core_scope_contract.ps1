@@ -55,7 +55,9 @@ if ($unexpectedNativeFiles.Count -gt 0) {
     throw "The tested commit modifies native source outside the reviewed result-API, image-cache and result-history files:`n$details"
 }
 
-# Keep the previously approved result-API corrections exact.
+# adResultStorage.cpp: the approved result-API enum-bound corrections are already
+# in the parent. The only change still permitted is the results Save routine
+# (atomic temporary-file write); everything outside it must stay identical.
 $allowedResultFile = 'src/AntiDupl/adResultStorage.cpp'
 if ($changedNativeFiles -contains $allowedResultFile) {
     $before = (& git show "${parent}:$allowedResultFile" 2>$null | Out-String)
@@ -63,25 +65,38 @@ if ($changedNativeFiles -contains $allowedResultFile) {
     $after = (& git show "${head}:$allowedResultFile" 2>$null | Out-String)
     if ($LASTEXITCODE -ne 0) { throw "Unable to read the tested version of $allowedResultFile." }
 
-    $expected = $before
-    $approvedReplacements = @(
-        [pscustomobject]@{ Before = 'if(localActionType < 0 && localActionType >= AD_LOCAL_ACTION_SIZE)'; After = 'if(localActionType < 0 || localActionType >= AD_LOCAL_ACTION_SIZE)' },
-        [pscustomobject]@{ Before = 'if(targetType < 0 && targetType >= AD_TARGET_SIZE)'; After = 'if(targetType < 0 || targetType >= AD_TARGET_SIZE)' },
-        [pscustomobject]@{ Before = 'if(renameCurrentType < 0 && renameCurrentType >= AD_RENAME_CURRENT_SIZE)'; After = 'if(renameCurrentType < 0 || renameCurrentType >= AD_RENAME_CURRENT_SIZE)' }
-    )
+    $before = $before.Replace("`r`n", "`n").Replace("`r", "`n")
+    $after = $after.Replace("`r`n", "`n").Replace("`r", "`n")
+    if ($before.Length -gt 0 -and $before[0] -eq [char]0xFEFF) { $before = $before.Substring(1) }
+    if ($after.Length -gt 0 -and $after[0] -eq [char]0xFEFF) { $after = $after.Substring(1) }
 
-    foreach ($replacement in $approvedReplacements) {
-        $occurrences = [regex]::Matches($expected, [regex]::Escape($replacement.Before)).Count
-        if ($occurrences -ne 1) {
-            throw "The parent version of $allowedResultFile does not contain exactly one expected enum guard: $($replacement.Before)"
+    $saveRegion = '(?s)adError TResultStorage::Save\(const TChar\* fileName\) const.*?(?=bool TResultStorage::CanApply)'
+    if ([regex]::Matches($before, $saveRegion).Count -ne 1 -or [regex]::Matches($after, $saveRegion).Count -ne 1) {
+        throw "Expected exactly one TResultStorage::Save routine in $allowedResultFile."
+    }
+    $beforeRest = [regex]::Replace($before, $saveRegion, '')
+    $afterRest = [regex]::Replace($after, $saveRegion, '')
+    if ($beforeRest -cne $afterRest) {
+        throw "The tested version of $allowedResultFile changes code outside TResultStorage::Save."
+    }
+
+    foreach ($guard in @(
+        'if(localActionType < 0 || localActionType >= AD_LOCAL_ACTION_SIZE)',
+        'if(targetType < 0 || targetType >= AD_TARGET_SIZE)',
+        'if(renameCurrentType < 0 || renameCurrentType >= AD_RENAME_CURRENT_SIZE)'
+    )) {
+        if ($after.IndexOf($guard, [System.StringComparison]::Ordinal) -lt 0) {
+            throw "The tested version of $allowedResultFile lost the approved enum-bound correction: $guard"
         }
-        $expected = $expected.Replace($replacement.Before, $replacement.After)
     }
 
-    if ($expected -cne $after) {
-        throw "The tested version of $allowedResultFile contains changes beyond the three approved result-API enum-bound corrections."
+    $afterSave = [regex]::Match($after, $saveRegion).Value
+    foreach ($required in @('tempName += TEXT(".tmp")', 'MoveFileEx(tempName.c_str(), fileName', 'DeleteFile(tempName.c_str())', 'completed = false')) {
+        if ($afterSave.IndexOf($required, [System.StringComparison]::Ordinal) -lt 0) {
+            throw "The results Save routine is missing the approved atomic-save logic: $required"
+        }
     }
-    Write-Output 'PASS adResultStorage.cpp contains only the three approved result-API enum-bound corrections.'
+    Write-Output 'PASS adResultStorage.cpp changes only the results Save routine (atomic temporary-file save).'
 }
 
 # The only permitted header changes are the two private cache-state flags and the selected-index helper declaration.

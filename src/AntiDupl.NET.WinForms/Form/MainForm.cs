@@ -244,7 +244,7 @@ namespace AntiDupl.NET.WinForms
             {
                 Exception closeException = closeErrors.Count == 1
                     ? closeErrors[0]
-                    : new AggregateException("One or more errors occurred while saving or releasing AntiDupl data.", closeErrors);
+                    : new AggregateException((Resources.Strings.Current ?? new Strings()).CoreError_CloseFailed, closeErrors);
                 MessageDialog.Show(
                     closeException.Message,
                     Application.ProductName,

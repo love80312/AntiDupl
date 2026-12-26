@@ -267,4 +267,11 @@
   <HighlightHelp_FragmentGrid>比对时把图片切成“X 轴 × Y 轴”格。格数越多，标记越精细但计算越慢；格数越少，标记范围越粗。</HighlightHelp_FragmentGrid>
   <HighlightHelp_NormalizedSize>标示前会先把两张图缩放成这个边长（像素）的正方形再比对，也能让不同尺寸的图片对齐。越大越精细，但越慢、越耗内存。</HighlightHelp_NormalizedSize>
   <HighlightHelp_PenThickness>标记框线的粗细（像素）。只影响外观，不影响比对结果。</HighlightHelp_PenThickness>
+  <CoreOperationFailed>AntiDupl 核心操作失败：{0}&#xA;&#xA;请确认相关文件是否存在、有没有被其他程序占用，然后再试一次。</CoreOperationFailed>
+  <CoreError_SortFailed>无法排序当前的结果。</CoreError_SortFailed>
+  <CoreError_SetCurrentFailed>无法切换当前选中的结果。</CoreError_SetCurrentFailed>
+  <CoreError_SetSelectionFailed>无法更新勾选状态。</CoreError_SetSelectionFailed>
+  <CoreError_StopFailed>无法停止进行中的任务。</CoreError_StopFailed>
+  <CoreError_CloseFailed>保存或释放 AntiDupl 数据时发生错误。</CoreError_CloseFailed>
+  <CoreError_DefaultOptionsFailed>无法应用默认选项。</CoreError_DefaultOptionsFailed>
 </Strings>

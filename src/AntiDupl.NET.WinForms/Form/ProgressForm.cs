@@ -211,7 +211,8 @@ namespace AntiDupl.NET.WinForms
         private static void EnsureOperation(bool succeeded, string operation)
         {
             if (!succeeded)
-                throw new InvalidOperationException($"The AntiDupl core operation '{operation}' failed.");
+                throw new InvalidOperationException(
+                    string.Format((Resources.Strings.Current ?? new Strings()).CoreOperationFailed, operation));
         }
 
         private void RecordWorkerException(Exception exception)
@@ -384,7 +385,7 @@ namespace AntiDupl.NET.WinForms
             {
                 m_cancelRequested = true;
                 if (!m_core.Stop())
-                    RecordWorkerException(new InvalidOperationException("The AntiDupl core could not be stopped."));
+                    RecordWorkerException(new InvalidOperationException((Resources.Strings.Current ?? new Strings()).CoreError_StopFailed));
                 m_state = State.Stopped;
                 m_cancelButton.Enabled = false;
             }
@@ -519,7 +520,7 @@ namespace AntiDupl.NET.WinForms
                 {
                     m_cancelRequested = true;
                     if (!m_core.Stop())
-                        RecordWorkerException(new InvalidOperationException("The AntiDupl core could not be stopped."));
+                        RecordWorkerException(new InvalidOperationException((Resources.Strings.Current ?? new Strings()).CoreError_StopFailed));
                     m_state = State.Stopped;
                     m_cancelButton.Enabled = false;
                 }

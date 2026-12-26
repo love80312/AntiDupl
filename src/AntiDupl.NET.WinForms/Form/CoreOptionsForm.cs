@@ -746,19 +746,12 @@ namespace AntiDupl.NET.WinForms
             }
         }
 
-        /// <summary>
-        /// The highlight settings are applied live (and reverted on cancel), so
-        /// they are not part of the core options that OK normally compares.
-        /// </summary>
         // Explains each highlight setting when the pointer rests on it.
         private void UpdateHighlightToolTips(Strings s)
         {
             if (m_highlightToolTip == null)
             {
-                m_highlightToolTip = new ToolTip();
-                m_highlightToolTip.AutoPopDelay = 30000;
-                m_highlightToolTip.InitialDelay = 300;
-                m_highlightToolTip.ReshowDelay = 100;
+                m_highlightToolTip = ToolTipHelper.Create();
             }
 
             ToolTipHelper.SetAll(m_highlightToolTip, m_highlightDifferenceCheckBox, s.HighlightHelp_HighlightDifference);
@@ -773,6 +766,10 @@ namespace AntiDupl.NET.WinForms
             ToolTipHelper.SetAll(m_highlightToolTip, m_penThicknessLabeledIntegerEdit, s.HighlightHelp_PenThickness);
         }
 
+        /// <summary>
+        /// The highlight settings are applied live (and reverted on cancel), so
+        /// they are not part of the core options that OK normally compares.
+        /// </summary>
         private bool HighlightOptionsChanged()
         {
             ResultsOptions current = m_options.resultsOptions;

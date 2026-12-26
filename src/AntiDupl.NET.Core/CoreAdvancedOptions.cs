@@ -137,16 +137,22 @@ namespace AntiDupl.NET.Core
         }
 
         /// <summary>Gets or sets the ratio-comparison precision.</summary>
+        [System.Xml.Serialization.XmlIgnore]
         public int RatioResolution { get => ratioResolution; set { ratioResolution = value; NotifyPropertyChanged(); } }
         /// <summary>Gets or sets the image-comparison thread count.</summary>
+        [System.Xml.Serialization.XmlIgnore]
         public int CompareThreadCount { get => compareThreadCount; set { compareThreadCount = value; NotifyPropertyChanged(); } }
         /// <summary>Gets or sets the image-data collection thread count.</summary>
+        [System.Xml.Serialization.XmlIgnore]
         public int CollectThreadCount { get => collectThreadCount; set { collectThreadCount = value; NotifyPropertyChanged(); } }
         /// <summary>Gets or sets the reduced image dimension used by comparison and cache processing.</summary>
+        [System.Xml.Serialization.XmlIgnore]
         public int ReducedImageSize { get => reducedImageSize; set { reducedImageSize = value; NotifyPropertyChanged(); } }
         /// <summary>Gets or sets the maximum number of retained comparison results.</summary>
+        [System.Xml.Serialization.XmlIgnore]
         public int ResultCountMax { get => resultCountMax; set { resultCountMax = value; NotifyPropertyChanged(); } }
         /// <summary>Gets or sets the percentage of the image frame ignored during processing.</summary>
+        [System.Xml.Serialization.XmlIgnore]
         public int IgnoreFrameWidth { get => ignoreFrameWidth; set { ignoreFrameWidth = value; NotifyPropertyChanged(); } }
 
         /// <summary>Occurs when a notifying advanced-options property changes.</summary>
